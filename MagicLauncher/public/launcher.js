@@ -1805,8 +1805,9 @@
           if (C.orb) return;
           const ua = Math.random() * Math.PI * 2;
           C.orb = { want: 1, ux: Math.cos(ua), uy: Math.sin(ua),
-            p1: rnd(9, 15), f1: rnd(0, 7), p2: rnd(4.5, 7.5), f2: rnd(0, 7),
-            pk: rnd(13, 23), fk: rnd(0, 7) };
+            p1: rnd(30, 42), f1: rnd(0, 7), p2: rnd(50, 70), f2: rnd(0, 7),
+            pk: rnd(32, 48), fk: rnd(0, 7) };
+          // 周期は長めに（前は大きさ 4.5〜15 秒・離れる/近づく 13〜23 秒で、グイーンと大きさが変わって見えた）。じわーっと変える
         });
       } else {
         // 動き出すときは全体表示より IDLE_ZOOM 倍まで引き、広くなった画面の中を漂う
@@ -1827,7 +1828,7 @@
       if (idle.blend <= 0) {
         idle.saved = { pos: camera.position.clone(), target: controls.target.clone(), atHome };
         idle.t = 0;
-        circles.forEach((C) => { C.fl = null; C.orb = null; });
+        circles.forEach((C) => { C.fl = null; C.orb = null; C.isc = 1; });
       }
       initIdleLayout();
       flyTo(idle.view, 1.0);
@@ -1883,7 +1884,7 @@
               // 近づきすぎたら、2 つとも同じ割合で縮める（足して隙間 0.4 に収まる）
               if (D2 !== C) sc = Math.min(sc, C.orb.want * (C.ip.distanceTo(D2.ip) - 0.4) / (C.ext * C.orb.want + D2.ext * D2.orb.want));
             });
-            C.isc = Math.max(0.2, sc);
+            C.isc = M.damp(C.isc, Math.max(0.2, sc), 1.5, dt); // ぶつかりそうで縮めるときも、急に変えずになめらかに
           });
         } else {
           // 画面いっぱいを不規則に漂い、大きさも魔法陣ごとに不規則に大きく・小さくなる（窓からははみ出さない）
