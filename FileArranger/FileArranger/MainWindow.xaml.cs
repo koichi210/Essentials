@@ -312,7 +312,7 @@ namespace FileArranger
             return e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control;
         }
 
-        // リストボックスのキー操作: Enterで実行、Ctrl+Aで全選択(md/sfタブで共通)
+        // リストボックスのキー操作: Enterで実行、Ctrl+Aで全選択、Ctrl+Cで選択項目をコピー(md/sfタブで共通)
         private static void HandleListBoxKeyDown(ListBox listBox, KeyEventArgs e, Action executeOnEnter)
         {
             if (e.Key == Key.Enter)
@@ -322,7 +322,16 @@ namespace FileArranger
             else
             {
                 WpfControlUtils.SelectAll(listBox, e);
+                WpfControlUtils.CopyToClipboard(e, listBox);
             }
+        }
+
+        // リストボックスのキー操作: Ctrl+Aで全選択、Ctrl+Cで選択項目をコピー(Enterで実行しないリスト用)
+        private void ListBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            ListBox listBox = (ListBox)sender;
+            WpfControlUtils.SelectAll(listBox, e);
+            WpfControlUtils.CopyToClipboard(e, listBox);
         }
 
         // 選択項目が無ければメッセージを出してfalseを返す(各タブの実行ボタンで共通)

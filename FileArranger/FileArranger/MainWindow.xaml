@@ -343,7 +343,7 @@
                              SelectionMode="Extended"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                              SelectionChanged="mf_listBox_Target_SelectedIndexChanged"
-                             KeyDown="SelectAll_KeyDown" />
+                             KeyDown="ListBox_KeyDown" />
 
                     <Grid Grid.Row="4" Grid.ColumnSpan="3">
                         <Grid.ColumnDefinitions>

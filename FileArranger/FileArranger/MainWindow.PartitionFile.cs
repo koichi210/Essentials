@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using StandardTemplate.Wpf;
 
 namespace FileArranger
 {
@@ -219,6 +220,11 @@ namespace FileArranger
             else if (e.Key == Key.Delete)
             {
                 SetSelectedMoveDestName("");
+            }
+            else
+            {
+                // Ctrl+Cで選択行の「対象」(ファイル名)をコピー(RenameDirタブの「変更前」と同じ考え方)
+                WpfControlUtils.CopyToClipboard(e, pf_listView_Target, item => ((ListViewRow)item)[_partitionTargetIdx]);
             }
         }
 
