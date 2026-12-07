@@ -55,7 +55,7 @@
 
             <TextBlock Grid.Row="1" Grid.Column="0" Text="出力先" VerticalAlignment="Center" Margin="0,8,6,0" />
             <TextBox x:Name="OutputFolderBox" Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" VerticalContentAlignment="Center" TabIndex="5"
-                     ToolTip="この下に、EPUBのファイル名のフォルダを本ごとに作り、0001.png から順にページを書き出します" />
+                     ToolTip="この下に、EPUBのファイル名のフォルダを本ごとに作り、0001.png から順にページを書き出します。エクスプローラーからフォルダをこの欄へドラッグ＆ドロップしても設定できます" />
             <Button x:Name="BrowseOutputButton" Grid.Row="1" Grid.Column="2" Content="参照…" Padding="10,2" Margin="6,8,0,0"
                     Click="BrowseOutputButton_Click" TabIndex="6" />
 

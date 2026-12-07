@@ -568,16 +568,39 @@ namespace EpubToPng
             e.Handled = true;
         }
 
-        // フォルダもファイルもそのまま変換元に足す(複数可)。EPUB以外のファイルは変換時に無視される
+        // 出力先の欄に落としたら出力先にする。それ以外の場所なら、フォルダもファイルもそのまま変換元に足す(複数可)。
+        // EPUB以外のファイルは変換時に無視される
         private void Window_PreviewDrop(object sender, DragEventArgs e)
         {
             var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
             e.Handled = true;
-            if (paths == null || !SourceList.IsEnabled)
+            if (paths == null || paths.Length == 0 || !SourceList.IsEnabled)
             {
                 return;
             }
+            if (IsOverOutputFolderBox(e))
+            {
+                SetOutputFolderFromDrop(paths[0]);
+                return;
+            }
             AddSources(paths);
+        }
+
+        private bool IsOverOutputFolderBox(DragEventArgs e)
+        {
+            // テキスト欄の中の部品(文字の表示部分など)に落ちることもあるので、座標で判定する
+            Point point = e.GetPosition(OutputFolderBox);
+            return point.X >= 0 && point.Y >= 0 && point.X < OutputFolderBox.ActualWidth && point.Y < OutputFolderBox.ActualHeight;
+        }
+
+        // フォルダならそのまま、ファイル(EPUBなど)ならそれが入っているフォルダを出力先にする
+        private void SetOutputFolderFromDrop(string path)
+        {
+            string folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                OutputFolderBox.Text = folder;
+            }
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
