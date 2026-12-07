@@ -33,6 +33,7 @@ namespace SecretaryGadget
         {
             ("schedule", "本日の予定"),
             ("timer", "タイマー"),
+            ("stopall", "起動したツールを一括停止"),
         };
 
         [JsonIgnore]
@@ -131,6 +132,45 @@ namespace SecretaryGadget
             {
                 Log.Write($"メニュー「{Label}」を起動できませんでした: " + ex.GetType().Name);
                 return $"「{Label}」を起動できませんでした。";
+            }
+        }
+
+        /// <summary>
+        /// 停止用など「窓を出さずに終わるまで待つ」起動。bat・cmd は cmd.exe で窓なしに、ps1 は LaunchAsync と同じ(窓なし)、
+        /// それ以外は LaunchAsync に任せる。成功は null、失敗は理由。
+        /// </summary>
+        public async Task<string?> LaunchHiddenAsync()
+        {
+            string target = Environment.ExpandEnvironmentVariables(Path);
+            string ext = System.IO.Path.GetExtension(target);
+            bool isBatch = string.Equals(ext, ".bat", StringComparison.OrdinalIgnoreCase) || string.Equals(ext, ".cmd", StringComparison.OrdinalIgnoreCase);
+            if (!isBatch)
+            {
+                return await LaunchAsync();
+            }
+            if (!File.Exists(target))
+            {
+                return NotFound();
+            }
+            string extra = Environment.ExpandEnvironmentVariables(Arguments ?? string.Empty).Trim();
+            var psi = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = FolderOf(target),
+                // cmd /c は外側の " を外すので二重に囲む
+                Arguments = extra.Length == 0 ? $"/c \"\"{target}\"\"" : $"/c \"\"{target}\" {extra}\"",
+            };
+            try
+            {
+                using Process p = Process.Start(psi) ?? throw new InvalidOperationException("cmd.exe が起動しませんでした");
+                await p.WaitForExitAsync();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"「{Label}」を実行できませんでした: " + ex.GetType().Name);
+                return $"「{Label}」を実行できませんでした。";
             }
         }
 

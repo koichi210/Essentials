@@ -31,6 +31,16 @@ namespace SecretaryGadget.Tests
         }
 
         [TestMethod]
+        public void AutoHide_DefaultsToOnAndSurvivesSaveLoad()
+        {
+            Settings s = Settings.Load();
+            Assert.IsTrue(s.AutoHide);
+            s.AutoHide = false;
+            s.Save();
+            Assert.IsFalse(Settings.Load().AutoHide);
+        }
+
+        [TestMethod]
         public void CallMenu_DefaultsToBuiltins()
         {
             Settings s = Settings.Load();

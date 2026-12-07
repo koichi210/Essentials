@@ -17,6 +17,38 @@ namespace SecretaryGadget.Tests
         }
 
         [TestMethod]
+        public void FindProblem_StopAllIsAKnownBuiltin()
+        {
+            Assert.IsNull(CallMenuEntry.FindProblem(new List<CallMenuEntry> { Row("一括停止", "@stopall") }));
+        }
+
+        [TestMethod]
+        public async System.Threading.Tasks.Task LaunchHidden_RunsBatchAndWaitsForIt()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "secgad-hidden-" + System.Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                // 空白を含むフォルダでも動くこと・終わるまで待つこと(待たないと out.txt がまだ無い)
+                string spaced = System.IO.Path.Combine(dir, "a b");
+                System.IO.Directory.CreateDirectory(spaced);
+                string bat = System.IO.Path.Combine(spaced, "stop.bat");
+                string output = System.IO.Path.Combine(dir, "out.txt");
+                System.IO.File.WriteAllText(bat, "@echo off\r\necho %1 > \"" + output + "\"\r\n");
+                var entry = new CallMenuEntry { Label = "t", Path = bat, Arguments = "done" };
+                Assert.IsNull(await entry.LaunchHiddenAsync());
+                Assert.IsTrue(System.IO.File.Exists(output));
+                StringAssert.Contains(System.IO.File.ReadAllText(output), "done");
+                var missing = new CallMenuEntry { Label = "無い", Path = System.IO.Path.Combine(dir, "nothing.bat") };
+                Assert.IsNotNull(await missing.LaunchHiddenAsync());
+            }
+            finally
+            {
+                System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        [TestMethod]
         public void FindProblem_EmptyLabel()
         {
             var problem = CallMenuEntry.FindProblem(new List<CallMenuEntry> { Row("A", "@timer"), Row("  ", "x.exe") });

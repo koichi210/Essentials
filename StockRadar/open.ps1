@@ -26,4 +26,8 @@ if (-not (Test-Listening)) {
         Start-Sleep -Milliseconds 500
     }
 }
+# 動いていても呼ぶ(スマホ用の Tailscale 中継が切れていたら張り直すため。autostart.ps1 は何度呼んでも安全)
+if (Test-Listening) {
+    & (Join-Path $PSScriptRoot 'autostart.ps1')
+}
 Start-Process $url

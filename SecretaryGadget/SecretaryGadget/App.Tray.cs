@@ -184,10 +184,15 @@ namespace SecretaryGadget
             }
             menu.Items.Add(hideMenu);
 
-            menu.Items.Add(Item(
-                _noHideUntil != null ? $"自動的に隠さない（{_noHideUntil.Value:HH:mm} まで）" : "自動的に隠さない",
-                () => SetNoHide(_noHideUntil == null),
-                check: _noHideUntil != null));
+            // 設定「自動的に隠す」がONのときだけ出す(OFFなら元から隠さないので不要)
+            if (_settings.AutoHide)
+            {
+                menu.Items.Add(Item(
+                    _noHideUntil != null ? $"一時的に隠さない（{_noHideUntil.Value:HH:mm} まで）" : "一時的に隠さない",
+                    () => SetNoHide(_noHideUntil == null),
+                    check: _noHideUntil != null));
+            }
+            menu.Items.Add(Item("起動したツールを一括停止", StopAllTools));
             menu.Items.Add(new Forms.ToolStripSeparator());
 
             var settingsMenu = new Forms.ToolStripMenuItem("設定");
@@ -195,6 +200,15 @@ namespace SecretaryGadget
             settingsMenu.DropDownItems.Add(Toggle("会議の開始前に知らせる", () => _settings.NotifyMeetings, v => _settings.NotifyMeetings = v));
             settingsMenu.DropDownItems.Add(Toggle("Teams のメンションを知らせる", () => _settings.NotifyTeams, v => _settings.NotifyTeams = v));
             settingsMenu.DropDownItems.Add(Toggle("Claude Code の返事を知らせる", () => _settings.NotifyClaude, v => _settings.NotifyClaude = v));
+            settingsMenu.DropDownItems.Add(Toggle("自動的に隠す", () => _settings.AutoHide, v =>
+            {
+                _settings.AutoHide = v;
+                if (!v && _noHideUntil != null)
+                {
+                    SetNoHide(false);
+                }
+                ApplyAutoHide();
+            }));
             settingsMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
             settingsMenu.DropDownItems.Add(Item("呼んだときの選択肢を編集…", EditCallMenu));
             settingsMenu.DropDownItems.Add(new Forms.ToolStripSeparator());

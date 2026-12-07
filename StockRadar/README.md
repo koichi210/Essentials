@@ -89,7 +89,9 @@ LINE Messaging API の push（`https://api.line.me/v2/bot/message/push`）で、
 3. PC で `powershell -ExecutionPolicy Bypass -File remote-setup.ps1` を実行する
 4. スマホで Tailscale をオンにして、表示された `https://<PC の名前>.<tailnet>.ts.net/` を開く
 
-`remote-setup.ps1` は、PC の Tailscale の名前を `%LOCALAPPDATA%\StockRadar\config.json` の `allowedHosts` に書き、ログオン時にサーバーを起動するタスク「StockRadar」を登録し、`tailscale serve` で `127.0.0.1:8766` へ中継します。サーバーの待ち受けは `127.0.0.1` のままです。やめるときは `-Remove` を付けて実行します。PC がスリープ中や電源オフのときは開けません。
+`remote-setup.ps1` は、PC の Tailscale の名前を `%LOCALAPPDATA%\StockRadar\config.json` の `allowedHosts` に書き、`tailscale serve` で `127.0.0.1:8766` へ中継します。PC 起動時のタスクは作りません（サーバーの起動は秘書さんの役目。下記）。サーバーの待ち受けは `127.0.0.1` のままです。やめるときは `-Remove` を付けて実行します（以前のバージョンが作ったタスク「StockRadar」が残っていれば消します）。PC がスリープ中や電源オフのときは開けません。
+
+**起動の流れは「PC 起動 → 秘書さん → 株レーダー」だけです。** 秘書さんの `settings.json` の `StartupLaunch` に `autostart.ps1` のパスを書いておくと、秘書さんが起動したときにサーバーを起動します（動いていれば何もしません）。スマホ用の設定済みなら、`tailscale serve` の中継が切れていないかも見て、切れていれば張り直します。秘書さんの「株レーダー」メニュー（`open.ps1`）も、同じ確認をしてからブラウザで開きます。
 
 受け付ける名前は `config.json` の `allowedHosts` か、環境変数 `STOCK_RADAR_HOSTS`（カンマ区切り）で足せます。名前はリポジトリに書かず、PC の中だけに置きます。
 

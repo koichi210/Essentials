@@ -3,7 +3,8 @@
 #   powershell -ExecutionPolicy Bypass -File remote-setup.ps1          … 設定する
 #   powershell -ExecutionPolicy Bypass -File remote-setup.ps1 -Remove  … やめる
 # やること: ①この PC の Tailscale の名前(xxx.ts.net)を %LOCALAPPDATA%\StockRadar\config.json に書く
-#           ②ログオン時にサーバーを起動するタスク「StockRadar」を登録 ③サーバーを再起動 ④tailscale serve で HTTPS 中継
+#           ②サーバーを再起動 ③tailscale serve で HTTPS 中継
+# サーバーの起動は秘書さん(settings.json の StartupLaunch に autostart.ps1 を書く)に任せる。PC 起動時のタスクは作らない。
 # Funnel(インターネットへの公開)は使わない
 param([switch]$Remove)
 $ErrorActionPreference = 'Stop'
@@ -27,8 +28,9 @@ function Stop-Server {
 
 if ($Remove) {
     & $tailscale serve --https=443 off
+    # 以前のバージョンが作ったログオン時のタスクが残っていれば消す
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-    Write-Host 'スマホからの中継とログオン時の起動をやめました(config.json は残しています)。'
+    Write-Host 'スマホからの中継をやめました(config.json は残しています)。'
     exit 0
 }
 
@@ -52,18 +54,12 @@ $hosts = @($config.allowedHosts | Where-Object { $_ }) + $name | Select-Object -
 $config | Add-Member -NotePropertyName allowedHosts -NotePropertyValue @($hosts) -Force
 [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 
-# ② ログオン時に裏で起動する
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'autostart.ps1')`"" -WorkingDirectory $PSScriptRoot
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Description '株レーダーのサーバーをログオン時に起動する' -Force | Out-Null
-
-# ③ 新しい config.json を読ませるため再起動
+# ② 新しい config.json を読ませるため再起動
 Stop-Server
 Start-Sleep -Milliseconds 500
 & (Join-Path $PSScriptRoot 'autostart.ps1')
 
-# ④ Tailscale の中だけに HTTPS で中継する(localhost だと ::1 に行くことがあるので 127.0.0.1 を書く)
+# ③ Tailscale の中だけに HTTPS で中継する(localhost だと ::1 に行くことがあるので 127.0.0.1 を書く)
 & $tailscale serve --bg "http://127.0.0.1:$port"
 
 Write-Host ''

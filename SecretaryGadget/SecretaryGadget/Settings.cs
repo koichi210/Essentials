@@ -62,6 +62,9 @@ namespace SecretaryGadget
         /// <summary>Claude Code のフック(claude-inbox)から届いた「返事が届いた」「確認を待っている」を知らせる</summary>
         public bool NotifyClaude { get; set; } = true;
 
+        /// <summary>吹き出しを一定時間でしまうか。OFF にすると自分で閉じるまで出しっぱなしになり、トレイの「一時的に隠さない」は出さない。</summary>
+        public bool AutoHide { get; set; } = true;
+
         public int MeetingLeadMinutes { get; set; } = 5;
 
         public bool MeetingIncludeOrganized { get; set; } = false;
@@ -83,6 +86,18 @@ namespace SecretaryGadget
 
         /// <summary>「秘書さんを呼ぶ」の吹き出しに並べる選択肢。行を足せば吹き出しの選択肢も増える。</summary>
         public List<CallMenuEntry> CallMenu { get; set; } = CallMenuEntry.Defaults();
+
+        /// <summary>
+        /// 秘書さんが起動したときに、裏で1回だけ実行するもの(PC起動→秘書さん→各ツール、の流れにするため)。
+        /// 書き方は CallMenu と同じ(Label・Path・Arguments)。Label は失敗したときの知らせに使う。空なら何も起動しない。
+        /// </summary>
+        public List<CallMenuEntry> StartupLaunch { get; set; } = new List<CallMenuEntry>();
+
+        /// <summary>
+        /// 「起動したツールを一括停止」(吹き出しの @stopall・トレイのメニュー)で順に実行する停止用のファイル(各ツールの stop.bat など)。
+        /// 書き方は CallMenu と同じ。PC の負荷を軽くしたいときに、秘書さんから起動したツールをまとめて止める用。空なら何もしない。
+        /// </summary>
+        public List<CallMenuEntry> StopLaunch { get; set; } = new List<CallMenuEntry>();
 
         /// <summary>PCごとのデータ置き場(ログ・追加スキン・設定の場所メモ)</summary>
         public static string LocalDir => LocalDirOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SecGad");
@@ -241,6 +256,8 @@ namespace SecretaryGadget
             TeamsMentionKeywords ??= new List<string>();
             MarkReadSearchFolder ??= string.Empty;
             CallMenu = CallMenuEntry.Normalize(CallMenu);
+            StartupLaunch = CallMenuEntry.Normalize(StartupLaunch ?? new List<CallMenuEntry>());
+            StopLaunch = CallMenuEntry.Normalize(StopLaunch ?? new List<CallMenuEntry>());
             if (SkinScale <= 0)
             {
                 SkinScale = 1.0;

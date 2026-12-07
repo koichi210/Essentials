@@ -99,6 +99,7 @@ namespace SecretaryGadget
                 _window.SetCaptureExcluded(false);
             }
             ApplySkinToWindow();
+            ApplyAutoHide();
             CreateTray();
             FixAutoStartPath();
             StartWatchers();
@@ -106,6 +107,7 @@ namespace SecretaryGadget
             Log.Write("起動しました");
 
             RunStartupDiagnostics();
+            RunStartupLaunch();
             if (_options.HasDiag("call"))
             {
                 Call();
@@ -639,6 +641,7 @@ namespace SecretaryGadget
                 {
                     "schedule" => ShowSchedule,
                     "timer" => ShowTimerMenu,
+                    "stopall" => StopAllTools,
                     _ => null,
                 };
                 if (builtin != null)
@@ -729,9 +732,15 @@ namespace SecretaryGadget
                 return;
             }
             _noHideUntil = on ? DateTime.Now.Add(_noHideDuration) : null;
-            _window.SetAutoHide(!on);
+            ApplyAutoHide();
             _window.SetCaptureExcluded(!on && !_options.HasDiag("capture-on"));
             UpdateTrayText();
+        }
+
+        /// <summary>吹き出しを自動で隠すか。設定「自動的に隠す」がONで、かつ「一時的に隠さない」中でないときだけ隠す。</summary>
+        private void ApplyAutoHide()
+        {
+            _window?.SetAutoHide(_settings.AutoHide && _noHideUntil == null);
         }
 
         private void LoadSkins()
@@ -855,6 +864,64 @@ namespace SecretaryGadget
             }
             window.Close();
             Shutdown();
+        }
+
+        /// <summary>settings.json の StartupLaunch を、起動時に順に1回ずつ裏で実行する。失敗はログと吹き出しで知らせる(止まらない)。</summary>
+        private async void RunStartupLaunch()
+        {
+            foreach (CallMenuEntry entry in _settings.StartupLaunch.ToList())
+            {
+                string? error;
+                try
+                {
+                    error = await entry.LaunchAsync();
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"起動時の「{entry.Label}」を実行できませんでした: " + ex.GetType().Name);
+                    error = $"「{entry.Label}」を起動できませんでした。";
+                }
+                if (error != null)
+                {
+                    Log.Write($"起動時の「{entry.Label}」に失敗しました");
+                    Enqueue(new Notice(NoticeKind.Greeting, $"{entry.Label}を起動できませんでした", error));
+                }
+            }
+        }
+
+        /// <summary>
+        /// settings.json の StopLaunch を順に実行して、秘書さんから起動したツールをまとめて止める(PC の負荷を軽くしたいとき用)。
+        /// bat は窓を出さずに実行して終わるまで待つ。終わったら、何件実行したか(失敗があればその名前)を吹き出しで知らせる。
+        /// </summary>
+        private async void StopAllTools()
+        {
+            var entries = _settings.StopLaunch.ToList();
+            if (entries.Count == 0)
+            {
+                Enqueue(new Notice(NoticeKind.Greeting, "止めるツールが登録されていません", "settings.json の StopLaunch に、各ツールの stop.bat を書いてください。"));
+                return;
+            }
+            var failed = new List<string>();
+            foreach (CallMenuEntry entry in entries)
+            {
+                try
+                {
+                    if (await entry.LaunchHiddenAsync() != null)
+                    {
+                        failed.Add(entry.Label);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"「{entry.Label}」の停止に失敗しました: " + ex.GetType().Name);
+                    failed.Add(entry.Label);
+                }
+            }
+            Log.Write($"ツールを一括停止しました({entries.Count - failed.Count}/{entries.Count})");
+            string names = string.Join("・", entries.Select(e => e.Label));
+            Enqueue(failed.Count == 0
+                ? new Notice(NoticeKind.Greeting, "ツールを止めました", names)
+                : new Notice(NoticeKind.Greeting, "止められなかったツールがあります", string.Join("・", failed)));
         }
 
         /// <summary>--diag-* の確認用の動作。</summary>
