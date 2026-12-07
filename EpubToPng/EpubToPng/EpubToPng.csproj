@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>EpubToPng</RootNamespace>
+    <AssemblyName>EpubToPng</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- 画像の多い本を展開するので32bitプロセスにしない(Magick.NETもx64版を使う) -->
+    <Prefer32Bit>false</Prefer32Bit>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <!-- 「データ保存先を変更」のフォルダ選択ダイアログ(DataFolderChooser)で使う -->
+    <PackageReference Include="WindowsAPICodePack-Shell" Version="1.1.1" />
+    <!-- 画像ページ(JPEG・GIF・WebPなど)をPNGに書き直す。出力は8bitのPNGなので8bit版(Q8)で足りる -->
+    <PackageReference Include="Magick.NET-Q8-x64" Version="14.17.2" />
+    <!-- 文字のページをEdge(Chromium)で組版して撮る。ランタイムはWindows 11に最初から入っている -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- フォルダ選択ダイアログ(FolderBrowserDialog)で使う -->
+    <Reference Include="System.Windows.Forms" />
+    <!-- EPUB(中身はzip)を開く -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <!-- 上書きするとき、前のフォルダをごみ箱へ送る(FileSystem.DeleteDirectory) -->
+    <Reference Include="Microsoft.VisualBasic" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\_Common\StcWpfExceptionGuard.cs" Link="_Common\StcWpfExceptionGuard.cs" />
+    <Compile Include="..\..\_Common\UserDataLocation.cs" Link="_Common\UserDataLocation.cs" />
+    <Compile Include="..\..\_Common\DataFolderMenu.cs" Link="_Common\DataFolderMenu.cs" />
+    <Compile Include="..\..\_Common\DataFolderChooser.cs" Link="_Common\DataFolderChooser.cs" />
+    <Compile Include="..\..\_Common\Wpf\WpfDataFolderMenu.cs" Link="_Common\WpfDataFolderMenu.cs" />
+    <Compile Include="..\..\_Common\AtomicFile.cs" Link="_Common\AtomicFile.cs" />
+  </ItemGroup>
+
+</Project>

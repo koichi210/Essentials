@@ -14,6 +14,7 @@
 | [FiddleAroundString](FiddleAroundString) | 文字の削除・全角→半角・重複行の削除、ファイルや Web ページから検索ワードを含む行の抜き出しを、4つのタブで切り替えて行う | .NET Framework |
 | [FileArranger](FileArranger) | フォルダの移動や名前変更、ファイルの移動・振り分けをまとめて行う | .NET Framework |
 | [HeifToPng](HeifToPng) | iPhone などの HEIF 画像（.heic / .heif / .hif）を、フォルダごとまとめて PNG に変換する | .NET Framework 4.8 / x64 |
+| [EpubToPng](EpubToPng) | EPUB の各ページを、本ごとのフォルダに 1 ページ 1 枚の PNG で書き出す（画像のページはそのまま取り出し、文字のページは縦書きのまま組版して撮る） | .NET Framework 4.8 / x64、WebView2 ランタイム |
 | [VsCodePets](VsCodePets) | VS Code のパネルでペットが飛び回る拡張機能（vscode-pets の改造版・画像はすべてオリジナル） | VS Code 1.73 以上 |
 | [Launcher](Launcher) | よく使う exe や URL を登録して、ワンクリックで起動する（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
 | [MagicLauncher](MagicLauncher) | よく開く Web ページ・フォルダ・ファイルを、ブラウザの中の光る魔法陣の上に並べてクリックで開くランチャー（登録データは JSON 1 つで複数 PC 共有可） | Node.js 18 以上 |
