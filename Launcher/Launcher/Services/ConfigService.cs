@@ -496,6 +496,179 @@ namespace Launcher.Services
             });
         }
 
+        // ------------------------------------------------------------ 並べ替え(MagicLauncher のドラッグと同じ操作)
+
+        /// <summary>
+        /// 魔法陣の並びを order にする(server.js の POST /api/circles と同じ)。
+        /// 先頭が入れ替わるときは、置き場所が空欄のタグをいまの先頭に固定してから並べ替える
+        /// (しないと空欄のタグが新しい先頭へ一斉に移ってしまう)。
+        /// </summary>
+        public void SetCircleOrder(IEnumerable<string> order)
+        {
+            List<string> requested = CleanStrings(order ?? Enumerable.Empty<string>());
+            Mutate(data =>
+            {
+                var next = new List<string>(requested);
+                string oldFirst = FirstCircleName(data);
+                if (next.Count > 0 && next[0] != oldFirst)
+                {
+                    foreach (JsonObject tag in ((JsonObject)data["tags"]).Select(p => p.Value).OfType<JsonObject>())
+                    {
+                        if (Str(tag["circle"]).Trim().Length == 0)
+                        {
+                            tag["circle"] = oldFirst;
+                        }
+                    }
+                    if (!next.Contains(oldFirst))
+                    {
+                        next.Add(oldFirst);
+                    }
+                }
+                data["circles"] = ToJsonArray(next);
+                return 0;
+            });
+        }
+
+        /// <summary>
+        /// 2 つのセクション(=タグ)の並びを入れ替える(server.js の POST /api/tags/swap と同じ)。
+        /// 別の魔法陣どうしなら置き場所も入れ替える。
+        /// </summary>
+        public void SwapTags(string a, string b)
+        {
+            a = (a ?? "").Trim();
+            b = (b ?? "").Trim();
+            if (a.Length == 0 || b.Length == 0 || a == b)
+            {
+                throw new ConfigException("入れ替える 2 つのセクションを指定してください");
+            }
+            Mutate(data =>
+            {
+                JsonObject tags = (JsonObject)data["tags"];
+                // Object.keys と同じ順(数字だけのキーが先)で並べ替える
+                List<string> keys = JsJson.JsOrder(tags).Select(p => p.Key).ToList();
+                int ia = keys.IndexOf(a);
+                int ib = keys.IndexOf(b);
+                if (ia < 0 || ib < 0)
+                {
+                    throw new ConfigException("セクションが見つかりません(ほかの PC で変更されたかも)");
+                }
+                string first = FirstCircleName(data);
+                JsonObject ta = (JsonObject)tags[a];
+                JsonObject tb = (JsonObject)tags[b];
+                string ca = Str(ta["circle"]).Trim();
+                string cb = Str(tb["circle"]).Trim();
+                if ((ca.Length > 0 ? ca : first) != (cb.Length > 0 ? cb : first))
+                {
+                    // JavaScript の「undefined なら delete、それ以外(null も)は代入」と同じ
+                    bool hasA = ta.TryGetPropertyValue("circle", out JsonNode va);
+                    bool hasB = tb.TryGetPropertyValue("circle", out JsonNode vb);
+                    JsonNode copyA = va?.DeepClone();
+                    JsonNode copyB = vb?.DeepClone();
+                    if (hasB)
+                    {
+                        ta["circle"] = copyB;
+                    }
+                    else
+                    {
+                        ta.Remove("circle");
+                    }
+                    if (hasA)
+                    {
+                        tb["circle"] = copyA;
+                    }
+                    else
+                    {
+                        tb.Remove("circle");
+                    }
+                }
+                (keys[ia], keys[ib]) = (keys[ib], keys[ia]);
+                var entries = keys.Select(k => (Key: k, Value: tags[k])).ToList();
+                tags.Clear();
+                var next = new JsonObject();
+                foreach (var (key, value) in entries)
+                {
+                    next[key] = value;
+                }
+                data["tags"] = next;
+                return 0;
+            });
+        }
+
+        /// <summary>
+        /// セクション(=タグ)を circle の魔法陣へ移す(server.js の POST /api/tag の circle と同じ)。
+        /// 新しい魔法陣の名前なら並びの末尾へ。空なら置き場所の指定を消す(=最初の魔法陣)。
+        /// </summary>
+        public void MoveTagToCircle(string name, string circle)
+        {
+            name = (name ?? "").Trim();
+            string c = (circle ?? "").Trim();
+            if (name.Length == 0)
+            {
+                throw new ConfigException("セクションの名前がありません");
+            }
+            Mutate(data =>
+            {
+                JsonObject tags = (JsonObject)data["tags"];
+                if (tags[name] is not JsonObject tag)
+                {
+                    tag = new JsonObject();
+                    tags[name] = tag;
+                }
+                if (c.Length == 0)
+                {
+                    tag.Remove("circle");
+                    return 0;
+                }
+                List<string> circles = CleanTags(data["circles"]);
+                if (circles.Count == 0)
+                {
+                    circles.Add(FirstCircleName(data));
+                }
+                if (!circles.Contains(c))
+                {
+                    circles.Add(c);
+                }
+                data["circles"] = ToJsonArray(circles);
+                tag["circle"] = c;
+                return 0;
+            });
+        }
+
+        /// <summary>2 つの項目の並びを入れ替える(server.js の POST /api/items/swap と同じ。先頭のタグが同じ項目どうしだけ)</summary>
+        public void SwapItems(string a, string b)
+        {
+            a = (a ?? "").Trim();
+            b = (b ?? "").Trim();
+            if (a.Length == 0 || b.Length == 0 || a == b)
+            {
+                throw new ConfigException("入れ替える 2 つの項目を指定してください");
+            }
+            Mutate(data =>
+            {
+                JsonArray items = (JsonArray)data["items"];
+                List<string> ids = ItemIds(items);
+                int ia = ids.IndexOf(a);
+                int ib = ids.IndexOf(b);
+                if (ia < 0 || ib < 0)
+                {
+                    throw new ConfigException("項目が見つかりません(ほかの PC で削除されたかも)");
+                }
+                string fa = CleanTags((items[ia] as JsonObject)?["tags"]).FirstOrDefault() ?? "";
+                string fb = CleanTags((items[ib] as JsonObject)?["tags"]).FirstOrDefault() ?? "";
+                if (fa != fb)
+                {
+                    throw new ConfigException("先頭のタグが同じ項目どうしだけ入れ替えられます");
+                }
+                JsonNode na = items[ia];
+                JsonNode nb = items[ib];
+                items[ia] = null;
+                items[ib] = null;
+                items[ia] = nb;
+                items[ib] = na;
+                return 0;
+            });
+        }
+
         private static JsonObject FindItem(JsonObject data, string id)
         {
             JsonArray items = (JsonArray)data["items"];

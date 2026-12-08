@@ -53,6 +53,8 @@ dotnet test Tests/Launcher.Tests/Launcher.Tests.csproj
 
 テストの `TestData/messy.json` は散らかった launcher.json（id なし・id 重複・色なし・数字だけのタグ名など）、
 `messy.expected.json` はそれを MagicLauncher の server.js が何も変えずに保存したときの実際の出力（正解）。
+並べ替え（魔法陣・セクション・項目の入れ替え、セクションの魔法陣への移動）の正解 `*.expected.json` は、`node Tests/Launcher.Tests/make-expected.js` で server.js に実際に書かせて作る（本番とは別に 8791 番で立て、偽フォルダ・起動なしで動かす）。
+並べ替えの操作（`SetCircleOrder`・`SwapTags`・`MoveTagToCircle`・`SwapItems`）はこの画面には無く、同じソースを使う [LightLauncher](../LightLauncher) が使う。
 MagicLauncher の書き方を変えたら、server.js で作り直してテストを見直す。
 
 確認するときは、環境変数 `MAGIC_LAUNCHER_DATA` に偽フォルダ（`settings.json` の `configPath` でコピーした launcher.json を指す）を入れて起動すれば、本番の設定ファイルを汚さない（MagicLauncher の確認方法と同じ）。

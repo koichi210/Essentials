@@ -304,5 +304,76 @@ namespace Launcher.Tests
 
             Assert.AreNotEqual(before, service.GetVersionToken());
         }
+
+        // ------------------------------------------------------------ 並べ替え(正解は server.js が書いたもの。make-expected.js で作る)
+
+        private void AssertWrittenLikeMagicLauncher(string expectedFile)
+        {
+            Assert.AreEqual(File.ReadAllText(Path.Combine(_testData, expectedFile)), File.ReadAllText(_configPath), expectedFile);
+        }
+
+        [TestMethod]
+        public void SetCircleOrder_PinsBlankTagsToTheOldFirst_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").SetCircleOrder(new[] { "Games", "Main" });
+            AssertWrittenLikeMagicLauncher("circles-swap.expected.json");
+        }
+
+        [TestMethod]
+        public void SwapTags_InDifferentCircles_AlsoSwapsTheirCircles_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").SwapTags("ツール", "ゲーム");
+            AssertWrittenLikeMagicLauncher("tags-swap-circles.expected.json");
+        }
+
+        [TestMethod]
+        public void SwapTags_InTheSameCircle_OnlySwapsTheOrder_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").SwapTags("ツール", "色なし");
+            AssertWrittenLikeMagicLauncher("tags-swap-same-circle.expected.json");
+        }
+
+        [TestMethod]
+        public void SwapTags_WithANumberKey_KeepsItFirst_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").SwapTags("1", "Web");
+            AssertWrittenLikeMagicLauncher("tags-swap-number-key.expected.json");
+        }
+
+        [TestMethod]
+        public void MoveTagToCircle_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").MoveTagToCircle("色なし", "Games");
+            AssertWrittenLikeMagicLauncher("tag-move.expected.json");
+        }
+
+        [TestMethod]
+        public void MoveTagToCircle_NewCircleIsAppended_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").MoveTagToCircle("Web", "新しい陣");
+            AssertWrittenLikeMagicLauncher("tag-move-new-circle.expected.json");
+        }
+
+        [TestMethod]
+        public void SwapItems_LikeMagicLauncher()
+        {
+            CreateService("messy.expected.json").SwapItems("i811029a7", "i97a90eb0");
+            AssertWrittenLikeMagicLauncher("items-swap.expected.json");
+        }
+
+        [TestMethod]
+        public void Swaps_RejectWhatMagicLauncherRejects_AndDoNotWrite()
+        {
+            ConfigService service = CreateService("messy.expected.json");
+            string before = File.ReadAllText(_configPath);
+
+            Assert.ThrowsException<ConfigException>(() => service.SwapTags("ツール", "ツール"));
+            Assert.ThrowsException<ConfigException>(() => service.SwapTags("ツール", "無い"));
+            Assert.ThrowsException<ConfigException>(() => service.SwapItems("i811029a7", "iaaaa0001")); // 先頭のタグが違う
+            Assert.ThrowsException<ConfigException>(() => service.SwapItems("i811029a7", "無い"));
+            Assert.ThrowsException<ConfigException>(() => service.MoveTagToCircle(" ", "Games"));
+
+            Assert.AreEqual(before, File.ReadAllText(_configPath));
+        }
     }
 }
