@@ -195,19 +195,30 @@ namespace SecretaryGadget
             int w = bgra.PixelWidth;
             int h = bgra.PixelHeight;
             int stride = w * 4;
-            byte[] pixels = new byte[stride * h];
-            bgra.CopyPixels(pixels, stride, 0);
             int[] leftmost = new int[h];
-            for (int y = 0; y < h; y++)
+            if (w == 0 || h == 0)
             {
-                leftmost[y] = w;
-                int row = y * stride;
-                for (int x = 0; x < w; x++)
+                return leftmost;
+            }
+            // 絵全体(1024×1536 で約6MB)を一度に写すと大きな配列が残るので、64KB ほどずつ数行まとめて写して調べる
+            int rowsPerChunk = Math.Clamp(64 * 1024 / stride, 1, h);
+            byte[] pixels = new byte[stride * rowsPerChunk];
+            for (int top = 0; top < h; top += rowsPerChunk)
+            {
+                int rows = Math.Min(rowsPerChunk, h - top);
+                bgra.CopyPixels(new Int32Rect(0, top, w, rows), pixels, stride, 0);
+                for (int r = 0; r < rows; r++)
                 {
-                    if (pixels[row + x * 4 + 3] > 32)
+                    int y = top + r;
+                    leftmost[y] = w;
+                    int row = r * stride;
+                    for (int x = 0; x < w; x++)
                     {
-                        leftmost[y] = x;
-                        break;
+                        if (pixels[row + x * 4 + 3] > 32)
+                        {
+                            leftmost[y] = x;
+                            break;
+                        }
                     }
                 }
             }

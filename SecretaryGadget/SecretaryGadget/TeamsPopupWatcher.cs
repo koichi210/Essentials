@@ -102,7 +102,7 @@ namespace SecretaryGadget
             {
                 return;
             }
-            if (NativeMethods.GetClassNameOf(hwnd) != WindowFocus.TeamsClassName)
+            if (!NativeMethods.HasClassName(hwnd, WindowFocus.TeamsClassName))
             {
                 return;
             }

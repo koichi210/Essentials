@@ -6,6 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SecretaryGadget
@@ -71,6 +73,9 @@ namespace SecretaryGadget
                 Log.Write("想定外のエラー: " + args.Exception.GetType().Name);
                 args.Handled = true;
             };
+            // 秘書さんの窓は小さな透過窓1枚で、たまにせり上がるだけなので CPU で描く。
+            // GPU で描くと初めて表示したときにグラフィックドライバー一式(数十 MB)を読み込んで、常駐中ずっと抱えたままになる
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             if (_options.RenderPreview != null)
             {
                 RunRenderPreview(_options.RenderPreview);
@@ -90,7 +95,11 @@ namespace SecretaryGadget
             LoadTimers();
             LoadSkins();
             _window = new SecretaryWindow { DisplaySeconds = _settings.DisplaySeconds };
-            _window.Retracted += () => Dispatcher.BeginInvoke(new Action(() => ShowNext(false)));
+            _window.Retracted += () => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ShowNext(false);
+                TrimMemoryIfHidden();
+            }));
             _window.BubbleOpened += OpenNotice;
             // ダイアログを開く選択肢(タイマー)もあるので、引っ込みアニメーションの完了処理の外で実行する
             _window.MenuChosen += item => Dispatcher.BeginInvoke(new Action(() => RunBubbleMenu(item)));
@@ -113,6 +122,30 @@ namespace SecretaryGadget
                 // 起動時のあいさつ(おやすみ中は出さない)
                 Enqueue(NoticeTexts.Startup(DateTime.Now, _settings.UserName));
             }
+            // あいさつを出さない(おやすみ中)なら、起動の後片付けが済んだところでメモリを返す。出すなら引っ込んだときに返す
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                if (_queue.Count == 0)
+                {
+                    TrimMemoryIfHidden();
+                }
+            }));
+        }
+
+        /// <summary>
+        /// 秘書さんが引っ込んでいる間は使っていないメモリを Windows に返す(常駐中のワーキングセットを小さくする)。
+        /// 次に出すときに要る分だけ戻ってくる。表示中・新着の表示待ち(デバウンス中)は何もしない。
+        /// </summary>
+        private void TrimMemoryIfHidden()
+        {
+            if (_exiting || _window == null || _window.IsShowing || _debounceTimer?.IsEnabled == true)
+            {
+                return;
+            }
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            NativeMethods.SetProcessWorkingSetSize(NativeMethods.GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
         }
 
         /// <summary>--exit を受けたとき・メニューの「終了」。後片付けして Shutdown。</summary>
@@ -279,6 +312,7 @@ namespace SecretaryGadget
                         _queue.AddFirst(current);
                     }
                     Log.Write("ロック・プレゼン等のため表示を中断しました");
+                    TrimMemoryIfHidden();
                 }
             };
             _suppressTimer.Start();

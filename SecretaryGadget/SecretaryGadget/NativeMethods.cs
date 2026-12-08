@@ -132,12 +132,37 @@ namespace SecretaryGadget
         [DllImport("shell32.dll")]
         public static extern int SHQueryUserNotificationState(out UserNotificationState pquns);
 
+        [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)]
+        public static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? lpszClass, string? lpszWindow);
+
+        [DllImport("kernel32.dll")]
+        public static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
         /// <summary>窓のクラス名。取れなければ空文字。</summary>
         public static string GetClassNameOf(IntPtr hWnd)
         {
             var sb = new StringBuilder(256);
             return GetClassName(hWnd, sb, sb.Capacity) > 0 ? sb.ToString() : string.Empty;
         }
+
+        /// <summary>
+        /// 窓のクラス名が className と同じか。文字列を作らずに比べる(窓が出るたびに呼ばれるフックで、ごみを出さないため)。
+        /// バッファは className より2文字長くし、それより長いクラス名は長さの違いで弾く。
+        /// </summary>
+        public static bool HasClassName(IntPtr hWnd, string className)
+        {
+            Span<char> buffer = stackalloc char[className.Length + 2];
+            int length = GetClassNameRaw(hWnd, ref MemoryMarshal.GetReference(buffer), buffer.Length);
+            return length == className.Length && buffer.Slice(0, length).SequenceEqual(className.AsSpan());
+        }
+
+        // CharSet.Unicode で char を2バイトのまま(固定して)渡す。ほかの CharSet だと1文字ぶんしか受け渡されない
+        [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+        private static extern int GetClassNameRaw(IntPtr hWnd, ref char lpClassName, int nMaxCount);
 
         /// <summary>窓のタイトル。取れなければ空文字。</summary>
         public static string GetWindowTitle(IntPtr hWnd)

@@ -67,35 +67,36 @@ namespace SecretaryGadget
         {
             var result = new List<TeamsWindow>();
             var processNames = new Dictionary<uint, string>();
-            NativeMethods.EnumWindows((hwnd, _) =>
+            foreach (IntPtr hwnd in EnumerateTeamsClassWindows())
             {
-                if (!NativeMethods.IsWindowVisible(hwnd) || NativeMethods.GetClassNameOf(hwnd) != TeamsClassName)
+                if (!NativeMethods.IsWindowVisible(hwnd) || !IsTeamsProcess(hwnd, processNames))
                 {
-                    return true;
-                }
-                if (!IsTeamsProcess(hwnd, processNames))
-                {
-                    return true;
+                    continue;
                 }
                 NativeMethods.GetWindowRect(hwnd, out NativeMethods.RECT rect);
                 result.Add(new TeamsWindow(hwnd, rect, NativeMethods.IsIconic(hwnd), NativeMethods.GetWindowTitle(hwnd)));
-                return true;
-            }, IntPtr.Zero);
+            }
             return result;
         }
 
-        /// <summary>クラス名だけで TeamsWebView 窓を列挙する(不可視も含む。前回の残骸の修復用)。</summary>
+        /// <summary>
+        /// クラス名だけで TeamsWebView 窓を列挙する(不可視も含む。前回の残骸の修復用)。
+        /// 0.5秒ごとの見張りで呼ぶので、全部の窓を EnumWindows で回してクラス名を1つずつ読む代わりに、
+        /// FindWindowEx でそのクラスのトップレベル窓だけを前面から順にたどる(同じ窓が同じ順に返る)。
+        /// </summary>
         public static List<IntPtr> EnumerateTeamsClassWindows()
         {
             var result = new List<IntPtr>();
-            NativeMethods.EnumWindows((hwnd, _) =>
+            IntPtr hwnd = IntPtr.Zero;
+            while ((hwnd = NativeMethods.FindWindowEx(IntPtr.Zero, hwnd, TeamsClassName, null)) != IntPtr.Zero)
             {
-                if (NativeMethods.GetClassNameOf(hwnd) == TeamsClassName)
+                // たどっている最中に重なり順が入れ替わって同じ窓へ戻ってきたら、そこで打ち切る(回り続けない)
+                if (result.Contains(hwnd))
                 {
-                    result.Add(hwnd);
+                    break;
                 }
-                return true;
-            }, IntPtr.Zero);
+                result.Add(hwnd);
+            }
             return result;
         }
 
