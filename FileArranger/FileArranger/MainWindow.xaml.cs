@@ -91,7 +91,7 @@ namespace FileArranger
         private void LoadUserDataFolderContents()
         {
             // 既定の設定ファイル(FileArranger.json)を読む。旧XMLからの移行はWinForms版で済んでいる前提
-            SaveRestore.ApplyGenericProfile(LoadGenericProfile(Path.Combine(_userDataFolder, _settingFileName)));
+            ApplyProfile(LoadGenericProfile(Path.Combine(_userDataFolder, _settingFileName)));
             RefreshAfterLoad();
 
             // 一覧の先頭が選ばれ、SelectionChangedでそのプロファイルが読み込まれる(WinForms版と同じ)
@@ -195,9 +195,28 @@ namespace FileArranger
             {
                 return false;
             }
-            SaveRestore.ApplyGenericProfile(profile);
+            ApplyProfile(profile);
             RefreshAfterLoad();
             return true;
+        }
+
+        // 設定ファイルの値を画面へ戻している最中はtrue
+        private Boolean _isApplyingProfile;
+
+        // 設定ファイルの値を画面へ戻す。戻している間は、チェックボックスの切り替え等で走る一覧の読み直しを止める
+        // (読み込み後のRefreshAfterLoadで一覧はすべて空にするため、途中で読み直しても捨てるだけになる。
+        //  振り分け対象のフォルダがNAS等の遅い場所だと、その分だけ起動・読み込みが遅くなっていた)
+        private void ApplyProfile(GenericProfile profile)
+        {
+            _isApplyingProfile = true;
+            try
+            {
+                SaveRestore.ApplyGenericProfile(profile);
+            }
+            finally
+            {
+                _isApplyingProfile = false;
+            }
         }
 
         // 設定ファイルを読む(無い・壊れている場合はnull)。WpfSaveRestore.Load/LoadOrDefaultと同じ読み方だが、

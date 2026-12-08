@@ -347,6 +347,11 @@ namespace FileArranger
 
         private void pf_checkBox_CreateNewDir_CheckedChanged(object sender, RoutedEventArgs e)
         {
+            // 設定ファイルの読み込み中は、この後で一覧を空にするので読み直さない
+            if (_isApplyingProfile)
+            {
+                return;
+            }
             ListupPartitionTargetFiles(false);
         }
 

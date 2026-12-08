@@ -134,13 +134,10 @@ namespace EventRecorder
             _gridFlushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
             _gridFlushTimer.Tick += (s, e) => FlushPendingRows();
 
-            // マウスカーソルの座標を起動中ずっと表示しておく(記録/再生の状態と関係なく常時更新)
+            // マウスカーソルの座標を表示しておく(記録/再生の状態と関係なく常時更新)。
+            // 画面が見えていない間(最小化中・タスクトレイに格納中)は表示しても見えないので止める(UpdateMousePosTimer)
             _mousePosTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            _mousePosTimer.Tick += (s, e) =>
-            {
-                System.Drawing.Point p = System.Windows.Forms.Cursor.Position;
-                label_MousePos.Text = "Mouse: " + p.X + ", " + p.Y;
-            };
+            _mousePosTimer.Tick += (s, e) => UpdateMousePosLabel();
             _mousePosTimer.Start();
 
             if (_isHookEnabled)
@@ -163,6 +160,8 @@ namespace EventRecorder
             Closed += MainWindow_Closed;
             Loaded += MainWindow_Loaded;
             StateChanged += (s, e) => UpdateTaskbarVisibility();
+            StateChanged += (s, e) => OnWindowStateChangedForIdle();
+            IsVisibleChanged += (s, e) => UpdateMousePosTimer();
 
             LoadUserDataFolderContents();
 
@@ -244,6 +243,83 @@ namespace EventRecorder
                     column_SplitRight.Width = new GridLength(total - left, GridUnitType.Star);
                 }
             }
+        }
+
+        // *******************************************************************************
+        // マウス座標の表示・最小化中の省メモリ
+
+        // 最後に表示したマウス座標。動いていない間は文字列を作り直さない(100msごとのゴミを出さない)
+        private System.Drawing.Point _lastMousePos = new System.Drawing.Point(int.MinValue, int.MinValue);
+
+        private void UpdateMousePosLabel()
+        {
+            System.Drawing.Point p = System.Windows.Forms.Cursor.Position;
+            if (p == _lastMousePos)
+            {
+                return;
+            }
+            _lastMousePos = p;
+            label_MousePos.Text = "Mouse: " + p.X + ", " + p.Y;
+        }
+
+        // 画面が見えている間だけマウス座標の表示タイマーを動かす。見えるようになった瞬間は待たずに1回表示する
+        private void UpdateMousePosTimer()
+        {
+            if (_isExiting)
+            {
+                return;
+            }
+
+            if (IsVisible && WindowState != WindowState.Minimized)
+            {
+                if (!_mousePosTimer.IsEnabled)
+                {
+                    UpdateMousePosLabel();
+                    _mousePosTimer.Start();
+                }
+            }
+            else
+            {
+                _mousePosTimer.Stop();
+            }
+        }
+
+        // 最小化された時、記録中/再生中でなければ、使っていないメモリをWindowsに返す。
+        // ホットキー待ちで最小化したまま長時間置いておく使い方が多いため。
+        // 記録中/再生中は、GCの一時停止やページの読み戻しで記録・再生のタイミングがずれないよう何もしない
+        private void OnWindowStateChangedForIdle()
+        {
+            UpdateMousePosTimer();
+
+            if (WindowState != WindowState.Minimized || !_isHookEnabled)
+            {
+                return;
+            }
+
+            // 最小化の処理(トレイへの格納など)が一段落してから行う
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                if (WindowState == WindowState.Minimized && !_isRecording && !_isPlaying && !_isExiting)
+                {
+                    TrimMemory();
+                }
+            }));
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll")]
+        private static extern Boolean SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
+        // 使い終わったオブジェクトを片付けてから、今使っていないメモリをWindowsに返す
+        // (画面を戻した時に必要な分だけ読み戻される)
+        private static void TrimMemory()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
         }
 
         // *******************************************************************************
