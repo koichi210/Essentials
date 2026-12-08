@@ -53,12 +53,14 @@ namespace DuplicateFinder
 
         public MainWindow()
         {
+            // 設定の読み込み(初回は Newtonsoft.Json の読み込みと準備に時間がかかる)を、画面の組み立てと並行して進める
+            Task<AppSettings> settingsTask = Task.Run(() => AppSettings.Load(SettingsPath));
             InitializeComponent();
 
             ParallelCombo.ItemsSource = _parallelChoices;
             KeepRuleCombo.ItemsSource = _keepRuleChoices;
 
-            ApplySettings(AppSettings.Load(SettingsPath));
+            ApplySettings(settingsTask.GetAwaiter().GetResult());
 
             UpdateMarkedSummary();
             UpdateControlState();

@@ -40,6 +40,22 @@ namespace Launcher
             _pollTimer.Tick += (s, e) => ReloadIfChanged();
             _pollTimer.Start();
             Activated += (s, e) => ReloadIfChanged();
+            StateChanged += (s, e) => OnWindowStateChanged();
+        }
+
+        // 最小化している間は画面が見えないので取り込みを止め、元に戻したらすぐ読み直してから再開する
+        private void OnWindowStateChanged()
+        {
+            if (WindowState == WindowState.Minimized)
+            {
+                _pollTimer.Stop();
+                return;
+            }
+            if (!_pollTimer.IsEnabled)
+            {
+                ReloadIfChanged();
+                _pollTimer.Start();
+            }
         }
 
         // ランチャー項目を起動

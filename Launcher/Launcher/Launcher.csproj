@@ -8,6 +8,8 @@
     <RootNamespace>Launcher</RootNamespace>
     <AssemblyName>Launcher</AssemblyName>
     <ApplicationIcon />
+    <!-- 小さな画面アプリで GC の対象もごく小さいので、裏で GC するためのスレッドと作業用メモリは持たない -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

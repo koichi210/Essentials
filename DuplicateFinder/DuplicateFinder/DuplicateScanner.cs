@@ -40,6 +40,7 @@ namespace DuplicateFinder
         private readonly ScanResult _result = new ScanResult();
         private readonly object _lock = new object();
         private readonly Stopwatch _reportTimer = Stopwatch.StartNew();
+        private readonly BufferPool _buffers = new BufferPool();
         private readonly long _groupBufferBudget;
         private ScanPhase _phase = ScanPhase.Enumerating;
         private int _filesFound;
@@ -300,16 +301,27 @@ namespace DuplicateFinder
             }
 
             var result = new List<List<FileEntry>>();
-            foreach (List<KeyValuePair<FileEntry, byte[]>> part in Partition(samples, s => s.Value, SampleSize * 2))
+            try
             {
-                if (part.Count >= 2)
+                foreach (List<KeyValuePair<FileEntry, byte[]>> part in Partition(samples, s => s.Value, SampleSize * 2))
                 {
-                    result.Add(part.Select(s => s.Key).ToList());
+                    if (part.Count >= 2)
+                    {
+                        result.Add(part.Select(s => s.Key).ToList());
+                    }
+                    else
+                    {
+                        // ここで脱落したファイルは、残りを読まずに済んだ
+                        AddProcessed(length * part.Count);
+                    }
                 }
-                else
+            }
+            finally
+            {
+                // 仕分けが済んだら先頭・末尾のバッファは要らないので、次のファイルで使えるように返す
+                foreach (KeyValuePair<FileEntry, byte[]> sample in samples)
                 {
-                    // ここで脱落したファイルは、残りを読まずに済んだ
-                    AddProcessed(length * part.Count);
+                    _buffers.Return(sample.Value);
                 }
             }
             return result;
@@ -318,7 +330,7 @@ namespace DuplicateFinder
         // 先頭SampleSize + 末尾SampleSize を読む。読めなければnull
         private byte[] ReadSample(FileEntry file)
         {
-            var buffer = new byte[SampleSize * 2];
+            byte[] buffer = _buffers.Rent(SampleSize * 2);
             try
             {
                 using (FileStream stream = OpenRead(file.Path))
@@ -326,18 +338,20 @@ namespace DuplicateFinder
                     if (stream.Length != file.Length)
                     {
                         AddError("探索中にファイルが変更されました: " + file.Path);
+                        _buffers.Return(buffer);
                         return null;
                     }
                     ReadFully(stream, buffer, 0, SampleSize);
                     stream.Position = file.Length - SampleSize;
                     ReadFully(stream, buffer, SampleSize, SampleSize);
                 }
-                Interlocked.Add(ref _bytesRead, buffer.Length);
+                Interlocked.Add(ref _bytesRead, SampleSize * 2);
                 return buffer;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
             {
                 AddError("ファイルを読めませんでした: " + file.Path + " (" + ex.Message + ")");
+                _buffers.Return(buffer);
                 return null;
             }
         }
@@ -356,7 +370,7 @@ namespace DuplicateFinder
                 foreach (FileEntry file in files)
                 {
                     string error;
-                    ChunkReader reader = ChunkReader.Open(file, chunkSize, out error);
+                    ChunkReader reader = ChunkReader.Open(file, chunkSize, _buffers, out error);
                     if (reader == null)
                     {
                         AddError(error);
@@ -615,23 +629,27 @@ namespace DuplicateFinder
 
         private sealed class ChunkReader : IDisposable
         {
+            private readonly BufferPool _pool;
             private FileStream _stream;
 
-            private ChunkReader(FileEntry entry, FileStream stream, int chunkSize)
+            private ChunkReader(FileEntry entry, FileStream stream, int chunkSize, BufferPool pool)
             {
                 Entry = entry;
                 _stream = stream;
+                _pool = pool;
                 FileId = GetFileId(stream.SafeFileHandle);
-                Buffer = new byte[chunkSize];
+                Buffer = pool.Rent(chunkSize);
             }
 
             public FileEntry Entry { get; }
+
+            /// <summary>読んだチャンク。使い回しの配列なので、チャンクより長いことがある(先頭からチャンクの長さだけが中身)</summary>
             public byte[] Buffer { get; private set; }
 
             /// <summary>ファイルの実体を表すID(取れなければnull)</summary>
             public string FileId { get; }
 
-            public static ChunkReader Open(FileEntry entry, int chunkSize, out string error)
+            public static ChunkReader Open(FileEntry entry, int chunkSize, BufferPool pool, out string error)
             {
                 FileStream stream = null;
                 try
@@ -644,7 +662,7 @@ namespace DuplicateFinder
                         return null;
                     }
                     error = null;
-                    return new ChunkReader(entry, stream, chunkSize);
+                    return new ChunkReader(entry, stream, chunkSize, pool);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
                 {
@@ -673,7 +691,66 @@ namespace DuplicateFinder
             {
                 _stream?.Dispose();
                 _stream = null;
-                Buffer = null;
+                if (Buffer != null)
+                {
+                    _pool.Return(Buffer);
+                    Buffer = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 読み込み用バッファの使い回し。小さいファイルが何千もあると、1件ごとに85KB以上の配列(LOH)を確保しては捨てることになり、
+        /// そのたびにフルGCが走って遅くなる(3000件で約110回)。1MB以下のバッファは64KB単位に切り上げて確保し、使い終わったら返してもらう。
+        /// 比較はいつも「先頭から何バイト」で指定するので、配列が要求より長くても結果は変わらない。
+        /// それより大きいバッファは数が少なく、切り上げると無駄が大きいので、これまでどおり毎回確保する
+        /// </summary>
+        internal sealed class BufferPool
+        {
+            private const int _unit = 64 * 1024;
+            private const int _maxPooledSize = 1024 * 1024;
+            // 手元に置いておく量の上限(これを超えて返された分はGCに任せる)
+            private const long _maxRetainedBytes = 64L * 1024 * 1024;
+
+            private readonly ConcurrentBag<byte[]>[] _free = new ConcurrentBag<byte[]>[_maxPooledSize / _unit + 1];
+            private long _retainedBytes;
+
+            public BufferPool()
+            {
+                for (int i = 0; i < _free.Length; i++)
+                {
+                    _free[i] = new ConcurrentBag<byte[]>();
+                }
+            }
+
+            public byte[] Rent(int size)
+            {
+                if (size > _maxPooledSize)
+                {
+                    return new byte[size];
+                }
+                int units = Math.Max(1, (size + _unit - 1) / _unit);
+                byte[] buffer;
+                if (_free[units].TryTake(out buffer))
+                {
+                    Interlocked.Add(ref _retainedBytes, -buffer.Length);
+                    return buffer;
+                }
+                return new byte[units * _unit];
+            }
+
+            public void Return(byte[] buffer)
+            {
+                if (buffer == null || buffer.Length > _maxPooledSize || buffer.Length % _unit != 0)
+                {
+                    return;
+                }
+                if (Interlocked.Add(ref _retainedBytes, buffer.Length) > _maxRetainedBytes)
+                {
+                    Interlocked.Add(ref _retainedBytes, -buffer.Length);
+                    return;
+                }
+                _free[buffer.Length / _unit].Add(buffer);
             }
         }
 

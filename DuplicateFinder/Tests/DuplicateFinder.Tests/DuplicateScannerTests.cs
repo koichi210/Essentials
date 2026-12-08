@@ -477,6 +477,53 @@ namespace DuplicateFinder.Tests
         private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
 
         [TestMethod]
+        public void 使い回しのバッファに前のファイルの中身が残っていても判定は変わらない()
+        {
+            // 同じ64KB単位に入る別々のサイズの組を並べ、後の組は前の組より短くして、配列の後ろに前の中身が残るようにする
+            for (int i = 0; i < 20; i++)
+            {
+                int length = 190 * 1024 - i * 1000;
+                byte[] content = RandomBytes(length, 100 + i);
+                Write("same" + i.ToString("00") + "_a.bin", content);
+                Write("same" + i.ToString("00") + "_b.bin", content);
+                // 最後の1バイトだけ違う(先読みの末尾にも全体比較の最後にもかかる)
+                Write("same" + i.ToString("00") + "_c.bin", WithChange(content, length - 1));
+            }
+            // 先読み(128KB)を使わずに全体比較する小さいファイルも混ぜる
+            for (int i = 0; i < 20; i++)
+            {
+                int length = 120 * 1024 - i * 1000;
+                byte[] content = RandomBytes(length, 200 + i);
+                Write("small" + i.ToString("00") + "_a.bin", content);
+                Write("small" + i.ToString("00") + "_b.bin", WithChange(content, length - 1));
+            }
+
+            List<List<string>> groups = FileNames(Scan());
+
+            Assert.AreEqual(20, groups.Count);
+            for (int i = 0; i < 20; i++)
+            {
+                CollectionAssert.AreEqual(new[] { "same" + i.ToString("00") + "_a.bin", "same" + i.ToString("00") + "_b.bin" }, groups[i]);
+            }
+        }
+
+        [TestMethod]
+        public void バッファの使い回しは1MB以下だけで_返したものを次に貸す()
+        {
+            var pool = new DuplicateScanner.BufferPool();
+            byte[] small = pool.Rent(100 * 1024);
+            Assert.AreEqual(128 * 1024, small.Length);
+            pool.Return(small);
+            Assert.AreSame(small, pool.Rent(70 * 1024));
+            Assert.AreNotSame(small, pool.Rent(70 * 1024));
+
+            byte[] large = pool.Rent(1024 * 1024 + 1);
+            Assert.AreEqual(1024 * 1024 + 1, large.Length);
+            pool.Return(large);
+            Assert.AreNotSame(large, pool.Rent(1024 * 1024 + 1));
+        }
+
+        [TestMethod]
         public void 拡張子の入力を解釈できる()
         {
             ISet<string> extensions = ScanOptions.ParseExtensions(" mp4;.MKV, *.avi　wmv ;; ");

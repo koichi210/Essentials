@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 using StandardTemplate;
 using StandardTemplate.Wpf;
 
@@ -31,8 +32,12 @@ namespace EpubToPng
         // WebView2(Edge)のキャッシュ置き場。exeの隣に作られるとリポジトリの中が汚れるので、ローカルのアプリデータに置く
         private static readonly string _webViewDataFolder =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _appName, "WebView2");
+        // WebView2 は Edge のプロセスを6〜7個起こして200MB以上使うので、起動時には作らない。
+        // 文字のページを初めて描くときに作り、変換が終わったら閉じる(画像だけの本なら最後まで起こさない)
+        private WebView2 _previewView;
         private WebViewPageRenderer _renderer;
-        private bool _rendererReady;
+        // この変換で準備に失敗したときの理由(同じ変換の中では準備をやり直さない)
+        private string _rendererError;
 
         // コマンドライン: EpubToPng.exe [EPUBかフォルダ…] [/out:出力先] [/autorun] [/log:ログファイル]
         // /autorun は起動したらすぐ変換し、終わったら閉じる(設定は保存しない)。動作確認・一括処理用
@@ -41,9 +46,11 @@ namespace EpubToPng
 
         public MainWindow()
         {
+            // 設定の読み込み(初回は Newtonsoft.Json の読み込みと準備に時間がかかる)を、画面の組み立てと並行して進める
+            Task<AppSettings> settingsTask = Task.Run(() => AppSettings.Load(SettingsPath));
             InitializeComponent();
 
-            ApplySettings(AppSettings.Load(SettingsPath));
+            ApplySettings(settingsTask.GetAwaiter().GetResult());
             ApplyCommandLine(Environment.GetCommandLineArgs().Skip(1).ToArray());
             UpdateControlState();
 
@@ -174,25 +181,6 @@ namespace EpubToPng
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            _renderer = new WebViewPageRenderer(PreviewView, _webViewDataFolder);
-            try
-            {
-                await _renderer.InitializeAsync();
-                _rendererReady = true;
-            }
-            catch (Exception ex) when (ex is WebView2RuntimeNotFoundException || ex is IOException || ex is UnauthorizedAccessException
-                || ex is System.Runtime.InteropServices.COMException)
-            {
-                AddLog("文字のページを描く部品(WebView2)を準備できませんでした: " + ex.Message);
-                if (!_autoRun)
-                {
-                    MessageBox.Show(this,
-                        "文字のページを描く部品(Microsoft Edge WebView2 ランタイム)を準備できませんでした。" + Environment.NewLine
-                            + "画像だけのEPUBは変換できますが、文字のページがある本は失敗します。" + Environment.NewLine + Environment.NewLine
-                            + ex.Message,
-                        Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-            }
             UpdateControlState();
 
             if (_autoRun)
@@ -259,13 +247,14 @@ namespace EpubToPng
             var progress = new Progress<ConvertProgress>(ShowProgress);
             try
             {
-                IPageRenderer renderer = _rendererReady ? (IPageRenderer)_renderer : new UnavailableRenderer();
-                ConvertResult result = await EpubConverter.RunAsync(options, renderer, progress, _cts.Token);
+                ConvertResult result = await EpubConverter.RunAsync(options, new OnDemandRenderer(this), progress, _cts.Token);
                 _isConverting = false;
                 ShowResult(result);
             }
             finally
             {
+                // 終わったらEdgeのプロセスごと閉じてメモリを返す(次の変換でまた作る)
+                ReleaseRenderer();
                 _isConverting = false;
                 _cts.Dispose();
                 _cts = null;
@@ -633,22 +622,106 @@ namespace EpubToPng
             }
         }
 
-        // WebView2 が使えないとき用。画像だけのページは変換でき、描画の要るページでその本だけ失敗にする
-        private sealed class UnavailableRenderer : IPageRenderer
+        // *******************************************************************************
+        // WebView2 の準備と後片付け
+
+        /// <summary>
+        /// 文字のページを描く部品を用意する(初回だけWebView2を作って起こす)。
+        /// 使えないとき(WebView2 ランタイムが無いなど)は理由をログに出して null を返し、この変換の間は作り直さない
+        /// </summary>
+        private async Task<WebViewPageRenderer> EnsureRendererAsync()
         {
+            if (_renderer != null || _rendererError != null)
+            {
+                return _renderer;
+            }
+            var view = new WebView2();
+            PreviewGroup.Content = view;
+            var renderer = new WebViewPageRenderer(view, _webViewDataFolder);
+            try
+            {
+                await renderer.InitializeAsync();
+            }
+            catch (Exception ex) when (ex is WebView2RuntimeNotFoundException || ex is IOException || ex is UnauthorizedAccessException
+                || ex is System.Runtime.InteropServices.COMException)
+            {
+                PreviewGroup.Content = null;
+                view.Dispose();
+                _rendererError = ex.Message;
+                AddLog("文字のページを描く部品(WebView2)を準備できませんでした: " + ex.Message);
+                if (!_autoRun && !_closeRequested)
+                {
+                    MessageBox.Show(this,
+                        "文字のページを描く部品(Microsoft Edge WebView2 ランタイム)を準備できませんでした。" + Environment.NewLine
+                            + "画像だけのEPUBは変換できますが、文字のページがある本は失敗します。" + Environment.NewLine + Environment.NewLine
+                            + ex.Message,
+                        Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                return null;
+            }
+            _previewView = view;
+            _renderer = renderer;
+            return renderer;
+        }
+
+        private void ReleaseRenderer()
+        {
+            _renderer = null;
+            _rendererError = null;
+            if (_previewView != null)
+            {
+                PreviewGroup.Content = null;
+                _previewView.Dispose();
+                _previewView = null;
+            }
+        }
+
+        /// <summary>
+        /// 文字のページが来たときに初めて WebView2 を起こす描画部品。画像だけの本では WebView2 を作らない。
+        /// WebView2 が使えないときは、画像だけのページは変換でき、描画の要るページでその本だけ失敗にする
+        /// </summary>
+        private sealed class OnDemandRenderer : IPageRenderer
+        {
+            private readonly MainWindow _owner;
+            private string _bookFolder;
+            // この本を WebView2 に登録済みか
+            private WebViewPageRenderer _openedRenderer;
+
+            public OnDemandRenderer(MainWindow owner)
+            {
+                _owner = owner;
+            }
+
             public Task OpenBookAsync(string bookFolder)
             {
+                _bookFolder = bookFolder;
+                _openedRenderer = null;
                 return Task.CompletedTask;
             }
 
-            public Task RenderAsync(EpubPage page, RenderOptions options, Func<byte[], Task> onPage, CancellationToken token)
+            public async Task RenderAsync(EpubPage page, RenderOptions options, Func<byte[], Task> onPage, CancellationToken token)
             {
-                throw new RenderException("文字のページを描く部品(WebView2)が使えないため変換できません(" + page.ContentPath + ")");
+                if (_openedRenderer == null)
+                {
+                    WebViewPageRenderer renderer = await _owner.EnsureRendererAsync();
+                    if (renderer == null)
+                    {
+                        throw new RenderException("文字のページを描く部品(WebView2)が使えないため変換できません(" + page.ContentPath + ")");
+                    }
+                    await renderer.OpenBookAsync(_bookFolder);
+                    _openedRenderer = renderer;
+                }
+                await _openedRenderer.RenderAsync(page, options, onPage, token);
             }
 
-            public Task CloseBookAsync()
+            public async Task CloseBookAsync()
             {
-                return Task.CompletedTask;
+                if (_openedRenderer != null)
+                {
+                    WebViewPageRenderer renderer = _openedRenderer;
+                    _openedRenderer = null;
+                    await renderer.CloseBookAsync();
+                }
             }
         }
     }
