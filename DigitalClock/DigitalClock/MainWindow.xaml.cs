@@ -55,7 +55,9 @@ namespace DigitalClock
         private readonly String _settingFilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), _appName, _settingFileName);
 
-        private readonly DispatcherTimer _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        // 以前は500msごとに起きて時刻を書き直していた(1秒に2回、表示が最大0.5秒遅れる)。
+        // 今は「次の秒の境目の少し後」に1回だけ起きるよう、Tickのたびに間隔を合わせ直す(Logic.GetDelayToNextSecond)
+        private readonly DispatcherTimer _clockTimer = new DispatcherTimer();
 
         public MainWindow()
         {
@@ -64,8 +66,8 @@ namespace DigitalClock
             RestorePlacement();
 
             _clockTimer.Tick += (s, e) => UpdateTime();
-            _clockTimer.Start();
             UpdateTime();
+            _clockTimer.Start();
         }
 
         // WPFのWindow.Opacityは枠なし(AllowsTransparency=True)でしか効かないため、
@@ -126,9 +128,18 @@ namespace DigitalClock
             }
         }
 
+        // 時刻を表示し、次の秒の境目に合わせてタイマーを掛け直す。
+        // 文字が変わらないとき(タイマーが境目より少し早く起きたとき)は書き換えず、再描画させない
         private void UpdateTime()
         {
-            label_time.Text = Logic.FormatTime(DateTime.Now);
+            DateTime now = DateTime.Now;
+            String text = Logic.FormatTime(now);
+            if (label_time.Text != text)
+            {
+                label_time.Text = text;
+            }
+            // 動いているDispatcherTimerのIntervalを変えると、そこから数え直しになる
+            _clockTimer.Interval = Logic.GetDelayToNextSecond(now);
         }
 
         private void label_time_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

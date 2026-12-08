@@ -181,6 +181,15 @@ namespace Othello
         }
 
         /// <summary>
+        /// (x, y)にcolorを置けるかだけを判定する(GetValidMovesの1マス分)。
+        /// COMの思考で「角に置けるか」のように特定のマスだけ調べたいときに、全64マスを調べずに済ませるために使う。
+        /// </summary>
+        public bool CanPutAt(int x, int y, StoneColor color)
+        {
+            return CanPut(x, y, color, new int[_dirX.Length]);
+        }
+
+        /// <summary>
         /// (x, y)にcolorを置いた場合に実際にはひっくり返さず、ひっくり返る石の座標だけを返す。
         /// COMの思考(開放度計算など)で「置いたと仮定した場合」を調べるのに使う。
         /// </summary>

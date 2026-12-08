@@ -273,11 +273,12 @@ namespace Othello
                 return false;
             }
 
+            // 知りたいのは4隅だけなので、全64マスの合法手(GetValidMoves)は求めず4隅だけ調べる
             StoneColor enemy = GameMaster.GetEnemyColor(color);
-            bool[,] enemyMoves = sim.GetValidMoves(enemy);
             int max = GameMaster.BoardSize - 1;
 
-            return enemyMoves[0, 0] || enemyMoves[0, max] || enemyMoves[max, 0] || enemyMoves[max, max];
+            return sim.CanPutAt(0, 0, enemy) || sim.CanPutAt(max, 0, enemy)
+                || sim.CanPutAt(0, max, enemy) || sim.CanPutAt(max, max, enemy);
         }
     }
 }

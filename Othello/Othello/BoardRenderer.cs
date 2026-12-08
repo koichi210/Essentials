@@ -17,6 +17,12 @@ namespace Othello
         private const int _lineWidth = 2;
         private static readonly Color _lineColor = Color.Black;
 
+        // 盤面を描き直すたびに罫線18本・マーク最大数十個ぶんPen/Brushを作っては捨てていたので、使い回す
+        // (どちらも作った後に設定を変えないので、使い回しても描画結果は同じ。GDI+の部品は複数スレッドから
+        // 同時に使えないので、staticにはせずBoardRendererごとに持つ)
+        private readonly Pen _gridPen = new Pen(_lineColor, _lineWidth);
+        private readonly Brush _noticeBrush = new SolidBrush(Color.FromArgb(140, Color.DarkGray));
+
         /// <summary>
         /// 現在描画中のBitmap。WinForms版のpictureBox.Image相当。
         /// CreateCanvasが無効サイズでスキップされた場合やDeleteCanvas後はnull。
@@ -72,8 +78,18 @@ namespace Othello
                 return;
             }
 
+            using (Graphics g = Graphics.FromImage(Canvas))
+            {
+                InitField(g);
+            }
+        }
+
+        // InitFieldの本体。DrawFieldから盤面・石・マークを1つのGraphicsでまとめて描くために分けてある
+        // (以前は線1本・石1個ごとにGraphicsを作り直していた)
+        private void InitField(Graphics g)
+        {
             // 基盤作成
-            FillBackground(Brushes.Green);
+            FillBackground(g, Brushes.Green);
 
             // 線描画
             // 注意: 「1マスの幅 = 全体 / 8」を先に整数で求めてから位置を計算すると、
@@ -90,7 +106,7 @@ namespace Othello
                 int x = _edgeOffset + (width * i / _cellMax);
                 Point startPoint = new Point(x, _edgeOffset);
                 Point endPoint = new Point(x, Height - _edgeOffset);
-                DrawLine(startPoint, endPoint, _lineColor, _lineWidth);
+                g.DrawLine(_gridPen, startPoint, endPoint);
             }
 
             // 横線
@@ -99,7 +115,7 @@ namespace Othello
                 int y = _edgeOffset + (height * i / _cellMax);
                 Point startPoint = new Point(_edgeOffset, y);
                 Point endPoint = new Point(Width - _edgeOffset, y);
-                DrawLine(startPoint, endPoint, _lineColor, _lineWidth);
+                g.DrawLine(_gridPen, startPoint, endPoint);
             }
         }
 
@@ -157,17 +173,26 @@ namespace Othello
         /// </summary>
         public void DrawField(StoneColor[,] table, bool[,] validMoves = null)
         {
-            InitField();
-
-            for (int y = 0; y < _cellMax; y++)
+            if (Canvas == null)
             {
-                for (int x = 0; x < _cellMax; x++)
-                {
-                    DrawStone(x, y, table[y, x]);
+                return;
+            }
 
-                    if (validMoves != null && validMoves[y, x])
+            // 盤面・石・マークを1つのGraphicsで描く(描く順番と内容は以前と同じ)
+            using (Graphics g = Graphics.FromImage(Canvas))
+            {
+                InitField(g);
+
+                for (int y = 0; y < _cellMax; y++)
+                {
+                    for (int x = 0; x < _cellMax; x++)
                     {
-                        DrawNotice(x, y);
+                        DrawStone(g, x, y, table[y, x]);
+
+                        if (validMoves != null && validMoves[y, x])
+                        {
+                            DrawNotice(g, x, y);
+                        }
                     }
                 }
             }
@@ -183,6 +208,14 @@ namespace Othello
                 return;
             }
 
+            using (Graphics g = Graphics.FromImage(Canvas))
+            {
+                DrawNotice(g, cellX, cellY);
+            }
+        }
+
+        private void DrawNotice(Graphics g, int cellX, int cellY)
+        {
             GetCellRangeX(cellX, out int left, out int right);
             GetCellRangeY(cellY, out int top, out int bottom);
 
@@ -197,11 +230,7 @@ namespace Othello
                 noticeWidth,
                 noticeHeight);
 
-            using (Graphics g = Graphics.FromImage(Canvas))
-            using (Brush brush = new SolidBrush(Color.FromArgb(140, Color.DarkGray)))
-            {
-                g.FillEllipse(brush, rect);
-            }
+            g.FillEllipse(_noticeBrush, rect);
         }
 
         /// <summary>
@@ -210,6 +239,19 @@ namespace Othello
         public void DrawStone(int cellX, int cellY, StoneColor color)
         {
             if (color == StoneColor.Unknown || Canvas == null)
+            {
+                return;
+            }
+
+            using (Graphics g = Graphics.FromImage(Canvas))
+            {
+                DrawStone(g, cellX, cellY, color);
+            }
+        }
+
+        private void DrawStone(Graphics g, int cellX, int cellY, StoneColor color)
+        {
+            if (color == StoneColor.Unknown)
             {
                 return;
             }
@@ -225,21 +267,20 @@ namespace Othello
                 (bottom - top) - margin * 2);
 
             Brush brush = color == StoneColor.Black ? Brushes.Black : Brushes.White;
-
-            using (Graphics g = Graphics.FromImage(Canvas))
-            {
-                g.FillEllipse(brush, rect);
-            }
+            g.FillEllipse(brush, rect);
         }
 
         public void FillBackground(Brush brush)
         {
-            Rectangle rect = new Rectangle(0, 0, Width, Height);
-
             using (Graphics g = Graphics.FromImage(Canvas))
             {
-                g.FillRectangle(brush, rect);
+                FillBackground(g, brush);
             }
+        }
+
+        private void FillBackground(Graphics g, Brush brush)
+        {
+            g.FillRectangle(brush, new Rectangle(0, 0, Width, Height));
         }
 
         public void DrawLine(Point startPoint, Point endPoint, Color color, int lineWidth)
