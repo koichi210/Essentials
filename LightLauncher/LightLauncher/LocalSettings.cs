@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Launcher.Services;
+using LightLauncher.Gesture;
 
 namespace LightLauncher
 {
@@ -67,7 +69,7 @@ namespace LightLauncher
             Save();
         }
 
-        /// <summary>右ボタンで時計回りの円を描いたら出す</summary>
+        /// <summary>右ボタンでジェスチャー(時計回りの円・記録した形)を描いたら出す</summary>
         public bool Gesture
         {
             get => GetBool("gesture", true);
@@ -99,6 +101,48 @@ namespace LightLauncher
         public List<string> GestureExcludeProcesses
         {
             get => ConfigService.CleanTags(_data["gestureExcludeProcesses"]);
+        }
+
+        /// <summary>
+        /// 記録したジェスチャー。null なら時計回りの円。
+        /// ファイルには { "closed": 閉じた形か, "samples": [ "x,y x,y …", … ] }(1回分を1行の文字に)で書く
+        /// </summary>
+        public StrokeTemplate GestureStroke
+        {
+            get
+            {
+                if (_data["gestureStroke"] is not JsonObject obj || obj["samples"] is not JsonArray array)
+                {
+                    return null;
+                }
+                var samples = new List<PointF[]>();
+                foreach (JsonNode node in array)
+                {
+                    PointF[] sample = StrokeTemplate.Parse(ConfigService.Str(node));
+                    if (sample != null)
+                    {
+                        samples.Add(sample);
+                    }
+                }
+                bool closed = obj["closed"] is JsonValue c && c.GetValueKind() == JsonValueKind.True;
+                return samples.Count == 0 ? null : new StrokeTemplate(samples, closed);
+            }
+            set
+            {
+                if (value == null || value.Samples.Count == 0)
+                {
+                    if (_data.Remove("gestureStroke"))
+                    {
+                        Save();
+                    }
+                    return;
+                }
+                Set("gestureStroke", new JsonObject
+                {
+                    ["closed"] = value.Closed,
+                    ["samples"] = new JsonArray(value.Samples.Select(s => (JsonNode)StrokeTemplate.Format(s)).ToArray()),
+                });
+            }
         }
 
         /// <summary>窓の大きさ(96dpi のときのピクセル。0 なら既定)</summary>

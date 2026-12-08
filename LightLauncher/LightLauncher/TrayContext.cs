@@ -75,7 +75,8 @@ namespace LightLauncher
         private string TrayText()
         {
             // NotifyIcon の文字は 127 文字まで
-            string text = "LightLauncher" + (_settings.Gesture ? "\n右ボタンを押しながら時計回りに円" : "") + (_form.HotkeyRegistered ? "\n" + _settings.Hotkey : "");
+            string gesture = _settings.GestureStroke == null ? "時計回りに円" : "記録した形";
+            string text = "LightLauncher" + (_settings.Gesture ? "\n右ボタンを押しながら" + gesture : "") + (_form.HotkeyRegistered ? "\n" + _settings.Hotkey : "");
             return text.Length > 127 ? text.Substring(0, 127) : text;
         }
 
@@ -97,6 +98,10 @@ namespace LightLauncher
             {
                 _hook.Dispose();
                 _hook = null;
+            }
+            if (_hook != null)
+            {
+                _hook.Stroke = _settings.GestureStroke;
             }
             if (_tray != null)
             {

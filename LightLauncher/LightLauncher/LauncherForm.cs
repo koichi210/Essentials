@@ -527,7 +527,8 @@ namespace LightLauncher
                 menu.Items.Add(show);
                 menu.Items.Add(new ToolStripSeparator());
             }
-            var gesture = new ToolStripMenuItem("マウスジェスチャー（右ボタンを押しながら時計回りに円）");
+            var gesture = new ToolStripMenuItem(GestureMenuText());
+            var recordGesture = Item("ジェスチャーを記録...（出すときの形を変える）", RecordGesture);
             var hideOnDeactivate = new ToolStripMenuItem("ほかの窓をクリックしたら隠す");
             var hideAfterLaunch = new ToolStripMenuItem("起動したら隠す（Ctrl+クリックなら隠さない）");
             gesture.Click += (s, e) =>
@@ -540,10 +541,12 @@ namespace LightLauncher
             menu.Opening += (s, e) =>
             {
                 gesture.Checked = _settings.Gesture;
+                gesture.Text = GestureMenuText();
                 hideOnDeactivate.Checked = _settings.HideOnDeactivate;
                 hideAfterLaunch.Checked = _settings.HideAfterLaunch;
             };
             menu.Items.Add(gesture);
+            menu.Items.Add(recordGesture);
             menu.Items.Add(hideOnDeactivate);
             menu.Items.Add(hideAfterLaunch);
             menu.Items.Add(new ToolStripSeparator());
@@ -554,6 +557,27 @@ namespace LightLauncher
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("終了", () => ExitRequested?.Invoke()));
             return menu;
+        }
+
+        private string GestureMenuText()
+        {
+            return "マウスジェスチャー（右ボタンを押しながら" + (_settings.GestureStroke == null ? "時計回りに円）" : "記録した形）");
+        }
+
+        // ジェスチャーの形を記録し直す(保存したらすぐフックに反映する)
+        private void RecordGesture()
+        {
+            using var dialog = new GestureRecordDialog(_settings.GestureStroke);
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            _settings.GestureStroke = dialog.Result;
+            if (dialog.Result != null && !_settings.Gesture)
+            {
+                _settings.Gesture = true;
+            }
+            GestureSettingChanged?.Invoke();
         }
 
         // ---------------------------------------------------------------- 編集

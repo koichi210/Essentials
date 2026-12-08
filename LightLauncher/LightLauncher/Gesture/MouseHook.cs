@@ -42,7 +42,7 @@ namespace LightLauncher.Gesture
         private UIntPtr _timer;
         private volatile string[] _excludedProcesses = Array.Empty<string>();
 
-        /// <param name="onTriggered">円を描いたとき(画面のスレッドで呼ぶ)。引数は円の真ん中(物理ピクセル)</param>
+        /// <param name="onTriggered">ジェスチャーを描いたとき(画面のスレッドで呼ぶ)。引数は描いた線の真ん中(物理ピクセル)</param>
         /// <param name="acceptForeignInjected">ほかのアプリが送った入力もジェスチャーとして見る(動作確認用。ふだんは false)</param>
         public MouseHook(SynchronizationContext ui, Action<Point> onTriggered, bool acceptForeignInjected)
         {
@@ -53,6 +53,12 @@ namespace LightLauncher.Gesture
 
         /// <summary>フックを付けられたか</summary>
         public bool IsInstalled => _hook != IntPtr.Zero;
+
+        /// <summary>記録したジェスチャー。null なら時計回りの円</summary>
+        public StrokeTemplate Stroke
+        {
+            set => _tracker.Stroke = value;
+        }
 
         /// <summary>この exe 名(例: game.exe)の窓の上ではジェスチャーを見ない</summary>
         public IEnumerable<string> ExcludedProcesses

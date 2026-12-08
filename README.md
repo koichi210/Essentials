@@ -17,7 +17,7 @@
 | [EpubToPng](EpubToPng) | EPUB の各ページを、本ごとのフォルダに 1 ページ 1 枚の PNG で書き出す（画像のページはそのまま取り出し、文字のページは縦書きのまま組版して撮る） | .NET Framework 4.8 / x64、WebView2 ランタイム |
 | [VsCodePets](VsCodePets) | VS Code のパネルでペットが飛び回る拡張機能（vscode-pets の改造版・画像はすべてオリジナル） | VS Code 1.73 以上 |
 | [Launcher](Launcher) | よく使う exe や URL を登録して、ワンクリックで起動する（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
-| [LightLauncher](LightLauncher) | タスクトレイに常駐し、右ボタンを押しながら時計回りに円を描くとマウスの位置に出てくる軽量ランチャー（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
+| [LightLauncher](LightLauncher) | タスクトレイに常駐し、右ボタンを押しながら時計回りに円（記録した好きな形にも変えられる）を描くとマウスの位置に出てくる軽量ランチャー（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
 | [MagicLauncher](MagicLauncher) | よく開く Web ページ・フォルダ・ファイルを、ブラウザの中の光る魔法陣の上に並べてクリックで開くランチャー（登録データは JSON 1 つで複数 PC 共有可） | Node.js 18 以上 |
 | [Mailer](Mailer) | 宛先・件名・本文を決めておいて、ブラウザのメール作成画面を開く | .NET Framework |
 | [Othello](Othello) | オセロ（人対人・人対COM・COM対COM） | .NET Framework |
