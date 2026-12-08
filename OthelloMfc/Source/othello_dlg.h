@@ -21,6 +21,7 @@ protected:
 	afx_msg void OnSysCommand(UINT id, LPARAM param);
 	afx_msg HCURSOR OnQueryDragIcon();
 	afx_msg void OnPaint();
+	afx_msg BOOL OnEraseBkgnd(CDC* dc);
 	afx_msg void OnGetMinMaxInfo(MINMAXINFO* min_max_info);
 	afx_msg void OnSize(UINT type, int cx, int cy);
 	afx_msg void OnTimer(UINT_PTR event_id);
@@ -55,12 +56,14 @@ private:
 	void ChangeTurn(Stone next);
 	void StartCountDown(Stone color);
 	void KillAllTimers();
+	void UpdateComTimer();		// COMの手番で対局中のときだけ COM のタイマーを動かす
 	void SetTimeLimit(int seconds, UINT menu_id);
 
 	// 画面の更新
 	void UpdateLayout();
 	void UpdateLabelPositions();
 	void UpdateTimeLabels();
+	void SetDlgItemTextIfChanged(int ctrl_id, const CString& text);	// 同じ文字なら書き換えない（再描画させない）
 	void UpdateScore();
 	void UpdateUndoRedoMenus();
 	void EnableTimeLimitMenus(bool enable);
@@ -84,6 +87,7 @@ private:
 	int				time_limit_sec_;		// 持ち時間(秒)。kNoTimeLimit なら制限なし
 	int				black_remain_ms_;	// 黒の残り時間(ms)
 	int				white_remain_ms_;	// 白の残り時間(ms)
+	bool			com_timer_active_;	// COM のタイマーが動いているか
 };
 
 #endif  // OTHELLO_SOURCE_OTHELLO_DLG_H_

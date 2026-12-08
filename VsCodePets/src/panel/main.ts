@@ -47,6 +47,8 @@ declare global {
 
 export var allPets: IPetCollection = new PetCollection();
 var petCounter: number;
+// 最後に setState した内容(同じ内容を毎回送らないため)
+var lastSavedState: string | undefined;
 
 function handleMouseOver(e: MouseEvent) {
     var el = e.currentTarget as HTMLDivElement;
@@ -207,6 +209,12 @@ export function saveState(stateApi?: VscodeStateApi) {
         });
     });
     state.petCounter = petCounter;
+    // 100ms ごとに呼ばれるので、前回と同じ内容なら VS Code 本体へ送らない
+    const serialized = JSON.stringify(state);
+    if (serialized === lastSavedState) {
+        return;
+    }
+    lastSavedState = serialized;
     stateApi?.setState(state);
 }
 

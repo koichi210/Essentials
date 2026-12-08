@@ -12,9 +12,33 @@ import {
     ALL_SCALES,
     ALL_THEMES,
 } from '../common/types';
-import { randomName } from '../common/names';
 import * as localize from '../common/localize';
-import { availableColors, normalizeColor } from '../panel/pets';
+
+// ペットの色の一覧・名前の候補は panel 側のペットクラス群(約30ファイル)にある。
+// 拡張の起動(activate)では使わないので、最初に使うときに読み込む(起動を軽くするため)
+let namesModule: typeof import('../common/names') | undefined;
+function randomName(type: PetType): string {
+    if (!namesModule) {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        namesModule =
+            require('../common/names') as typeof import('../common/names');
+    }
+    return namesModule.randomName(type);
+}
+let petsModule: typeof import('../panel/pets') | undefined;
+function loadPetsModule(): typeof import('../panel/pets') {
+    if (!petsModule) {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        petsModule = require('../panel/pets') as typeof import('../panel/pets');
+    }
+    return petsModule;
+}
+function availableColors(petType: PetType): PetColor[] {
+    return loadPetsModule().availableColors(petType);
+}
+function normalizeColor(petColor: PetColor, petType: PetType): PetColor {
+    return loadPetsModule().normalizeColor(petColor, petType);
+}
 
 const EXTRA_PETS_KEY = 'vscode-pets.extra-pets';
 const EXTRA_PETS_KEY_TYPES = EXTRA_PETS_KEY + '.types';
@@ -138,6 +162,16 @@ export class PetSpecification {
     }
 
     static fromConfiguration(): PetSpecification {
+        const configured = PetSpecification.configuredColorAndType();
+        return new PetSpecification(
+            configured.color,
+            configured.type,
+            getConfiguredSize(),
+        );
+    }
+
+    // 設定の色と種類だけを読む(名前は作らない。名前の候補を読み込まずに済むので起動時はこちらを使う)
+    static configuredColorAndType(): { color: PetColor; type: PetType } {
         var color = vscode.workspace
             .getConfiguration('vscode-pets')
             .get<PetColor>('petColor', DEFAULT_COLOR);
@@ -151,7 +185,7 @@ export class PetSpecification {
             type = DEFAULT_PET_TYPE;
         }
 
-        return new PetSpecification(color, type, getConfiguredSize());
+        return { color, type };
     }
 
     static collectionFromMemento(
@@ -344,12 +378,8 @@ export function activate(context: vscode.ExtensionContext) {
     spawnPetStatusBar.command = 'vscode-pets.spawn-pet';
     context.subscriptions.push(spawnPetStatusBar);
 
-    context.subscriptions.push(
-        vscode.window.onDidChangeActiveTextEditor(updateStatusBar),
-    );
-    context.subscriptions.push(
-        vscode.window.onDidChangeTextEditorSelection(updateStatusBar),
-    );
+    // ステータスバーの表示は変わらないので起動時に1回だけ出す。
+    // (以前はカーソル移動のたびに同じ内容を設定し直していて、そのたびに本体へ更新を送っていた)
     context.subscriptions.push(
         vscode.window.onDidChangeActiveTextEditor(
             updateExtensionPositionContext,
@@ -357,12 +387,12 @@ export function activate(context: vscode.ExtensionContext) {
     );
     updateStatusBar();
 
-    const spec = PetSpecification.fromConfiguration();
+    const configured = PetSpecification.configuredColorAndType();
     webviewViewProvider = new PetWebviewViewProvider(
         context.extensionUri,
-        spec.color,
-        spec.type,
-        spec.size,
+        configured.color,
+        configured.type,
+        getConfiguredSize(),
         getConfiguredTheme(),
         getConfiguredThemeKind(),
         getThrowWithMouseConfiguration(),
@@ -408,11 +438,18 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('vscode-pets.delete-pet', async () => {
             const panel = getPetPanel();
             if (panel !== undefined) {
-                panel.listPets();
-                getWebview()?.onDidReceiveMessage(
-                    handleRemovePetMessage,
-                    context,
+                // 一覧の返事を1回受けたら受信をやめる(コマンドのたびに受信が増えて、
+                // 2回目以降は削除の選択肢が重ねて出ていた)
+                const listener = getWebview()?.onDidReceiveMessage(
+                    (message: WebviewMessage) => {
+                        if (message.command !== 'list-pets') {
+                            return;
+                        }
+                        listener?.dispose();
+                        return handleRemovePetMessage.call(context, message);
+                    },
                 );
+                panel.listPets();
             } else {
                 await createPetPlayground(context);
             }
@@ -888,9 +925,23 @@ class PetWebviewContainer implements IPetPanel {
         this._themeKind = themeKind;
         this._throwBallWithMouse = throwBallWithMouse;
         this._disableEffects = disableEffects;
-        this._tickIntervalId = setInterval(() => {
-            this.tick();
-        }, 100);
+    }
+
+    // ペットを動かす 100ms ごとの合図。表示先(パネル/ビュー)ができたときに動かし始める
+    // (以前は起動直後から、表示先が無くても 100ms ごとに起きていた)
+    protected startTicking() {
+        if (this._tickIntervalId === undefined) {
+            this._tickIntervalId = setInterval(() => {
+                this.tick();
+            }, 100);
+        }
+    }
+
+    protected stopTicking() {
+        if (this._tickIntervalId !== undefined) {
+            clearInterval(this._tickIntervalId);
+            this._tickIntervalId = undefined;
+        }
     }
 
     public petColor(): PetColor {
@@ -1104,10 +1155,7 @@ class PetWebviewContainer implements IPetPanel {
             }
         }
 
-        if (this._tickIntervalId) {
-            clearInterval(this._tickIntervalId);
-            this._tickIntervalId = undefined;
-        }
+        this.stopTicking();
     }
 }
 
@@ -1236,6 +1284,7 @@ class PetPanel extends PetWebviewContainer implements IPetPanel {
 
         // Set the webview's initial html content
         this._update();
+        this.startTicking();
 
         // Listen for when the panel is disposed
         // This happens when the user closes the panel or when the panel is closed programmatically
@@ -1303,10 +1352,23 @@ class PetWebviewViewProvider extends PetWebviewContainer {
             null,
             this._disposables,
         );
+        // ビューが閉じられたら合図も止める(また開くと resolveWebviewView から再開する)
+        webviewView.onDidDispose(
+            () => {
+                if (this._webviewView === webviewView) {
+                    this._webviewView = undefined;
+                    this.stopTicking();
+                }
+            },
+            null,
+            this._disposables,
+        );
+        this.startTicking();
     }
 
     public tick() {
-        if (this._webviewView) {
+        // 見えていないビューには送っても届かないので送らない
+        if (this._webviewView && this._webviewView.visible) {
             void this.getWebview().postMessage({ command: 'tick' });
         }
     }

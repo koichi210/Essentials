@@ -102,6 +102,7 @@ OthelloDlg::OthelloDlg(CWnd* parent)
 	, time_limit_sec_(kNoTimeLimit)
 	, black_remain_ms_(0)
 	, white_remain_ms_(0)
+	, com_timer_active_(false)
 {
 }
 
@@ -109,6 +110,7 @@ BEGIN_MESSAGE_MAP(OthelloDlg, CDialog)
 	ON_WM_SYSCOMMAND()
 	ON_WM_QUERYDRAGICON()
 	ON_WM_PAINT()
+	ON_WM_ERASEBKGND()
 	ON_WM_GETMINMAXINFO()
 	ON_WM_SIZE()
 	ON_WM_TIMER()
@@ -230,11 +232,46 @@ void OthelloDlg::OnPaint()
 	UpdateLabelPositions();
 	UpdateTimeLabels();
 
-	DrawBoard(dc);
+	// 背景消し→盤→石を画面に直接描くとちらつくので、メモリ上で描いてから1回で転送する
+	CRect client;
+	GetClientRect(&client);
+	CDC mem_dc;
+	CBitmap mem_bitmap;
+	if (client.IsRectEmpty()
+		|| !mem_dc.CreateCompatibleDC(&dc)
+		|| !mem_bitmap.CreateCompatibleBitmap(&dc, client.Width(), client.Height()))
+	{
+		// メモリ上に描けないときは従来どおり画面に直接描く
+		DefWindowProc(WM_ERASEBKGND, reinterpret_cast<WPARAM>(dc.GetSafeHdc()), 0);
+		DrawBoard(dc);
+		if (game_.GetShowMovable())
+		{
+			DrawMovableMarks(dc);
+		}
+		return;
+	}
+	CBitmap* old_bitmap = mem_dc.SelectObject(&mem_bitmap);
+
+	// 背景は WM_ERASEBKGND の既定処理（ダイアログの背景色）でメモリ側に塗る
+	DefWindowProc(WM_ERASEBKGND, reinterpret_cast<WPARAM>(mem_dc.GetSafeHdc()), 0);
+	DrawBoard(mem_dc);
 	if (game_.GetShowMovable())
 	{
-		DrawMovableMarks(dc);
+		DrawMovableMarks(mem_dc);
 	}
+
+	dc.BitBlt(0, 0, client.Width(), client.Height(), &mem_dc, 0, 0, SRCCOPY);
+	mem_dc.SelectObject(old_bitmap);
+}
+
+// 背景は OnPaint でメモリ上に塗るので、ここでは消さない（ちらつき防止）
+BOOL OthelloDlg::OnEraseBkgnd(CDC* dc)
+{
+	if (IsIconic())
+	{
+		return CDialog::OnEraseBkgnd(dc);
+	}
+	return TRUE;
 }
 
 void OthelloDlg::OnGetMinMaxInfo(MINMAXINFO* min_max_info)
@@ -352,6 +389,8 @@ void OthelloDlg::OnPlayMode(UINT id)
 {
 	game_.SetPlayMode(static_cast<PlayMode>(id - ID_MENUITEM_PLAYMD_PP));
 	CheckMenuInRange(ID_MENUITEM_PLAYMD_PP, ID_MENUITEM_PLAYMD_CC, id);
+	// 対局中にモードを変えて COM の番になったら、ここから COM を動かす
+	UpdateComTimer();
 }
 
 void OthelloDlg::OnComLevel(UINT id)
@@ -496,7 +535,7 @@ void OthelloDlg::StartGame()
 	{
 		SetTimer(CountDownTimerId(game_.GetTurn()), kCountDownCycle, nullptr);
 	}
-	SetTimer(kComTimerId, kComThinkInterval, nullptr);
+	UpdateComTimer();
 
 	EnableMenu(ID_MENUITEM_START, false);
 	EnableMenu(ID_MENUITEM_STOP, true);
@@ -561,6 +600,7 @@ void OthelloDlg::PlayComTurn()
 {
 	if (!game_.IsComTurn())
 	{
+		UpdateComTimer();
 		return;
 	}
 
@@ -568,6 +608,7 @@ void OthelloDlg::PlayComTurn()
 	if (!com_.Think(game_.GetBoard(), game_.GetTurn(), game_.GetComLevel(), game_.GetMoveCount(), pos))
 	{
 		KillTimer(kComTimerId);
+		com_timer_active_ = false;
 		CString message;
 		message.Format(_T("COM 置くところ不正(x=%d y=%d)"), pos.x, pos.y);
 		AfxMessageBox(message);
@@ -588,17 +629,18 @@ void OthelloDlg::ChangeTurn(Stone next)
 		{
 			KillTimer(CountDownTimerId(current));
 		}
+		// メッセージボックスの間に COM が打たないよう止める（手番を決めた後に UpdateComTimer で動かし直す）
 		KillTimer(kComTimerId);
+		com_timer_active_ = false;
 
 		CString message;
 		message.Format(_T("%sは置くところがありません。"), ColorName(Opponent(current)));
 		AfxMessageBox(message);
-
-		SetTimer(kComTimerId, kComThinkInterval, nullptr);
 	}
 
 	game_.SetTurn(next);
 	StartCountDown(next);
+	UpdateComTimer();
 }
 
 // 手番側の持ち時間だけを減らす
@@ -618,6 +660,23 @@ void OthelloDlg::KillAllTimers()
 	KillTimer(kBlackTimerId);
 	KillTimer(kWhiteTimerId);
 	KillTimer(kComTimerId);
+	com_timer_active_ = false;
+}
+
+// 人の番でも 10ms ごとに起きて何もせず戻っていたので、COM が打つときだけタイマーを動かす
+void OthelloDlg::UpdateComTimer()
+{
+	const bool need = (game_.GetGameState() == GameState::kPlay) && game_.IsComTurn();
+	if (need && !com_timer_active_)
+	{
+		SetTimer(kComTimerId, kComThinkInterval, nullptr);
+		com_timer_active_ = true;
+	}
+	else if (!need && com_timer_active_)
+	{
+		KillTimer(kComTimerId);
+		com_timer_active_ = false;
+	}
 }
 
 void OthelloDlg::SetTimeLimit(int seconds, UINT menu_id)
@@ -667,8 +726,19 @@ void OthelloDlg::UpdateLabelPositions()
 
 void OthelloDlg::UpdateTimeLabels()
 {
-	SetDlgItemText(IDC_BLACK_TIME, FormatRemainTime(black_remain_ms_));
-	SetDlgItemText(IDC_WHITE_TIME, FormatRemainTime(white_remain_ms_));
+	SetDlgItemTextIfChanged(IDC_BLACK_TIME, FormatRemainTime(black_remain_ms_));
+	SetDlgItemTextIfChanged(IDC_WHITE_TIME, FormatRemainTime(white_remain_ms_));
+}
+
+// 描画のたび・100ms ごとに呼ばれるので、文字が変わらないときはラベルを再描画させない
+void OthelloDlg::SetDlgItemTextIfChanged(int ctrl_id, const CString& text)
+{
+	CString current;
+	GetDlgItemText(ctrl_id, current);
+	if (current != text)
+	{
+		SetDlgItemText(ctrl_id, text);
+	}
 }
 
 void OthelloDlg::UpdateScore()
@@ -782,8 +852,8 @@ void OthelloDlg::DrawStone(CDC& dc, CPoint cell, Stone color)
 		cell.x * cell_size_ - margin + kFrameOffset,
 		cell.y * cell_size_ - margin + kFrameOffset);
 
-	CBrush brush((color == Stone::kBlack) ? RGB(0, 0, 0) : RGB(255, 255, 255));
-	CBrush* old_brush = dc.SelectObject(&brush);
+	// 黒・白は標準の固定ブラシ（同じ色）を使い、石ごとにブラシを作り直さない
+	CGdiObject* old_brush = dc.SelectStockObject((color == Stone::kBlack) ? BLACK_BRUSH : WHITE_BRUSH);
 	dc.Ellipse(&rect);
 	dc.SelectObject(old_brush);
 }

@@ -5,6 +5,8 @@
 
   const SETTINGS_KEY = 'blur-paint.settings';
   const HISTORY_LIMIT = 100;
+  // 「元に戻す」のためだけに残す画像の上限(1px=4バイトで概算。2560×1440 なら約17枚分)
+  const HISTORY_IMAGE_BYTES = 256 * 1024 * 1024;
   const HIT_TOL = 6;
   const HANDLE_TOL = 7;
   const MIN_DRAG = 3;
@@ -197,11 +199,30 @@
       c.fillRect(0, 0, W, H);
     }
     c.drawImage(state.base, 0, 0);
-    for (const o of state.objects) {
+    // 画面の描き直しでは、ぼかしの入力(ベース画像とそれより前の注釈)が変わっていなければ前回の結果を使う。
+    // 書き出しは毎回作る。キーは最後のぼかしまでしか作らない
+    let lastBlur = -1;
+    if (c === ctx) {
+      for (let i = state.objects.length - 1; i >= 0; i--) {
+        if (state.objects[i].type === 'blur') {
+          lastBlur = i;
+          break;
+        }
+      }
+    }
+    let inputKey = lastBlur >= 0 ? `${canvasId(state.base)}:${W}x${H}` : '';
+    for (let i = 0; i < state.objects.length; i++) {
+      const o = state.objects[i];
       if (state.editing && state.editing.obj === o) {
         continue;
       }
-      drawObj(c, o);
+      if (i > lastBlur) {
+        drawObj(c, o);
+        continue;
+      }
+      const k = objKey(o);
+      drawObj(c, o, o.type === 'blur' ? `${inputKey}#${k}` : null);
+      inputKey += `|${k}`;
     }
     if (ui) {
       drawUI(c);
@@ -248,7 +269,8 @@
     clearShadow(c);
   }
 
-  function drawObj(c, o) {
+  // blurKey: 画面描画のぼかしだけに渡す「入力の目印」(drawBlur の結果の使い回しに使う)
+  function drawObj(c, o, blurKey) {
     c.save();
     switch (o.type) {
       case 'rect': {
@@ -290,7 +312,7 @@
         break;
       }
       case 'blur':
-        drawBlur(c, o);
+        drawBlur(c, o, blurKey);
         break;
       case 'image': {
         const r = rectOf(o);
@@ -450,8 +472,59 @@
     c.fillText(label, o.x, o.y + 0.05 * r);
   }
 
+  // 画像(canvas)ごとの通し番号。ぼかし結果を使い回すときの目印に使う
+  const canvasIds = new WeakMap();
+  let nextCanvasId = 1;
+  function canvasId(cv) {
+    let id = canvasIds.get(cv);
+    if (!id) {
+      id = nextCanvasId++;
+      canvasIds.set(cv, id);
+    }
+    return id;
+  }
+
+  // 描画結果に効く属性だけを文字列にする(貼り付け画像は通し番号、一時的な印は除く)
+  function objKey(o) {
+    return JSON.stringify(o, (k, v) => {
+      if (k === 'img') {
+        return canvasId(v);
+      }
+      return k === '__pendingLive' ? undefined : v;
+    });
+  }
+
+  // ぼかしの作業用 canvas は描画のたびに作らず使い回す。
+  // 幅・高さを設定し直すと中身も状態も初期化されるので、新しく作ったものと同じに使える
+  const scratchCanvases = {};
+  function scratchCanvas(name, w, h) {
+    let cv = scratchCanvases[name];
+    if (!cv) {
+      cv = document.createElement('canvas');
+      scratchCanvases[name] = cv;
+    }
+    cv.width = w;
+    cv.height = h;
+    return cv;
+  }
+
+  // 画面描画のぼかし結果の控え(ぼかしオブジェクト → { key, canvas })。オブジェクトが消えれば一緒に解放される
+  const blurCache = new WeakMap();
+  function blurCacheCanvas(o, w, h) {
+    let entry = blurCache.get(o);
+    if (!entry) {
+      entry = { key: '', canvas: document.createElement('canvas') };
+      blurCache.set(o, entry);
+    }
+    entry.key = '';
+    entry.canvas.width = w;
+    entry.canvas.height = h;
+    return entry;
+  }
+
   // ぼかし: それまでに描いた内容(c.canvas)を入力にする。端が薄くならないよう 3σ の余白を端1pxの引き伸ばしで埋める
-  function drawBlur(c, o) {
+  // cacheKey があれば(画面描画)、入力が前回と同じときは前回の結果を貼るだけにする
+  function drawBlur(c, o, cacheKey) {
     const src = c.canvas;
     const W = src.width;
     const H = src.height;
@@ -468,23 +541,35 @@
     const sigma = o.level;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
+    const cached = cacheKey ? blurCache.get(o) : null;
     if (o.mode === 'pixel') {
-      const block = Math.max(2, Math.round(1.5 * sigma));
-      const small = document.createElement('canvas');
-      small.width = Math.max(1, Math.ceil(w / block));
-      small.height = Math.max(1, Math.ceil(h / block));
-      const sc = small.getContext('2d');
-      sc.imageSmoothingEnabled = true;
-      sc.drawImage(src, x, y, w, h, 0, 0, small.width, small.height);
+      let small;
+      if (cached && cached.key === cacheKey) {
+        small = cached.canvas;
+      } else {
+        const block = Math.max(2, Math.round(1.5 * sigma));
+        const sw = Math.max(1, Math.ceil(w / block));
+        const sh = Math.max(1, Math.ceil(h / block));
+        const entry = cacheKey ? blurCacheCanvas(o, sw, sh) : null;
+        small = entry ? entry.canvas : scratchCanvas('small', sw, sh);
+        const sc = small.getContext('2d');
+        sc.imageSmoothingEnabled = true;
+        sc.drawImage(src, x, y, w, h, 0, 0, small.width, small.height);
+        if (entry) {
+          entry.key = cacheKey;
+        }
+      }
       c.imageSmoothingEnabled = false;
       c.drawImage(small, 0, 0, small.width, small.height, x, y, w, h);
       c.imageSmoothingEnabled = true;
       return;
     }
+    if (cached && cached.key === cacheKey) {
+      c.drawImage(cached.canvas, 0, 0, w, h, x, y, w, h);
+      return;
+    }
     const pad = Math.ceil(3 * sigma);
-    const tmp = document.createElement('canvas');
-    tmp.width = w + 2 * pad;
-    tmp.height = h + 2 * pad;
+    const tmp = scratchCanvas('tmp', w + 2 * pad, h + 2 * pad);
     const tc = tmp.getContext('2d');
     const sx0 = Math.max(0, x - pad);
     const sy0 = Math.max(0, y - pad);
@@ -510,9 +595,7 @@
     if (bottom > 0) {
       tc.drawImage(tmp, 0, dy + ch - 1, tmp.width, 1, 0, dy + ch, tmp.width, bottom);
     }
-    const out = document.createElement('canvas');
-    out.width = tmp.width;
-    out.height = tmp.height;
+    const out = scratchCanvas('out', tmp.width, tmp.height);
     const oc = out.getContext('2d');
     if (filterSupported) {
       oc.filter = `blur(${sigma}px)`;
@@ -527,6 +610,14 @@
       sm.getContext('2d').drawImage(tmp, 0, 0, sm.width, sm.height);
       oc.imageSmoothingEnabled = true;
       oc.drawImage(sm, 0, 0, out.width, out.height);
+    }
+    if (cacheKey) {
+      // 余白を除いた w×h だけを控えておき、それを貼る(作業用の out は次のぼかしで上書きされる)
+      const entry = blurCacheCanvas(o, w, h);
+      entry.canvas.getContext('2d').drawImage(out, pad, pad, w, h, 0, 0, w, h);
+      entry.key = cacheKey;
+      c.drawImage(entry.canvas, 0, 0, w, h, x, y, w, h);
+      return;
     }
     c.drawImage(out, pad, pad, w, h, x, y, w, h);
   }
@@ -717,14 +808,47 @@
     return { base: state.base, objects: state.objects.map(cloneObj) };
   }
 
+  // 履歴の中の画像(ベース画像と貼り付け画像の canvas)
+  function canvasesOf(snap) {
+    const list = [snap.base];
+    for (const o of snap.objects) {
+      if (o.img) {
+        list.push(o.img);
+      }
+    }
+    return list;
+  }
+
+  // 「元に戻す」のためだけに抱えている画像の合計バイト数(今の状態で使っている画像は数えない)
+  function undoOnlyImageBytes() {
+    const live = new Set(canvasesOf(state.history[state.history.length - 1]));
+    const seen = new Set();
+    let bytes = 0;
+    for (const snap of state.history) {
+      for (const cv of canvasesOf(snap)) {
+        if (!live.has(cv) && !seen.has(cv)) {
+          seen.add(cv);
+          bytes += cv.width * cv.height * 4;
+        }
+      }
+    }
+    return bytes;
+  }
+
   function commit() {
     state.history = state.history.slice(0, state.hIndex + 1);
     state.history.push(snapshot());
     if (state.history.length > HISTORY_LIMIT) {
       state.history.splice(0, state.history.length - HISTORY_LIMIT);
     }
+    // 「変更あり」の判定は、下で古い履歴を捨てる前の件数で行う
+    const edited = state.history.length >= 2;
+    // 画像を何枚も開き直すと、古い画像が履歴に残り続けてメモリを使い切るので、上限を超えた分は古い履歴から捨てる
+    while (state.history.length > 1 && undoOnlyImageBytes() > HISTORY_IMAGE_BYTES) {
+      state.history.shift();
+    }
     state.hIndex = state.history.length - 1;
-    if (state.history.length >= 2) {
+    if (edited) {
       state.dirty = true;
     }
     refreshUI();
