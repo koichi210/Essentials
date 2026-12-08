@@ -113,7 +113,7 @@ let archiveDirty = false;
 
 function newRecord(id, file, ws) {
   return {
-    id, file, ws, offset: 0, carry: '', size: 0,
+    id, file, ws, offset: 0, carry: '', size: 0, lineEnd: 0,
     title: '', titleSource: '', cwd: '', rootCwd: '', branch: '', model: '',
     firstPrompt: '', lastPrompt: '', prompts: 0, toolCalls: 0, tools: {},
     events: [], segments: [], daily: {}, state: 'prompt', lastTool: null,
@@ -374,6 +374,21 @@ function parseAssistant(rec, o, t) {
   }
 }
 
+const READ_CHUNK = 4 * 1024 * 1024;
+
+function parseLines(rec, lines) {
+  for (const line of lines) {
+    if (!line.trim()) {
+      continue;
+    }
+    try {
+      parseLine(rec, JSON.parse(line));
+    } catch {
+      // 壊れた行は飛ばす
+    }
+  }
+}
+
 // 前回読んだ位置から追記分だけ読む。末尾の改行なし断片は次回へ持ち越し、サイズが縮んだら最初から
 function readIncrement(rec) {
   let st;
@@ -394,25 +409,30 @@ function readIncrement(rec) {
   if (st.size === rec.offset) {
     return false;
   }
+  // 100MB 級の記録を一度に Buffer＋文字列にするとメモリが数百 MB 跳ねるので、4MB ずつ読んで行に分ける。
+  // マルチバイトの途中切れは decoder が次の塊へ持ち越し、最後に end() で残りを carry に足す(一括で toString したのと同じ結果)
   const fd = fs.openSync(rec.file, 'r');
   try {
-    const len = st.size - rec.offset;
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, rec.offset);
-    rec.offset = st.size;
-    const text = rec.carry + buf.toString('utf8');
-    const lines = text.split('\n');
-    rec.carry = lines.pop() || '';
-    for (const line of lines) {
-      if (!line.trim()) {
-        continue;
+    const decoder = new StringDecoder('utf8');
+    const chunk = Buffer.alloc(Math.min(READ_CHUNK, st.size - rec.offset));
+    let pos = rec.offset;
+    while (pos < st.size) {
+      const n = fs.readSync(fd, chunk, 0, Math.min(chunk.length, st.size - pos), pos);
+      if (n <= 0) {
+        break;
       }
-      try {
-        parseLine(rec, JSON.parse(line));
-      } catch {
-        // 壊れた行は飛ばす
+      const nl = chunk.lastIndexOf(0x0a, n - 1);
+      if (nl >= 0) {
+        // 最後の改行の直後(=読み終えた行の終わり)のバイト位置。次の起動はここから続きを読む
+        rec.lineEnd = pos + nl + 1;
       }
+      pos += n;
+      const lines = (rec.carry + decoder.write(chunk.subarray(0, n))).split('\n');
+      rec.carry = lines.pop() || '';
+      parseLines(rec, lines);
     }
+    rec.carry += decoder.end();
+    rec.offset = st.size;
   } finally {
     fs.closeSync(fd);
   }
@@ -465,6 +485,8 @@ function scan(force) {
     return;
   }
   const minMtime = HISTORY_DAYS > 0 ? now - HISTORY_DAYS * 86400000 : 0;
+  // このスキャンで stat 済みの記録(下の「消えたか」の確認で同じファイルをもう一度見ない)
+  const visited = new Set();
   for (const ws of wss) {
     const dir = path.join(root, ws);
     let files;
@@ -496,6 +518,7 @@ function scan(force) {
         rec.file = file;
         rec.ws = ws;
       }
+      visited.add(rec);
       if (readIncrement(rec)) {
         readSubagents(rec);
       } else if (rec.subagents.some((s) => s.active)) {
@@ -504,7 +527,7 @@ function scan(force) {
     }
   }
   for (const rec of sessions.values()) {
-    if (!rec.transcriptGone && !fs.existsSync(rec.file)) {
+    if (!rec.transcriptGone && !visited.has(rec) && !fs.existsSync(rec.file)) {
       rec.transcriptGone = true;
       archiveDirty = true;
     }
@@ -689,16 +712,33 @@ function readGroups() {
   return groupCache.value;
 }
 
-function groupOf(id) {
-  const g = readGroups();
-  for (const [ws, list] of Object.entries(g.groups)) {
-    for (const item of list) {
-      if (item && Array.isArray(item.sessionIds) && item.sessionIds.includes(id)) {
-        return { ws, id: item.id, name: mask(item.name || '') };
+// 一覧は会話の数だけ groupOf・hidden を引くので、グループを読み直したときに id からの索引を1回だけ作る
+const groupIndexes = new WeakMap(); // readGroups() の値 -> { byId: Map(id -> 最初に見つかるグループ), hidden: Set }
+
+function groupIndex(g) {
+  let idx = groupIndexes.get(g);
+  if (!idx) {
+    const byId = new Map();
+    for (const [ws, list] of Object.entries(g.groups)) {
+      for (const item of list) {
+        if (item && Array.isArray(item.sessionIds)) {
+          for (const sid of item.sessionIds) {
+            if (!byId.has(sid)) {
+              byId.set(sid, { ws, item });
+            }
+          }
+        }
       }
     }
+    idx = { byId, hidden: new Set(g.hidden) };
+    groupIndexes.set(g, idx);
   }
-  return null;
+  return idx;
+}
+
+function groupOf(id) {
+  const hit = groupIndex(readGroups()).byId.get(id);
+  return hit ? { ws: hit.ws, id: hit.item.id, name: mask(hit.item.name || '') } : null;
 }
 
 // ---------------------------------------------------------------- 一覧用の形
@@ -712,7 +752,7 @@ function projectName(rec) {
 }
 
 function light(rec, live) {
-  const hidden = readGroups().hidden.includes(rec.id);
+  const hidden = groupIndex(readGroups()).hidden.has(rec.id);
   return {
     id: rec.id,
     project: projectName(rec),
@@ -838,22 +878,91 @@ function sessionResponse(id) {
 
 // ---------------------------------------------------------------- 要約の保存(archive.json)
 
+// 続きから読むための目印。読み終えた位置の直前 256 バイトと先頭 256 バイトの要約(別の内容に置き換わっていたら一致しない)
+const FP_BYTES = 256;
+const fpCache = new Map(); // id -> { file, at, fp }。保存のたびに読み直さないよう、位置が変わったときだけ計算する
+
+function fingerprint(file, at) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(Math.min(FP_BYTES, at));
+    fs.readSync(fd, head, 0, head.length, 0);
+    const tail = Buffer.alloc(Math.min(FP_BYTES, at));
+    fs.readSync(fd, tail, 0, tail.length, at - tail.length);
+    return crypto.createHash('sha1').update(head).update(tail).digest('hex');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function resumeOf(r) {
+  if (r.transcriptGone || !r.file || !r.lineEnd) {
+    return null;
+  }
+  const c = fpCache.get(r.id);
+  if (c && c.file === r.file && c.at === r.lineEnd) {
+    return { at: c.at, fp: c.fp };
+  }
+  try {
+    const fp = fingerprint(r.file, r.lineEnd);
+    fpCache.set(r.id, { file: r.file, at: r.lineEnd, fp });
+    return { at: r.lineEnd, fp };
+  } catch {
+    return null;
+  }
+}
+
+// 記録が残っていて、前回読み終えた位置まで中身が変わっていなければ、要約から戻して続きだけ読む(起動時に全部を読み直さない)。
+// 使えなければ null(従来どおり最初から読む)
+function restoreRecord(s, minMtime) {
+  const r = s.resume;
+  if (!r || !s.file || !Number.isInteger(r.at) || r.at <= 0 || typeof r.fp !== 'string') {
+    return null;
+  }
+  try {
+    const st = fs.statSync(s.file);
+    if (st.size < r.at || st.mtimeMs < minMtime || fingerprint(s.file, r.at) !== r.fp) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  const { resume, ...rest } = s;
+  const rec = Object.assign(newRecord(s.id, s.file, s.ws || ''), rest, { offset: r.at, carry: '', size: r.at, lineEnd: r.at, transcriptGone: false });
+  fpCache.set(rec.id, { file: rec.file, at: r.at, fp: r.fp });
+  return rec;
+}
+
 function loadArchive() {
   try {
     const j = JSON.parse(fs.readFileSync(ARCHIVE_FILE, 'utf8'));
+    const minMtime = HISTORY_DAYS > 0 ? Date.now() - HISTORY_DAYS * 86400000 : 0;
+    let restored = 0;
     for (const s of j.sessions || []) {
       if (!s || !UUID_RE.test(s.id) || sessions.has(s.id)) {
         continue;
       }
-      const rec = Object.assign(newRecord(s.id, s.file || '', s.ws || ''), s, { offset: 0, carry: '' });
-      // 記録が残っていれば読み直すので、要約は記録が消えたものだけに使う
-      if (rec.file && fs.existsSync(rec.file)) {
+      // 記録が残っていれば続きから(戻せなければ最初から)読み直すので、要約そのままは記録が消えたものだけに使う
+      if (s.file && fs.existsSync(s.file)) {
+        const rec = restoreRecord(s, minMtime);
+        if (rec) {
+          sessions.set(rec.id, rec);
+          // 最初から読んだときと同じく、サブエージェントはフォルダから取り直す
+          rec.subagents = [];
+          readSubagents(rec);
+          restored++;
+        }
         continue;
+      }
+      const { resume, ...rest } = s;
+      const rec = Object.assign(newRecord(s.id, s.file || '', s.ws || ''), rest, { offset: 0, carry: '' });
+      if (Array.isArray(rec.events)) {
+        rec.events = rec.events.slice(-ARCHIVE_EVENTS);
       }
       rec.transcriptGone = true;
       sessions.set(rec.id, rec);
     }
-    log(`archive: ${sessions.size} 件を読み込み`);
+    log(`archive: ${sessions.size} 件を読み込み(うち続きから読む ${restored} 件)`);
   } catch {
     // 初回は無い
   }
@@ -869,8 +978,13 @@ function saveArchive(force) {
     if (!r.start) {
       continue;
     }
-    const { offset, carry, size, ...rest } = r;
-    rest.events = r.events.slice(-ARCHIVE_EVENTS);
+    const { offset, carry, size, lineEnd, ...rest } = r;
+    // 記録が残っているものは次の起動で続きから読めるよう、出来事を全部(最大 MAX_EVENTS)と読み終えた位置を残す
+    const resume = resumeOf(r);
+    rest.events = resume ? r.events.slice() : r.events.slice(-ARCHIVE_EVENTS);
+    if (resume) {
+      rest.resume = resume;
+    }
     list.push(rest);
   }
   try {
@@ -2059,14 +2173,29 @@ function serveStatic(req, res, pathname) {
     res.end();
     return;
   }
-  fs.readFile(file, (err, data) => {
-    if (err) {
+  // no-cache(毎回確認)のまま、変わっていなければ 304 で本文を送らない(three.js など 1MB 超を再読み込みのたびに読まない)
+  fs.stat(file, (serr, st) => {
+    if (serr || !st.isFile()) {
       res.writeHead(404);
       res.end();
       return;
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const headers = { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      res.writeHead(200, headers);
+      res.end(data);
+    });
   });
 }
 
@@ -2263,6 +2392,7 @@ async function handle(req, res) {
 module.exports = {
   mask, looksRandom, humanPrompt, toolLabel, endsWithQuestion, progressOf, newRecord, parseLine, normalizeNotify, inQuiet, stripJsonc, projectName, touch,
   renderLogEntry, newLogCache, readLogInto, logPieces, sliceLog, handle, talkOut, sendTalk, answerTalk, publicAsk,
+  readIncrement, resumeOf, restoreRecord,
 };
 
 if (require.main === module) {

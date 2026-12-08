@@ -249,3 +249,58 @@ test('箱庭で話す: 承認の問い合わせと答え(許可・この会話�
   s.talkOut(t, { type: 'control_request', request_id: 'h1', request: { subtype: 'hook_callback' } });
   assert.strictEqual(written.at(-1).response.subtype, 'error');
 });
+
+test('記録の読み込み: 4MB ずつ読んでも一括で読んだのと同じ・前回の位置から続きを読める', (tt) => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-office-test-'));
+  tt.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const id = '22222222-2222-2222-2222-222222222222';
+  const file = path.join(dir, `${id}.jsonl`);
+  const t0 = Date.parse('2026-11-01T01:00:00Z');
+  const lines = [];
+  // 塊の境目でマルチバイト文字が切れるよう、日本語入りの行で 4MB を超える
+  for (let i = 0, chars = 0; chars < 2.2 * 1024 * 1024; i++) {
+    const ts = new Date(t0 + i * 1000).toISOString();
+    const line = JSON.stringify(i % 2
+      ? { type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: `d/あ${i}.txt` } }, { type: 'text', text: `返事${i} ${'漢字'.repeat(40)}` }] } }
+      : { type: 'user', timestamp: ts, cwd: 'D:/x/Proj', message: { content: `依頼${i} ${'ひらがな'.repeat(30)}` } });
+    lines.push(line);
+    chars += line.length + 1;
+  }
+  const partial = '{"type":"user","timestamp":"2026-11-01T09:00:00Z","message":{"content":"途中';
+  fs.writeFileSync(file, `${lines.join('\n')}\n${partial}`);
+  assert.ok(fs.statSync(file).size > 4 * 1024 * 1024);
+  const a = s.newRecord(id, file, 'ws');
+  assert.strictEqual(s.readIncrement(a), true);
+  const b = s.newRecord(id, file, 'ws');
+  for (const l of lines) {
+    s.parseLine(b, JSON.parse(l));
+  }
+  const pick = (r) => ({ prompts: r.prompts, toolCalls: r.toolCalls, events: r.events, segments: r.segments, daily: r.daily, lastReply: r.lastReply, firstPrompt: r.firstPrompt, lastPrompt: r.lastPrompt, state: r.state });
+  assert.deepStrictEqual(pick(a), pick(b));
+  assert.strictEqual(a.carry, partial);
+  assert.strictEqual(a.lineEnd, Buffer.byteLength(`${lines.join('\n')}\n`));
+
+  // 保存した要約(JSON を通したもの)から戻して、追記分だけ読むと、ずっと読み続けたものと同じになる
+  const { offset, carry, size, lineEnd, ...rest } = a;
+  const saved = JSON.parse(JSON.stringify({ ...rest, resume: s.resumeOf(a) }));
+  const c = s.restoreRecord(saved, 0);
+  assert.ok(c);
+  assert.strictEqual(c.offset, a.lineEnd);
+  fs.appendFileSync(file, '続き"}}\n{"type":"assistant","timestamp":"2026-11-01T09:00:01Z","message":{"content":[{"type":"text","text":"できた？"}]}}\n');
+  s.readIncrement(a);
+  s.readIncrement(c);
+  assert.deepStrictEqual(pick(c), pick(a));
+  assert.strictEqual(c.lastPrompt, '途中続き');
+  assert.strictEqual(a.prompts, b.prompts + 1);
+
+  // 中身が別物に置き換わっていたら続きからは読まない(最初から読む)
+  const text = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, text.replace('依頼0', '依頼X'));
+  assert.strictEqual(s.restoreRecord(saved, 0), null);
+  // 縮んだときも同じ
+  fs.writeFileSync(file, lines[0]);
+  assert.strictEqual(s.restoreRecord(saved, 0), null);
+});

@@ -2226,9 +2226,21 @@
     window.addEventListener('resize', measureTop);
   }
 
+  // three.js 一式の取り寄せだけ先に(並べて)始めておく。実行は loadScripts が今までどおり順に行う(キャッシュから読むだけになる)
+  function preloadScripts(list) {
+    list.forEach((src) => {
+      const l = document.createElement('link');
+      l.rel = 'preload';
+      l.as = 'script';
+      l.href = src;
+      document.head.appendChild(l);
+    });
+  }
+
   function boot() {
     bindUI();
     measureTop();
+    if (!S.lite) preloadScripts(VENDOR);
     api('/api/state').then((s) => {
       setState(s);
       if (S.lite) { startList(); return; } // Light 版は three.js を読まず、10 秒ごとの変更チェックもしない

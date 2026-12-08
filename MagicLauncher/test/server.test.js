@@ -289,7 +289,10 @@ test('版数 = mtime-size。別プロセスの書き換えで変わる', async (
   fs.writeFileSync(config, JSON.stringify(cfg, null, 2));
   const v2 = await (await fetch(`${BASE}/api/version`)).json();
   assert.notStrictEqual(v1.version, v2.version);
-  assert.strictEqual((await state()).title, 'Changed by other PC');
+  const st = await state();
+  assert.strictEqual(st.title, 'Changed by other PC');
+  // 版数だけの口(stat のみ)と、読み込んだ状態の版数は同じ値
+  assert.strictEqual(v2.version, st.version);
 });
 
 test('壊れた JSON は警告を出し、書き込みを 409 で拒否して上書きしない', async () => {
@@ -299,6 +302,7 @@ test('壊れた JSON は警告を出し、書き込みを 409 で拒否して上
     const st = await state();
     assert.ok(st.error, broken);
     assert.deepStrictEqual(st.items, []);
+    assert.strictEqual((await (await fetch(`${BASE}/api/version`)).json()).version, st.version, broken);
     const r = await postJson('/api/item', { item: { name: 'x', path: 'C:\\x' } });
     assert.strictEqual(r.status, 409);
     assert.strictEqual(fs.readFileSync(config, 'utf8'), broken); // 空の内容で上書きしない
@@ -357,6 +361,13 @@ test('安全: 静的ファイルは public/ の外へ出られない・本文は
     assert.ok(!r.body.includes('MagicLauncher サーバ'), p);
   }
   assert.strictEqual((await raw('GET', '/vendor/three.min.js', { Host: `127.0.0.1:${PORT}` })).status, 200);
+  // 変わっていなければ 304 で本文を送らない
+  const first = await fetch(`${BASE}/vendor/three.min.js`);
+  const etag = first.headers.get('etag');
+  await first.arrayBuffer();
+  assert.ok(etag);
+  const again = await raw('GET', '/vendor/three.min.js', { Host: `127.0.0.1:${PORT}`, 'If-None-Match': etag });
+  assert.deepStrictEqual([again.status, again.body], [304, '']);
   const big = JSON.stringify({ item: { name: 'x'.repeat(1024 * 1024 + 10), path: 'C:\\x' } });
   const r = await raw('POST', '/api/item', { Host: `127.0.0.1:${PORT}`, 'X-Launcher': '1', 'Content-Type': 'application/json' }, big);
   assert.strictEqual(r.status, 413);

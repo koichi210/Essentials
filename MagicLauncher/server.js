@@ -181,6 +181,17 @@ function loadConfig() {
   return { ...base, exists: true, version, data };
 }
 
+// 変更チェック用の版数だけ(画面が 10 秒ごとに聞く)。中身は読まず stat だけで、loadConfig() の version と同じ値を返す
+function configVersion() {
+  const loc = configLocation();
+  try {
+    const st = fs.statSync(loc.path);
+    return { version: `${Math.floor(st.mtimeMs)}-${st.size}`, configPath: loc.path };
+  } catch {
+    return { version: '0-0', configPath: loc.path };
+  }
+}
+
 function validItem(it) {
   return isPlainObject(it) && typeof it.path === 'string' && it.path.trim() !== '';
 }
@@ -491,10 +502,7 @@ async function openTarget(target) {
 const api = {
   'GET /api/state': () => buildState(),
 
-  'GET /api/version': () => {
-    const cfg = loadConfig();
-    return { version: cfg.version, configPath: cfg.path };
-  },
+  'GET /api/version': () => configVersion(),
 
   'POST /api/item': (body) => {
     const it = body.item;
@@ -926,14 +934,22 @@ function serveStatic(req, res, pathname) {
       sendJson(res, 404, { error: 'ありません' });
       return;
     }
-    res.writeHead(200, {
+    // no-cache(毎回確認)のまま、変わっていなければ 304 で本文を送らない(three.min.js などを開き直すたびに読まない)
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const headers = {
       'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Content-Length': st.size,
       'Cache-Control': 'no-cache',
+      ETag: etag,
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
-    });
+    };
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': st.size });
     if (req.method === 'HEAD') {
       res.end();
       return;

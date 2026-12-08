@@ -948,10 +948,33 @@ async function start() {
   await buildSkin();
   pollAccount().then(() => renderHUD(store, actions));
   pollSessions();
-  setInterval(poll, 3000);
-  setInterval(() => pollAccount().then(() => renderHUD(store, actions)), 60000);
-  setInterval(pollSessions, 30000);
-  setInterval(refreshWindows, 3000);
+  // タブが隠れている間(最小化・別タブ)は取りに行かない。見えたらすぐ取り直す(描画は rAF なので隠れていれば元から止まる)
+  const ticks = [
+    { fn: poll, every: 3000 },
+    { fn: () => pollAccount().then(() => renderHUD(store, actions)), every: 60000 },
+    { fn: pollSessions, every: 30000 },
+    { fn: refreshWindows, every: 3000 },
+  ];
+  for (const k of ticks) {
+    k.at = performance.now();
+    setInterval(() => {
+      if (!document.hidden) {
+        k.at = performance.now();
+        k.fn();
+      }
+    }, k.every);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      return;
+    }
+    for (const k of ticks) {
+      if (performance.now() - k.at >= k.every) {
+        k.at = performance.now();
+        k.fn();
+      }
+    }
+  });
   frame();
   // URL 引数: ?session=<id> / ?first で詳細を開いて開始
   const sid = params.get('session');

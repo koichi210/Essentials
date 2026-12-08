@@ -489,3 +489,49 @@ test('停止: PC の画面(127.0.0.1 / localhost)からだけ受け付ける', (
   assert.strictEqual(s.canShutdown('127.0.0.1:8766', undefined), false);
   assert.strictEqual(s.canShutdown(undefined, 'http://127.0.0.1:8766'), false);
 });
+
+test('覚え: 期限の切れたものだけ捨てる(分足・時足は1分、日足・週足は10分、配当と優待は12時間、検索は3分)', () => {
+  const { historyCache, extrasCache, cache } = s.caches;
+  const now = Date.now();
+  historyCache.set('1234.T|5d|5m', { at: now - 61 * 1000, bars: [] });
+  historyCache.set('1234.T|1y|1d', { at: now - 61 * 1000, bars: [] });
+  historyCache.set('^N225|6mo|1d', { at: now - 11 * 60 * 1000, bars: [] });
+  extrasCache.set('1234', { at: now - 60 * 60 * 1000, value: {} });
+  cache.set('{"x":1}', { at: now - 4 * 60 * 1000, value: {} });
+  try {
+    assert.strictEqual(s.sweepCaches(now), 3);
+    assert.deepStrictEqual([...historyCache.keys()], ['1234.T|1y|1d']);
+    assert.deepStrictEqual([...extrasCache.keys()], ['1234']);
+    assert.strictEqual(cache.size, 0);
+  } finally {
+    historyCache.clear();
+    extrasCache.clear();
+    cache.clear();
+  }
+});
+
+test('画面のファイル: 変わっていなければ 304・受け取れる相手には gzip', async (t) => {
+  const http = require('http');
+  const zlib = require('zlib');
+  const server = http.createServer((req, res) => s.handle(req, res));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const get = (p, headers) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: server.address().port, path: p, headers: { Host: '127.0.0.1:8766', ...headers } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    }).on('error', reject);
+  });
+  const plain = await get('/app.js', {});
+  assert.strictEqual(plain.status, 200);
+  assert.strictEqual(plain.headers['content-encoding'], undefined);
+  const gz = await get('/app.js', { 'Accept-Encoding': 'gzip, deflate, br' });
+  assert.strictEqual(gz.headers['content-encoding'], 'gzip');
+  assert.ok(gz.body.length < plain.body.length / 2);
+  assert.ok(zlib.gunzipSync(gz.body).equals(plain.body));
+  const again = await get('/app.js', { 'Accept-Encoding': 'gzip', 'If-None-Match': plain.headers.etag });
+  assert.deepStrictEqual([again.status, again.body.length], [304, 0]);
+  assert.strictEqual((await get('/..%5cserver.js', {})).status, 403);
+  assert.strictEqual((await get('/nope.js', {})).status, 404);
+});

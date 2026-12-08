@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const a = require('./analyze.js');
 const line = require('./line.js');
 
@@ -849,6 +850,28 @@ function startMonitor() {
   setInterval(tick, WATCH_MINUTES * 60 * 1000);
 }
 
+// 期限の切れた覚え(日足・分足・配当と優待・検索結果)を捨てる。読むときに期限を見て使わないので結果は変わらず、
+// 常駐している間に調べた銘柄の分だけメモリが増え続けないようにするだけ
+function sweepCaches(now = Date.now()) {
+  let n = 0;
+  const drop = (map, ttlOf) => {
+    for (const [k, v] of map) {
+      if (now - v.at >= ttlOf(k)) {
+        map.delete(k);
+        n++;
+      }
+    }
+  };
+  drop(historyCache, (k) => (/m$/.test(k.slice(k.lastIndexOf('|') + 1)) ? INTRADAY_MS : HISTORY_MS));
+  drop(extrasCache, () => EXTRAS_MS);
+  drop(cache, () => CACHE_MS);
+  return n;
+}
+
+function startSweeper() {
+  setInterval(() => sweepCaches(), 10 * 60 * 1000).unref();
+}
+
 // ---------------------------------------------------------------- 平均割れ(過去N年の平均より安い銘柄)
 
 // 空なら null、lo〜hi の数ならその数、それ以外は NaN(JSON の本文用)
@@ -1024,10 +1047,40 @@ async function handleAvgScan(req, res, pathname) {
 
 // ---------------------------------------------------------------- HTTP
 
-function sendJson(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
+// 1KB 以上の本文は、受け取れる相手(ブラウザ)には gzip で縮めて送る。スマホから Tailscale 経由で開くときに効く
+const GZIP_MIN = 1024;
+
+function acceptsGzip(req) {
+  return Boolean(req) && /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
 }
+
+function sendBody(res, status, headers, buf) {
+  if (buf.length < GZIP_MIN) {
+    res.writeHead(status, headers).end(buf);
+    return;
+  }
+  const vary = { ...headers, Vary: 'Accept-Encoding' };
+  if (!acceptsGzip(res.req)) {
+    res.writeHead(status, vary).end(buf);
+    return;
+  }
+  // 大きな結果(平均割れなど)でも待ち受けを止めないよう、縮めるのは別スレッドで
+  zlib.gzip(buf, (err, gz) => {
+    if (err) {
+      res.writeHead(status, vary).end(buf);
+      return;
+    }
+    res.writeHead(status, { ...vary, 'Content-Encoding': 'gzip' }).end(gz);
+  });
+}
+
+function sendJson(res, status, body) {
+  sendBody(res, status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, Buffer.from(JSON.stringify(body)));
+}
+
+// 画面のファイルは、変わっていなければ 304 で本文を送らない(no-cache のまま毎回確かめる)。
+// gzip にしたものは版(ETag)ごとに覚えておく(public/ は全部で 130KB ほど)
+const staticGz = new Map(); // ファイル → { etag, gz }
 
 function serveStatic(res, pathname) {
   const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1));
@@ -1036,13 +1089,35 @@ function serveStatic(res, pathname) {
     res.writeHead(403).end();
     return;
   }
-  fs.readFile(file, (err, data) => {
-    if (err) {
+  fs.stat(file, (serr, st) => {
+    if (serr || !st.isFile()) {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
+    if (res.req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers).end();
+      return;
+    }
+    const hit = staticGz.get(file);
+    if (hit && hit.etag === etag && acceptsGzip(res.req)) {
+      res.writeHead(200, { ...headers, Vary: 'Accept-Encoding', 'Content-Encoding': 'gzip' }).end(hit.gz);
+      return;
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404).end();
+        return;
+      }
+      if (data.length >= GZIP_MIN && acceptsGzip(res.req)) {
+        const gz = zlib.gzipSync(data, { level: 9 });
+        staticGz.set(file, { etag, gz });
+        res.writeHead(200, { ...headers, Vary: 'Accept-Encoding', 'Content-Encoding': 'gzip' }).end(gz);
+        return;
+      }
+      sendBody(res, 200, headers, data);
+    });
   });
 }
 
@@ -1130,7 +1205,7 @@ async function handle(req, res) {
   serveStatic(res, url.pathname);
 }
 
-module.exports = { parseScan, shortCandidates, countExcluded, scan, isScanResult, parseWatch, parseAvgScan, canShutdown };
+module.exports = { parseScan, shortCandidates, countExcluded, scan, isScanResult, parseWatch, parseAvgScan, canShutdown, sweepCaches, caches: { historyCache, extrasCache, cache }, handle };
 
 if (require.main === module) {
   http.createServer((req, res) => {
@@ -1145,5 +1220,6 @@ if (require.main === module) {
     const lineMode = line.isDryRun() ? '送らないモード' : line.isConfigured(DATA_DIR) ? '設定あり' : '未設定';
     log(`見張り: 取引時間中に${WATCH_MINUTES}分おき${WATCH_ANYTIME ? '(時間外も見る確認用モード)' : ''} / LINE: ${lineMode}`);
     startMonitor();
+    startSweeper();
   });
 }
