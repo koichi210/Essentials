@@ -16,7 +16,6 @@ const MARKET_LABEL = { good: '地合い: 良い', mixed: '地合い: 普通', ba
 const $ = (id) => document.getElementById(id);
 const yen = (v) => `${Math.round(v).toLocaleString('ja-JP')}円`;
 const price = (v) => v.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
-const escapeAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const signed = (v, unit = '') => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}${unit}`;
 // 上がった(赤)・下がった(青)の色の class
 const tone = (v) => (v > 0 ? 'rise' : v < 0 ? 'fall' : '');
@@ -254,8 +253,13 @@ function points(title, cls, list) {
 
 // ---------------------------------------------------------------- チャート
 
-const INTERVAL_LABEL = { '1d': '日足', '1wk': '週足' };
-const MA_LABEL = { '1d': (n) => `${n}日線`, '1wk': (n) => `${n}週線` };
+// 足の種類(短い順)。分足・時足は Yahoo のデータが約20分遅れ
+const INTERVAL_LABEL = { '5m': '分足', '60m': '時足', '1d': '日足', '1wk': '週足' };
+const INTERVAL_UNIT = { '5m': '1本が5分', '60m': '1本が1時間', '1d': '1本が1日', '1wk': '1本が1週間' };
+const MA_LABEL = { '5m': (n) => `${n}本線`, '60m': (n) => `${n}本線`, '1d': (n) => `${n}日線`, '1wk': (n) => `${n}週線` };
+const PREV_LABEL = { '5m': '前の足', '60m': '前の足', '1d': '前の日', '1wk': '前の週' };
+const DIFF_LABEL = { '5m': '前の足比', '60m': '前の足比', '1d': '前日比', '1wk': '前週比' };
+const isIntraday = (iv) => iv === '5m' || iv === '60m';
 const chartCache = new Map();
 
 // 画面に近づいたカードから日足を取りに行く(20銘柄を一度に取らないように)
@@ -268,7 +272,7 @@ const chartObserver = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: '400px 0px' });
 
-// 日足を出し、タブで週足に切り替える
+// 日足を出し、タブで分足・時足・週足に切り替える
 function chartBox(item) {
   const box = el('div', { class: 'chart' });
   const tabs = el('div', { class: 'chart-tabs', role: 'tablist' },
@@ -293,15 +297,17 @@ async function showChart(body, item, interval) {
   const key = `${item.code}|${interval}`;
   body.replaceChildren(el('p', { class: 'chart-note' }, '読み込んでいます…'));
   try {
-    if (!chartCache.has(key)) {
+    // 分足・時足は場中に動くので、1分たったら取り直す
+    const hit = chartCache.get(key);
+    if (!hit || (isIntraday(interval) && Date.now() - hit.at > 60 * 1000)) {
       const res = await fetch(`/api/chart?code=${encodeURIComponent(item.code)}&interval=${interval}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `エラー(${res.status})`);
       }
-      chartCache.set(key, data);
+      chartCache.set(key, { at: Date.now(), data });
     }
-    drawChart(body, chartCache.get(key), item);
+    drawChart(body, chartCache.get(key).data, item);
   } catch (e) {
     body.replaceChildren(el('p', { class: 'chart-note' }, `グラフを出せませんでした: ${e.message}`));
   }
@@ -314,17 +320,116 @@ function niceStep(range, count) {
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
 }
 
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// 足の日付と、日本時間の時・分(分足・時足の目盛り用。日足・週足は日付だけ使う)
+function barParts(b) {
+  const [y, mo, d] = b.date.split('-').map(Number);
+  const jst = b.t == null ? null : new Date((b.t + 9 * 3600) * 1000);
+  // 月曜はじまりの週の番号(1970-01-01 は木曜)
+  const week = Math.floor((Date.UTC(y, mo - 1, d) / 86400000 + 3) / 7);
+  return { date: b.date, y, mo, d, week, h: jst ? jst.getUTCHours() : 0, mi: jst ? jst.getUTCMinutes() : 0 };
+}
+
+const hourLabel = (p) => (p.mi === 0 ? `${p.h}時` : `${p.h}:${pad2(p.mi)}`);
+
+// 下の目盛りの単位(細かい順)。key が前の足と変わった所に目盛りを打つ。広げるほど細かい単位になる
+const TICK_UNITS = {
+  '5m': [
+    { key: (p) => `${p.date}|${p.h}|${p.mi < 30 ? 0 : 1}`, label: (p) => `${p.h}:${pad2(p.mi)}` },
+    { key: (p) => `${p.date}|${p.h}`, label: hourLabel },
+    { key: (p) => p.date, label: (p) => `${p.mo}/${p.d}` },
+  ],
+  '60m': [
+    { key: (p) => `${p.date}|${p.h}`, label: hourLabel },
+    { key: (p) => p.date, label: (p) => `${p.mo}/${p.d}` },
+    { key: (p) => p.week, label: (p) => `${p.mo}/${p.d}` },
+    { key: (p) => `${p.y}-${p.mo}`, label: (p) => `${p.mo}月` },
+  ],
+  '1d': [
+    { key: (p) => p.date, label: (p) => `${p.d}` },
+    { key: (p) => p.week, label: (p) => `${p.mo}/${p.d}` },
+    { key: (p) => `${p.y}-${p.mo}`, label: (p) => `${p.mo}月` },
+  ],
+  '1wk': [
+    { key: (p) => p.date, label: (p) => `${p.mo}/${p.d}` },
+    { key: (p) => `${p.y}-${p.mo}`, label: (p) => `${p.mo}月` },
+    { key: (p) => `${p.y}-${Math.floor((p.mo - 1) / 3)}`, label: (p) => `${String(p.y).slice(2)}/${p.mo}` },
+    { key: (p) => p.y, label: (p) => `${p.y}年` },
+  ],
+};
+const MIN_TICK_PX = 44;
+
+// 目盛りを打つ足の位置と文字。目盛りの間が MIN_TICK_PX 以上あく、いちばん細かい単位を選ぶ。
+// 大きな区切り(日・月など)と重なる所は、その大きな単位の書き方にする
+function timeTicks(parts, units, step) {
+  const changed = units.map((u) => parts.map((p, i) => i > 0 && u.key(p) !== u.key(parts[i - 1])));
+  const count = changed.map((c) => c.filter(Boolean).length);
+  let k = units.findIndex((u, j) => count[j] > 0 && (parts.length * step) / count[j] >= MIN_TICK_PX);
+  if (k < 0) {
+    k = units.length - 1;
+  }
+  const ticks = [];
+  for (let i = 1; i < parts.length; i++) {
+    if (!changed[k][i]) {
+      continue;
+    }
+    let j = units.length - 1;
+    while (j > k && !changed[j][i]) {
+      j--;
+    }
+    const tick = { i, j, text: units[j].label(parts[i]), major: j > k };
+    const prev = ticks[ticks.length - 1];
+    if (prev && (i - prev.i) * step < MIN_TICK_PX * 0.7) {
+      // 近すぎるときは大きな区切り(日の変わり目など)のほうを残す
+      if (j > prev.j) {
+        ticks[ticks.length - 1] = tick;
+      }
+      continue;
+    }
+    ticks.push(tick);
+  }
+  return ticks;
+}
+
+function barTitle(b, interval) {
+  if (isIntraday(interval)) {
+    const p = barParts(b);
+    return `${formatDate(b.date)} ${p.h}:${pad2(p.mi)}`;
+  }
+  return `${formatDate(b.date)}${interval === '1wk' ? 'の週' : ''}`;
+}
+
 function drawChart(body, data, item) {
   const bars = data.bars;
   if (bars.length < 2) {
     body.replaceChildren(el('p', { class: 'chart-note' }, 'グラフにできるデータがありません。'));
     return;
   }
+  const iv = data.interval;
   const info = el('p', { class: 'chart-info' });
-  const frame = el('div', { class: 'chart-frame' });
+  const scroller = el('div', { class: 'chart-scroll' });
+  // svg と、なぞる・押すための透明な四角は作り直さない(指の下の要素を消すと、続きのタッチがこの中に届かなくなる)
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  const plot = document.createElementNS(NS, 'g');
+  plot.setAttribute('class', 'plot');
+  const hit = document.createElementNS(NS, 'rect');
+  hit.setAttribute('class', 'hit');
+  svg.setAttribute('role', 'img');
+  svg.append(plot, hit);
+  scroller.append(svg);
+  const axis = el('div', { class: 'chart-axis', 'aria-hidden': 'true' });
+  const frame = el('div', { class: 'chart-frame' }, scroller, axis);
+  const zoomOut = el('button', { type: 'button', title: '横に縮める', 'aria-label': '横に縮める' }, '－');
+  const zoomIn = el('button', { type: 'button', title: '横に広げる', 'aria-label': '横に広げる' }, '＋');
+  const zoomAll = el('button', { type: 'button', title: '全体を入れる' }, '全体');
+  const tools = el('div', { class: 'chart-zoom' },
+    el('span', { class: 'chart-zoom-hint', title: 'PC は Ctrl＋ホイールでも広げられます' }, `↔ 2本指で広げる・${INTERVAL_UNIT[iv]}`),
+    zoomOut, zoomIn, zoomAll);
   const periods = Object.keys(data.ma).map(Number);
-  const maName = MA_LABEL[data.interval];
-  const prev = data.interval === '1wk' ? '前の週' : '前の日';
+  const maName = MA_LABEL[iv];
+  const prev = PREV_LABEL[iv];
   const legend = el('ul', { class: 'chart-legend' },
     el('li', {}, el('i', { class: 'sw rise' }), `${prev}より上がった`),
     el('li', {}, el('i', { class: 'sw fall' }), `${prev}より下がった`),
@@ -334,62 +439,108 @@ function drawChart(body, data, item) {
     el('li', {}, el('b', { class: 'mk' }, '▲'), 'ゴールデンクロス', el('b', { class: 'mk' }, '▼'), `デッドクロス(${maName(periods[0])}と${maName(periods[1])})`),
     el('li', {}, el('i', { class: 'sw band' }), '買いの範囲'),
     el('li', {}, el('i', { class: 'sw dash gain' }), '利確'),
-    el('li', {}, el('i', { class: 'sw dash loss' }), '損切り'));
-  body.replaceChildren(info, frame, legend);
+    el('li', {}, el('i', { class: 'sw dash loss' }), '損切り'),
+    isIntraday(iv) ? el('li', {}, '分足・時足は約20分遅れ') : null);
+  body.replaceChildren(info, tools, frame, legend);
+
+  const L = 6;
+  const R = 84;
+  const T = 10;
+  // 1本の幅(px)。最初は細すぎないように広げておき、いちばん新しい足を見せる
+  const MIN_STEP = 5;
+  const MAX_STEP = 48;
+  const parts = bars.map(barParts);
+  const units = TICK_UNITS[iv] || TICK_UNITS['1d'];
+
+  // 縦の幅は、広げても変えない。日足・週足は全部の足と計画の値段が入る幅、
+  // 分足・時足は足と移動平均だけの幅(1日の値動きは小さいので、計画まで入れると足がつぶれる)
+  const plan = isIntraday(iv) ? [] : [item.buy.low, item.buy.high, item.target, item.stop];
+  const maValues = periods.flatMap((n) => data.ma[n]).filter((v) => v != null);
+  let lo = Math.min(...bars.map((b) => b.l), ...plan, ...maValues);
+  let hi = Math.max(...bars.map((b) => b.h), ...plan, ...maValues);
+  const padY = (hi - lo) * 0.06;
+  lo -= padY;
+  hi += padY;
+  const vMax = Math.max(...bars.map((b) => b.v)) || 1;
+
+  let zoom = null;
+  let geo = null;
+  let selected = bars.length - 1;
+  const zoomLimit = (plotW0) => Math.max(1, (MAX_STEP * bars.length) / plotW0);
+
+  const showInfo = (i) => {
+    const b = bars[i];
+    const mas = periods.map((n) => (data.ma[n][i] != null ? `${maName(n)} ${price(data.ma[n][i])}` : null)).filter(Boolean);
+    const diff = b.pc == null ? null : b.c - b.pc;
+    info.replaceChildren(
+      el('b', {}, barTitle(b, iv)),
+      ` 始 ${price(b.o)}・高 ${price(b.h)}・安 ${price(b.l)}・終 `, el('b', {}, price(b.c)),
+      ...(diff == null ? [] : [` ／ ${DIFF_LABEL[iv]} `, el('b', { class: tone(diff) }, `${signed(diff)}（${signed((diff / b.pc) * 100, '%')}）`)]),
+      ` ／ 出来高 ${Math.round(b.v).toLocaleString('ja-JP')}株`,
+      mas.length ? ` ／ ${mas.join('・')}` : '');
+  };
 
   const render = () => {
     const W = Math.max(300, frame.clientWidth);
     const H = W < 500 ? 260 : 320;
-    const L = 6;
-    const R = 84;
-    const T = 10;
+    const plotW0 = W - L - R;
+    if (zoom == null) {
+      zoom = Math.min(zoomLimit(plotW0), Math.max(1, (MIN_STEP * bars.length) / plotW0));
+    }
+    zoom = Math.min(zoomLimit(plotW0), Math.max(1, zoom));
+    const plotW = plotW0 * zoom;
+    const SW = L + plotW;
     const priceH = Math.round((H - 30) * 0.74);
     const volTop = T + priceH + 10;
     const volH = H - 30 - priceH - 10;
-    const plotW = W - L - R;
     const step = plotW / bars.length;
-    const bodyW = Math.max(1, Math.min(10, step * 0.62));
+    const bodyW = Math.max(1, Math.min(Math.max(10, step * 0.5), step * 0.62));
     const x = (i) => L + step * (i + 0.5);
-
-    const plan = [item.buy.low, item.buy.high, item.target, item.stop];
-    const maValues = periods.flatMap((n) => data.ma[n]).filter((v) => v != null);
-    let lo = Math.min(...bars.map((b) => b.l), ...plan, ...maValues);
-    let hi = Math.max(...bars.map((b) => b.h), ...plan, ...maValues);
-    const pad = (hi - lo) * 0.06;
-    lo -= pad;
-    hi += pad;
     const y = (v) => T + ((hi - v) / (hi - lo)) * priceH;
-    const vMax = Math.max(...bars.map((b) => b.v)) || 1;
+    const inside = (v) => v >= lo && v <= hi;
+    const clampY = (v) => Math.min(T + priceH, Math.max(T, y(v)));
     const vy = (v) => volTop + volH - (v / vMax) * volH;
 
-    const parts = [];
-    // 右の目盛りには計画の値段を優先して出し、重ならないように上下にずらす
+    const svgParts = [];
+    const axisParts = [];
+    // 右の目盛り(横に動かしても付いてくる)には計画の値段を優先して出し、重ならないように上下にずらす
     const planLabels = [
       { v: item.target, text: '利確', cls: 'gain' },
       { v: item.buy.high, text: '買い', cls: 'buy' },
       { v: item.stop, text: '損切り', cls: 'loss' },
-    ].map((p) => ({ ...p, y: y(p.v) })).sort((p, q) => p.y - q.y);
+    ].map((p) => ({ ...p, y: clampY(p.v), out: p.v > hi ? ' ↑' : p.v < lo ? ' ↓' : '' })).sort((p, q) => p.y - q.y);
     for (let i = 1; i < planLabels.length; i++) {
       planLabels[i].y = Math.max(planLabels[i].y, planLabels[i - 1].y + 14);
     }
     const tick = niceStep(hi - lo, 4);
     for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) {
-      parts.push(`<line class="grid" x1="${L}" x2="${L + plotW}" y1="${y(v)}" y2="${y(v)}"/>`);
+      svgParts.push(`<line class="grid" x1="0" x2="${SW}" y1="${y(v)}" y2="${y(v)}"/>`);
       if (planLabels.every((p) => Math.abs(p.y - y(v)) >= 14)) {
-        parts.push(`<text class="axis" x="${W - R + 6}" y="${y(v) + 4}">${Math.round(v).toLocaleString('ja-JP')}</text>`);
+        axisParts.push(`<text class="axis" x="6" y="${y(v) + 4}">${Math.round(v).toLocaleString('ja-JP')}</text>`);
       }
     }
+    // 下の目盛り(日付・時刻)
+    for (const t of timeTicks(parts, units, step)) {
+      const tx = L + step * t.i;
+      svgParts.push(`<line class="grid${t.major ? ' major' : ''}" x1="${tx}" x2="${tx}" y1="${T}" y2="${volTop + volH}"/>`);
+      svgParts.push(`<text class="axis${t.major ? ' major' : ''}" x="${tx}" y="${H - 8}" text-anchor="middle">${t.text}</text>`);
+    }
     // 買いの範囲・利確・損切り
-    const bandTop = y(item.buy.high);
-    const bandH = Math.max(2, y(item.buy.low) - bandTop);
-    parts.push(`<rect class="band" x="${L}" y="${bandTop}" width="${plotW}" height="${bandH}"/>`);
-    parts.push(`<line class="plan gain" x1="${L}" x2="${L + plotW}" y1="${y(item.target)}" y2="${y(item.target)}"/>`);
-    parts.push(`<line class="plan loss" x1="${L}" x2="${L + plotW}" y1="${y(item.stop)}" y2="${y(item.stop)}"/>`);
+    if (item.buy.high >= lo && item.buy.low <= hi) {
+      const bandTop = clampY(item.buy.high);
+      const bandH = Math.max(2, clampY(item.buy.low) - bandTop);
+      svgParts.push(`<rect class="band" x="0" y="${bandTop}" width="${SW}" height="${bandH}"/>`);
+    }
+    for (const [v, cls] of [[item.target, 'gain'], [item.stop, 'loss']]) {
+      if (inside(v)) {
+        svgParts.push(`<line class="plan ${cls}" x1="0" x2="${SW}" y1="${y(v)}" y2="${y(v)}"/>`);
+      }
+    }
     // 出来高
     for (let i = 0; i < bars.length; i++) {
-      parts.push(`<rect class="vol" x="${x(i) - bodyW / 2}" y="${vy(bars[i].v)}" width="${bodyW}" height="${volTop + volH - vy(bars[i].v)}"/>`);
+      svgParts.push(`<rect class="vol" x="${x(i) - bodyW / 2}" y="${vy(bars[i].v)}" width="${bodyW}" height="${volTop + volH - vy(bars[i].v)}"/>`);
     }
-    parts.push(`<line class="base" x1="${L}" x2="${L + plotW}" y1="${volTop + volH}" y2="${volTop + volH}"/>`);
+    svgParts.push(`<line class="base" x1="0" x2="${SW}" y1="${volTop + volH}" y2="${volTop + volH}"/>`);
     // ローソク足。色は前の足の終値より上がったか(赤)・下がったか(青)、中抜き・塗りつぶしは始値と終値のどちらが高いか
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
@@ -397,8 +548,8 @@ function drawChart(body, data, item) {
       const move = b.pc == null || b.c === b.pc ? 'flat' : b.c > b.pc ? 'rise' : 'fall';
       const top = y(Math.max(b.o, b.c));
       const h = Math.max(1, y(Math.min(b.o, b.c)) - top);
-      parts.push(`<line class="wick ${move}" x1="${x(i)}" x2="${x(i)}" y1="${y(b.h)}" y2="${y(b.l)}"/>`);
-      parts.push(`<rect class="${up ? 'up' : 'down'} ${move}" x="${x(i) - bodyW / 2}" y="${top}" width="${bodyW}" height="${h}"/>`);
+      svgParts.push(`<line class="wick ${move}" x1="${x(i)}" x2="${x(i)}" y1="${y(b.h)}" y2="${y(b.l)}"/>`);
+      svgParts.push(`<rect class="${up ? 'up' : 'down'} ${move}" x="${x(i) - bodyW / 2}" y="${top}" width="${bodyW}" height="${h}"/>`);
     }
     // 移動平均線(値の無い前半は描かない)
     periods.forEach((n, k) => {
@@ -413,76 +564,148 @@ function drawChart(body, data, item) {
         pen = true;
       });
       if (d) {
-        parts.push(`<path class="ma ma${k}" d="${d}"/>`);
+        svgParts.push(`<path class="ma ma${k}" d="${d}"/>`);
       }
     });
     // クロスの印(ゴールデンは足の下に▲、デッドは上に▼)
     for (const c of data.crosses) {
       const b = bars[c.index];
       const cx = x(c.index);
-      parts.push(c.kind === 'gc'
+      svgParts.push(c.kind === 'gc'
         ? `<path class="mk-gc" d="M${cx},${Math.min(y(b.l) + 4, T + priceH - 9)} l5,9 h-10 z"/>`
         : `<path class="mk-dc" d="M${cx},${y(b.h) - 4} l5,-9 h-10 z"/>`);
     }
     // 計画の値段(右の目盛りの位置。ずらしたときは線から引き出し線を引く)
     for (const p of planLabels) {
-      parts.push(`<path class="plan-lead ${p.cls}" d="M${L + plotW},${y(p.v)} L${W - R + 4},${p.y}"/>`);
-      parts.push(`<text class="plan-label" x="${W - R + 6}" y="${p.y + 4}">${p.text} ${Math.round(p.v).toLocaleString('ja-JP')}</text>`);
-    }
-    // 月の目盛り
-    let prevMonth = null;
-    for (let i = 0; i < bars.length; i++) {
-      const [yy, mm] = bars[i].date.split('-').map(Number);
-      if (mm !== prevMonth && prevMonth !== null && (data.interval === '1d' || mm % 3 === 1)) {
-        const text = data.interval === '1d' ? `${mm}月` : `${String(yy).slice(2)}/${mm}`;
-        parts.push(`<line class="grid" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${volTop + volH}"/>`);
-        parts.push(`<text class="axis" x="${x(i)}" y="${H - 8}" text-anchor="middle">${text}</text>`);
+      if (!p.out) {
+        axisParts.push(`<path class="plan-lead ${p.cls}" d="M0,${y(p.v)} L4,${p.y}"/>`);
       }
-      prevMonth = mm;
+      axisParts.push(`<text class="plan-label${p.out ? ' out' : ''}" x="6" y="${p.y + 4}">${p.text} ${Math.round(p.v).toLocaleString('ja-JP')}${p.out}</text>`);
     }
-    parts.push(`<line class="cursor" x1="0" x2="0" y1="${T}" y2="${volTop + volH}" visibility="hidden"/>`);
-    parts.push(`<rect class="hit" x="${L}" y="${T}" width="${plotW}" height="${volTop + volH - T}"/>`);
+    svgParts.push(`<line class="cursor" x1="${x(selected)}" x2="${x(selected)}" y1="${T}" y2="${volTop + volH}" visibility="${selected === bars.length - 1 ? 'hidden' : 'visible'}"/>`);
 
     const last = bars[bars.length - 1];
-    frame.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeAttr(item.name)}の${INTERVAL_LABEL[data.interval]}。${bars[0].date}から${last.date}まで。最新の終値 ${Math.round(last.c)}円">${parts.join('')}</svg>`;
-
-    // なぞると、その足の値段を上に出す
-    const svg = frame.querySelector('svg');
-    const cursor = svg.querySelector('.cursor');
-    const showInfo = (i) => {
-      const b = bars[i];
-      const mas = periods.map((n) => (data.ma[n][i] != null ? `${maName(n)} ${price(data.ma[n][i])}` : null)).filter(Boolean);
-      const diff = b.pc == null ? null : b.c - b.pc;
-      info.replaceChildren(
-        el('b', {}, `${formatDate(b.date)}${data.interval === '1wk' ? 'の週' : ''}`),
-        ` 始 ${price(b.o)}・高 ${price(b.h)}・安 ${price(b.l)}・終 `, el('b', {}, price(b.c)),
-        ...(diff == null ? [] : [` ／ ${data.interval === '1wk' ? '前週比' : '前日比'} `, el('b', { class: tone(diff) }, `${signed(diff)}（${signed((diff / b.pc) * 100, '%')}）`)]),
-        ` ／ 出来高 ${Math.round(b.v).toLocaleString('ja-JP')}株`,
-        mas.length ? ` ／ ${mas.join('・')}` : '');
-    };
-    showInfo(bars.length - 1);
-    svg.querySelector('.hit').addEventListener('pointermove', (e) => {
-      const r = svg.getBoundingClientRect();
-      const i = Math.min(bars.length - 1, Math.max(0, Math.floor((e.clientX - r.left - L) / step)));
-      cursor.setAttribute('x1', x(i));
-      cursor.setAttribute('x2', x(i));
-      cursor.setAttribute('visibility', 'visible');
-      showInfo(i);
-    });
-    svg.querySelector('.hit').addEventListener('pointerleave', () => {
-      cursor.setAttribute('visibility', 'hidden');
-      showInfo(bars.length - 1);
-    });
+    svg.setAttribute('width', SW);
+    svg.setAttribute('height', H);
+    svg.setAttribute('viewBox', `0 0 ${SW} ${H}`);
+    svg.setAttribute('aria-label', `${item.name}の${INTERVAL_LABEL[iv]}。${barTitle(bars[0], iv)}から${barTitle(last, iv)}まで。最新の終値 ${Math.round(last.c)}円`);
+    plot.innerHTML = svgParts.join('');
+    hit.setAttribute('x', 0);
+    hit.setAttribute('y', T);
+    hit.setAttribute('width', SW);
+    hit.setAttribute('height', volTop + volH - T);
+    axis.innerHTML = `<svg width="${R}" height="${H}" viewBox="0 0 ${R} ${H}">${axisParts.join('')}</svg>`;
+    geo = { step, plotW, x, cursor: plot.querySelector('.cursor') };
+    zoomOut.disabled = zoom <= 1;
+    zoomIn.disabled = zoom >= zoomLimit(plotW0) - 1e-9;
+    zoomAll.disabled = zoom <= 1;
   };
+
+  // 広げる・縮める。指(マウス)の位置の足が動かないように横の位置を合わせる
+  const setZoom = (z, clientX) => {
+    const rect = scroller.getBoundingClientRect();
+    const ax = clientX == null ? rect.width / 2 : Math.min(rect.width, Math.max(0, clientX - rect.left));
+    const at = (scroller.scrollLeft + ax - L) / geo.plotW;
+    zoom = z;
+    render();
+    scroller.scrollLeft = L + at * geo.plotW - ax;
+  };
+
+  // なぞる・押すと、その足の値段を上に出す
+  const select = (clientX) => {
+    const r = svg.getBoundingClientRect();
+    selected = Math.min(bars.length - 1, Math.max(0, Math.floor((clientX - r.left - L) / geo.step)));
+    geo.cursor.setAttribute('x1', geo.x(selected));
+    geo.cursor.setAttribute('x2', geo.x(selected));
+    geo.cursor.setAttribute('visibility', 'visible');
+    showInfo(selected);
+  };
+  let drag = null;
+  scroller.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.hit') == null) {
+      return;
+    }
+    select(e.clientX);
+    if (e.pointerType === 'mouse' && e.button === 0) {
+      // マウスはつかんで左右に動かせる
+      drag = { x: e.clientX, left: scroller.scrollLeft };
+      scroller.setPointerCapture(e.pointerId);
+    }
+  });
+  scroller.addEventListener('pointermove', (e) => {
+    if (drag) {
+      scroller.scrollLeft = drag.left - (e.clientX - drag.x);
+    }
+    if (e.target.closest('.hit') != null || drag) {
+      select(e.clientX);
+    }
+  });
+  scroller.addEventListener('pointerup', () => {
+    drag = null;
+  });
+  scroller.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && !drag) {
+      selected = bars.length - 1;
+      geo.cursor.setAttribute('visibility', 'hidden');
+      showInfo(selected);
+    }
+  });
+
+  // 2本指で左右に広げる・縮める(ページ全体の拡大にはしない)。1本指はそのまま横・縦に動かせる
+  let pinch = null;
+  let pending = null;
+  const spread = (e) => Math.max(24, Math.abs(e.touches[0].clientX - e.touches[1].clientX));
+  frame.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinch = { d: spread(e), z: zoom };
+    }
+  }, { passive: true });
+  frame.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2 || pinch == null) {
+      return;
+    }
+    e.preventDefault();
+    const firstFrame = pending == null;
+    pending = { z: (pinch.z * spread(e)) / pinch.d, x: (e.touches[0].clientX + e.touches[1].clientX) / 2 };
+    if (firstFrame) {
+      requestAnimationFrame(() => {
+        setZoom(pending.z, pending.x);
+        pending = null;
+      });
+    }
+  }, { passive: false });
+  const endPinch = (e) => {
+    if (e.touches.length < 2) {
+      pinch = null;
+    }
+  };
+  frame.addEventListener('touchend', endPinch);
+  frame.addEventListener('touchcancel', endPinch);
+  // iPhone の Safari で、ページごと拡大されないように
+  frame.addEventListener('gesturestart', (e) => e.preventDefault());
+  // PC: Ctrl＋ホイール(トラックパッドのピンチもこれになる)
+  frame.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) {
+      return;
+    }
+    e.preventDefault();
+    setZoom(zoom * Math.exp(-e.deltaY * 0.0025), e.clientX);
+  }, { passive: false });
+  zoomIn.addEventListener('click', () => setZoom(zoom * 1.6));
+  zoomOut.addEventListener('click', () => setZoom(zoom / 1.6));
+  zoomAll.addEventListener('click', () => setZoom(1));
+
   render();
-  // 幅が変わったら描き直す
+  scroller.scrollLeft = scroller.scrollWidth;
+  showInfo(selected);
+  // 幅が変わったら描き直す(広げ具合はそのまま)
   let lastW = frame.clientWidth;
   const ro = new ResizeObserver(() => {
     if (!frame.isConnected) {
       ro.disconnect();
     } else if (frame.clientWidth !== lastW) {
       lastW = frame.clientWidth;
-      render();
+      setZoom(zoom);
     }
   });
   ro.observe(frame);

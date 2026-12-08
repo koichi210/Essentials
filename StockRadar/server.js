@@ -153,13 +153,15 @@ function screen(minPrice, maxPrice) {
   ], MAX_UNIVERSE);
 }
 
-// 日足・週足は10分覚えておく(条件を変えて何度か調べても速いように)
+// 日足・週足は10分覚えておく(条件を変えて何度か調べても速いように)。分足・時足は場中に動くので1分だけ
 const historyCache = new Map();
+const INTRADAY_MS = 60 * 1000;
 
 async function history(symbol, range, interval) {
   const key = `${symbol}|${range}|${interval}`;
   const hit = historyCache.get(key);
-  if (hit && Date.now() - hit.at < HISTORY_MS) {
+  const ttl = /m$/.test(interval) ? INTRADAY_MS : HISTORY_MS;
+  if (hit && Date.now() - hit.at < ttl) {
     return hit.bars;
   }
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`;
@@ -175,6 +177,15 @@ async function history(symbol, range, interval) {
 function chart(symbol) {
   return history(symbol, '6mo', '1d');
 }
+
+// カードのグラフの足の種類。出す本数と移動平均の本数、線を引く分だけ前から取る期間。
+// Yahoo の分足は過去60日・時足は過去730日まで。分足・時足は約20分遅れ
+const CHART_SPECS = {
+  '5m': { range: '5d', periods: [5, 25, 75], show: 200 }, // 5分足(1日 約66本)
+  '60m': { range: '3mo', periods: [5, 25, 75], show: 120 }, // 1時間足(1日 約6本)
+  '1d': { range: '1y', periods: [5, 25, 75], show: 100 },
+  '1wk': { range: '2y', periods: [13, 26], show: 78 },
+};
 
 // 見張り用の今の値段(約20分遅れ)。日足のキャッシュは使わず毎回取る(1銘柄 1KB ほど)
 async function quoteNow(code) {
@@ -1098,17 +1109,19 @@ async function handle(req, res) {
   }
   if (url.pathname === '/api/chart') {
     const code = url.searchParams.get('code') || '';
-    const weekly = url.searchParams.get('interval') === '1wk';
+    const interval = url.searchParams.get('interval') || '1d';
+    const spec = CHART_SPECS[interval];
     if (!/^[0-9A-Z]{4}$/.test(code)) {
       sendJson(res, 400, { error: '銘柄コードが正しくありません。' });
       return;
     }
+    if (!spec) {
+      sendJson(res, 400, { error: '足の種類が正しくありません。' });
+      return;
+    }
     try {
-      // 日足は100本(5・25・75日線)、週足は78本(13・26週線)を出す。線を引く分だけ前から取る
-      const series = weekly
-        ? a.chartSeries(await history(`${code}.T`, '2y', '1wk'), [13, 26], 78)
-        : a.chartSeries(await history(`${code}.T`, '1y', '1d'), [5, 25, 75], 100);
-      sendJson(res, 200, { code, interval: weekly ? '1wk' : '1d', ...series });
+      const series = a.chartSeries(await history(`${code}.T`, spec.range, interval), spec.periods, spec.show);
+      sendJson(res, 200, { code, interval, ...series });
     } catch (e) {
       sendJson(res, 502, { error: `グラフのデータを取れませんでした: ${e.message}` });
     }

@@ -238,6 +238,8 @@ test('グラフ用: 表示する本数だけ切り出し、線と交差の位置
   // pc は前の足の終値(いちばん古い足は null)
   assert.strictEqual(s5.bars[0].pc, bars[19].close);
   assert.strictEqual(a.chartSeries(bars, [5, 25], 50).bars[0].pc, null);
+  // t は足の始まりの時刻(分足・時足の目盛り用)
+  assert.strictEqual(s5.bars[29].t, bars[49].t);
 });
 
 test('地合い: 25日線・75日線との位置で3段階', () => {

@@ -281,8 +281,8 @@ function chartSeries(bars, periods, show) {
     }
   }
   return {
-    // pc は前の足の終値(ローソク足の色を前日比で決めるため)
-    bars: bars.slice(from).map((b, i) => ({ date: b.date, o: b.open, h: b.high, l: b.low, c: b.close, v: b.volume, pc: from + i > 0 ? bars[from + i - 1].close : null })),
+    // pc は前の足の終値(ローソク足の色を前日比で決めるため)。t は足の始まりの時刻(秒。分足・時足の目盛り用)
+    bars: bars.slice(from).map((b, i) => ({ t: b.t, date: b.date, o: b.open, h: b.high, l: b.low, c: b.close, v: b.volume, pc: from + i > 0 ? bars[from + i - 1].close : null })),
     ma,
     crosses,
   };

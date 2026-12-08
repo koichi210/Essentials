@@ -775,12 +775,80 @@ main,
 }
 
 .chart-frame {
+  position: relative;
   overflow: hidden;
+}
+
+/* 横に広げたチャートは、この中で左右に動かす。右の値段の目盛り(.chart-axis)の分はあけておく */
+.chart-scroll {
+  margin-right: 84px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  touch-action: pan-x pan-y;
+}
+
+.chart-axis {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 84px;
+  pointer-events: none;
+}
+
+.chart-frame .plot {
+  pointer-events: none;
+}
+
+.chart-frame .plan-label.out {
+  fill: var(--muted);
 }
 
 .chart-frame svg {
   display: block;
-  touch-action: pan-y;
+}
+
+.chart-frame .grid.major {
+  stroke: var(--muted);
+  stroke-opacity: 0.45;
+}
+
+.chart-frame .axis.major {
+  fill: var(--ink);
+  font-weight: 600;
+}
+
+.chart-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+
+.chart-zoom-hint {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chart-zoom button {
+  min-width: 34px;
+  white-space: nowrap;
+  padding: 2px 10px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chart-zoom button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
 }
 
 .chart-frame .grid {
