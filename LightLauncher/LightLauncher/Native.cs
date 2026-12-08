@@ -42,6 +42,9 @@ namespace LightLauncher
         public const uint MOD_WIN = 0x0008;
         public const uint MOD_NOREPEAT = 0x4000;
 
+        public const int VK_LWIN = 0x5B;
+        public const int VK_RWIN = 0x5C;
+
         public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -211,6 +214,9 @@ namespace LightLauncher
 
         [DllImport("user32.dll")]
         public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        [DllImport("user32.dll")]
+        public static extern short GetKeyState(int nVirtKey);
 
         [DllImport("kernel32.dll")]
         public static extern IntPtr GetCurrentProcess();

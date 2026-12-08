@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -105,6 +105,48 @@ namespace LightLauncher.Tests
         }
 
         // ---------------------------------------------------------------- ホットキー
+
+        [TestMethod]
+        public void Hotkey_PressedKeys_AreWrittenSoTheyCanBeParsed()
+        {
+            Assert.AreEqual("Ctrl+Alt+Space", HotkeyDialog.Format(Keys.Control | Keys.Alt | Keys.Space, false));
+            Assert.AreEqual("Ctrl+Shift+F12", HotkeyDialog.Format(Keys.Shift | Keys.Control | Keys.F12, false));
+            Assert.AreEqual("Win+L", HotkeyDialog.Format(Keys.L, true));
+            Assert.AreEqual("Alt+D1", HotkeyDialog.Format(Keys.Alt | Keys.D1, false));
+            Assert.AreEqual("Ctrl+Alt+", HotkeyDialog.Format(Keys.Control | Keys.Alt | Keys.Menu, false), "修飾キーだけの間は途中の形");
+            Assert.AreEqual("", HotkeyDialog.Format(Keys.A, false), "修飾キーなしは使わない");
+            foreach (Keys keys in new[] { Keys.Control | Keys.Alt | Keys.Space, Keys.Control | Keys.OemSemicolon, Keys.Alt | Keys.Shift | Keys.NumPad5, Keys.Control | Keys.Oemcomma })
+            {
+                string text = HotkeyDialog.Format(keys, false);
+                Assert.IsTrue(LauncherForm.TryParseHotkey(text, out _, out uint key), text);
+                Assert.AreEqual((uint)(keys & Keys.KeyCode), key, text);
+            }
+        }
+
+        [TestMethod]
+        public void HotkeyDialog_TakesPressedKeys_AndAppliesOnOk()
+        {
+            string applied = null;
+            using var dialog = new HotkeyDialog("Ctrl+Alt+Space", text =>
+            {
+                applied = text;
+                return text == "Ctrl+Alt+B" ? "ほかのアプリが使っています" : null;
+            });
+            var box = (TextBox)typeof(HotkeyDialog).GetField("_box", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(dialog);
+            System.Reflection.MethodInfo press = box.GetType().GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            string Press(Keys keys)
+            {
+                var msg = new Message();
+                Assert.IsTrue((bool)press.Invoke(box, new object[] { msg, keys }), "押したキーは欄が受け取る");
+                return box.Text;
+            }
+
+            Assert.AreEqual("Ctrl+Alt+Space", box.Text);
+            Assert.AreEqual("Ctrl+Shift+", Press(Keys.Control | Keys.Shift | Keys.ShiftKey), "修飾キーだけの間は途中の形");
+            Assert.AreEqual("Ctrl+Shift+K", Press(Keys.Control | Keys.Shift | Keys.K));
+            Assert.AreEqual("Ctrl+Shift+K", Press(Keys.K), "修飾キーなしでは変わらない");
+            Assert.IsNull(dialog.Result);
+        }
 
         [TestMethod]
         public void Hotkey_IsParsed()

@@ -71,6 +71,9 @@ namespace LightLauncher
         /// <summary>ジェスチャーの使う・使わないを切り替えた</summary>
         public event Action GestureSettingChanged;
 
+        /// <summary>ホットキーを変えた(トレイの説明を書き直す)</summary>
+        public event Action HotkeyChanged;
+
         /// <summary>ホットキーを登録できたか(使っていない・ほかのアプリが使っているときは false)</summary>
         public bool HotkeyRegistered { get; private set; }
 
@@ -159,11 +162,7 @@ namespace LightLauncher
 
         protected override void OnHandleDestroyed(EventArgs e)
         {
-            if (HotkeyRegistered)
-            {
-                Native.UnregisterHotKey(Handle, HotkeyId);
-                HotkeyRegistered = false;
-            }
+            UnregisterHotkey();
             base.OnHandleDestroyed(e);
         }
 
@@ -245,12 +244,68 @@ namespace LightLauncher
 
         private void RegisterHotkey()
         {
-            HotkeyRegistered = false;
+            UnregisterHotkey();
             if (!TryParseHotkey(_settings.Hotkey, out uint modifiers, out uint key))
             {
                 return;
             }
             HotkeyRegistered = Native.RegisterHotKey(Handle, HotkeyId, modifiers | Native.MOD_NOREPEAT, key);
+        }
+
+        private void UnregisterHotkey()
+        {
+            if (HotkeyRegistered)
+            {
+                Native.UnregisterHotKey(Handle, HotkeyId);
+                HotkeyRegistered = false;
+            }
+        }
+
+        // ホットキーを変える(≡・トレイの「ホットキーを変更...」)。入れる間は今のキーを外しておく(押したキーが欄に届くように)
+        private void ChangeHotkey()
+        {
+            string before = _settings.Hotkey;
+            UnregisterHotkey();
+            bool changed = false;
+            try
+            {
+                using var dialog = new HotkeyDialog(before, text =>
+                {
+                    if (text.Length == 0)
+                    {
+                        return null;
+                    }
+                    if (!TryParseHotkey(text, out uint modifiers, out uint key))
+                    {
+                        return $"「{text}」はホットキーにできません。";
+                    }
+                    if (!Native.RegisterHotKey(Handle, HotkeyId, modifiers | Native.MOD_NOREPEAT, key))
+                    {
+                        return $"{text} は、ほかのアプリか Windows がもう使っています。別のキーにしてください。";
+                    }
+                    HotkeyRegistered = true;
+                    return null;
+                });
+                changed = WithModal(() => dialog.ShowDialog(this)) == DialogResult.OK;
+                if (changed)
+                {
+                    _settings.Hotkey = dialog.Result;
+                }
+            }
+            finally
+            {
+                if (!changed)
+                {
+                    RegisterHotkey();
+                }
+            }
+            HotkeyChanged?.Invoke();
+        }
+
+        private string HotkeyMenuText()
+        {
+            string current = _settings.Hotkey;
+            return "ホットキーを変更...（いま: " + (current.Length == 0 ? "使わない" : current + (HotkeyRegistered ? "" : "。使えていません")) + "）";
         }
 
         /// <summary>「Ctrl+Alt+Space」のような書き方をホットキーにする。空・読めないなら false</summary>
@@ -531,6 +586,7 @@ namespace LightLauncher
             var recordGesture = Item("ジェスチャーを記録...（出すときの形を変える）", RecordGesture);
             var hideOnDeactivate = new ToolStripMenuItem("ほかの窓をクリックしたら隠す");
             var hideAfterLaunch = new ToolStripMenuItem("起動したら隠す（Ctrl+クリックなら隠さない）");
+            var hotkey = Item(HotkeyMenuText(), ChangeHotkey);
             gesture.Click += (s, e) =>
             {
                 _settings.Gesture = !_settings.Gesture;
@@ -544,16 +600,18 @@ namespace LightLauncher
                 gesture.Text = GestureMenuText();
                 hideOnDeactivate.Checked = _settings.HideOnDeactivate;
                 hideAfterLaunch.Checked = _settings.HideAfterLaunch;
+                hotkey.Text = HotkeyMenuText();
             };
             menu.Items.Add(gesture);
             menu.Items.Add(recordGesture);
             menu.Items.Add(hideOnDeactivate);
             menu.Items.Add(hideAfterLaunch);
+            menu.Items.Add(hotkey);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("再読み込み", LoadConfig));
             menu.Items.Add(Item("設定ファイルを開く", OpenConfigFile));
             menu.Items.Add(Item("設定ファイルの場所を変更...", ChangeConfigPath));
-            menu.Items.Add(Item("この PC の設定を開く（ホットキー・除外するアプリ。変えたら再起動）", OpenLocalSettings));
+            menu.Items.Add(Item("この PC の設定を開く（除外するアプリなど。変えたら再起動）", OpenLocalSettings));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("終了", () => ExitRequested?.Invoke()));
             return menu;

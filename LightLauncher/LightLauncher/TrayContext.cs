@@ -33,6 +33,7 @@ namespace LightLauncher
             _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _form.ExitRequested += ExitThread;
             _form.GestureSettingChanged += ApplyGesture;
+            _form.HotkeyChanged += () => _tray.Text = TrayText();
 
             _tray = new NotifyIcon
             {
@@ -52,7 +53,7 @@ namespace LightLauncher
             ApplyGesture();
             if (!_form.HotkeyRegistered && !string.IsNullOrWhiteSpace(_settings.Hotkey))
             {
-                _tray.ShowBalloonTip(5000, "LightLauncher", $"ホットキー {_settings.Hotkey} を使えませんでした（ほかのアプリが使っているかも）。「この PC の設定」の hotkey で変えられます。", ToolTipIcon.Warning);
+                _tray.ShowBalloonTip(5000, "LightLauncher", $"ホットキー {_settings.Hotkey} を使えませんでした（ほかのアプリが使っているかも）。≡ かトレイのメニューの「ホットキーを変更...」で変えられます。", ToolTipIcon.Warning);
             }
 
             // 二重に起動されたら(秘書さん・ダブルクリック)、こちらの窓を出す

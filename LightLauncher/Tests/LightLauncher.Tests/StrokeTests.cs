@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -28,6 +28,10 @@ namespace LightLauncher.Tests
             ["四角(左回り)"] = Pts(0, 0, 0, 1, 1, 1, 1, 0, 0, 0),
             ["三角"] = Pts(0.5f, 0, 1, 1, 0, 1, 0.5f, 0),
             ["コの字"] = Pts(1, 0, 0, 0, 0, 1, 1, 1),
+            // マウスを振る形(右・左・右・左)。振る回数が違うと別の形になる
+            ["振る(右左右左)"] = Pts(0, 0.5f, 1, 0.5f, 0, 0.5f, 1, 0.5f, 0, 0.5f),
+            ["振る(右左右)"] = Pts(0, 0.5f, 1, 0.5f, 0, 0.5f, 1, 0.5f),
+            ["縦に振る(上下上下)"] = Pts(0.5f, 1, 0.5f, 0, 0.5f, 1, 0.5f, 0, 0.5f, 1),
         };
 
         private static PointF[] Pts(params float[] xy)
