@@ -94,10 +94,6 @@ namespace SecretaryGadget
             _window.BubbleOpened += OpenNotice;
             // ダイアログを開く選択肢(タイマー)もあるので、引っ込みアニメーションの完了処理の外で実行する
             _window.MenuChosen += item => Dispatcher.BeginInvoke(new Action(() => RunBubbleMenu(item)));
-            if (_options.HasDiag("capture-on"))
-            {
-                _window.SetCaptureExcluded(false);
-            }
             ApplySkinToWindow();
             ApplyAutoHide();
             CreateTray();
@@ -724,7 +720,7 @@ namespace SecretaryGadget
             UpdateTrayText();
         }
 
-        /// <summary>「自動的に隠さない」。チェック中はキャプチャ除外も外す(5分で自動的に戻す)。</summary>
+        /// <summary>「一時的に隠さない」。チェック中はスクショに映し、吹き出しも出しっぱなしにする(5分で自動的に戻す)。</summary>
         private void SetNoHide(bool on)
         {
             if (_window == null)
@@ -733,14 +729,22 @@ namespace SecretaryGadget
             }
             _noHideUntil = on ? DateTime.Now.Add(_noHideDuration) : null;
             ApplyAutoHide();
-            _window.SetCaptureExcluded(!on && !_options.HasDiag("capture-on"));
             UpdateTrayText();
         }
 
-        /// <summary>吹き出しを自動で隠すか。設定「自動的に隠す」がONで、かつ「一時的に隠さない」中でないときだけ隠す。</summary>
+        /// <summary>
+        /// 隠し方を窓へ反映する。
+        /// ・画面キャプチャ(画面共有・スクショ)から外すのは、設定「画面キャプチャ時に自動的に隠す」(AutoHide)がONで、「一時的に隠さない」中でないときだけ。
+        /// ・吹き出しを「隠れるまでの時間」で引っ込めるのは、この設定とは関係なく、「一時的に隠さない」中以外いつも。
+        /// </summary>
         private void ApplyAutoHide()
         {
-            _window?.SetAutoHide(_settings.AutoHide && _noHideUntil == null);
+            if (_window == null)
+            {
+                return;
+            }
+            _window.SetAutoHide(_noHideUntil == null);
+            _window.SetCaptureExcluded(_settings.AutoHide && _noHideUntil == null && !_options.HasDiag("capture-on"));
         }
 
         private void LoadSkins()

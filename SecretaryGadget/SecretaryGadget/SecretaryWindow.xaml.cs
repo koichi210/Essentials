@@ -85,7 +85,7 @@ namespace SecretaryGadget
         /// <summary>隠れるまでの秒数</summary>
         internal int DisplaySeconds { get; set; } = 20;
 
-        /// <summary>false なら「自動的に隠さない」</summary>
+        /// <summary>false なら吹き出しを時間で引っ込めない(「一時的に隠さない」中)</summary>
         internal bool AutoHide { get; private set; } = true;
 
         internal void SetAutoHide(bool autoHide)
@@ -94,7 +94,7 @@ namespace SecretaryGadget
             RestartAutoHide();
         }
 
-        /// <summary>キャプチャ除外の切り替え。「自動的に隠さない」中だけ WDA_NONE にする。</summary>
+        /// <summary>キャプチャ除外の切り替え。設定「画面キャプチャ時に自動的に隠す」がOFFのときと「一時的に隠さない」中は WDA_NONE にする。</summary>
         internal void SetCaptureExcluded(bool exclude)
         {
             _captureExcluded = exclude;
@@ -277,7 +277,7 @@ namespace SecretaryGadget
             CurrentNotice = null;
         }
 
-        /// <summary>自動で隠れるタイマーを数え直す。マウスが吹き出し上にある間・「自動的に隠さない」中・Peek 中は止める。</summary>
+        /// <summary>自動で隠れるタイマーを数え直す。マウスが吹き出し上にある間・「一時的に隠さない」中・Peek 中は止める。</summary>
         private void RestartAutoHide()
         {
             _autoHideTimer.Stop();

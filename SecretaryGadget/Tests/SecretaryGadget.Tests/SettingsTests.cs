@@ -31,7 +31,7 @@ namespace SecretaryGadget.Tests
         }
 
         [TestMethod]
-        public void AutoHide_DefaultsToOnAndSurvivesSaveLoad()
+        public void AutoHide_HideFromCaptureDefaultsToOnAndSurvivesSaveLoad()
         {
             Settings s = Settings.Load();
             Assert.IsTrue(s.AutoHide);

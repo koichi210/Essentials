@@ -184,7 +184,7 @@ namespace SecretaryGadget
             }
             menu.Items.Add(hideMenu);
 
-            // 設定「自動的に隠す」がONのときだけ出す(OFFなら元から隠さないので不要)
+            // 設定「画面キャプチャ時に自動的に隠す」がONのときだけ出す(OFFならスクショに元から映るので不要)
             if (_settings.AutoHide)
             {
                 menu.Items.Add(Item(
@@ -200,7 +200,7 @@ namespace SecretaryGadget
             settingsMenu.DropDownItems.Add(Toggle("会議の開始前に知らせる", () => _settings.NotifyMeetings, v => _settings.NotifyMeetings = v));
             settingsMenu.DropDownItems.Add(Toggle("Teams のメンションを知らせる", () => _settings.NotifyTeams, v => _settings.NotifyTeams = v));
             settingsMenu.DropDownItems.Add(Toggle("Claude Code の返事を知らせる", () => _settings.NotifyClaude, v => _settings.NotifyClaude = v));
-            settingsMenu.DropDownItems.Add(Toggle("自動的に隠す", () => _settings.AutoHide, v =>
+            settingsMenu.DropDownItems.Add(Toggle("画面キャプチャ時に自動的に隠す", () => _settings.AutoHide, v =>
             {
                 _settings.AutoHide = v;
                 if (!v && _noHideUntil != null)

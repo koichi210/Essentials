@@ -62,7 +62,11 @@ namespace SecretaryGadget
         /// <summary>Claude Code のフック(claude-inbox)から届いた「返事が届いた」「確認を待っている」を知らせる</summary>
         public bool NotifyClaude { get; set; } = true;
 
-        /// <summary>吹き出しを一定時間でしまうか。OFF にすると自分で閉じるまで出しっぱなしになり、トレイの「一時的に隠さない」は出さない。</summary>
+        /// <summary>
+        /// 「画面キャプチャ時に自動的に隠す」。ON なら画面共有・スクショに秘書さんを映さない(キャプチャから除外)。
+        /// OFF ならいつも映り、トレイの「一時的に隠さない」は出さない。吹き出しが「隠れるまでの時間」で引っ込むのとは関係ない。
+        /// 項目名は以前の設定ファイルとそろえるため AutoHide のまま。
+        /// </summary>
         public bool AutoHide { get; set; } = true;
 
         public int MeetingLeadMinutes { get; set; } = 5;
