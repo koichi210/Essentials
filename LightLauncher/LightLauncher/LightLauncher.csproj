@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>LightLauncher</RootNamespace>
+    <AssemblyName>LightLauncher</AssemblyName>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <!-- 新しい .NET だけ入っている PC でも動くように(秘書さんと同じ) -->
+    <RollForward>Major</RollForward>
+    <!-- 常駐するので軽さ優先: ICU(各国語の辞書)を読まない・裏の GC スレッドを持たない -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 設定ファイル(launcher.json)の読み書きは WPF 版 Launcher と同じものを使う(MagicLauncher と同じ書き方をテスト済み) -->
+    <Compile Include="..\..\Launcher\Launcher\Services\ConfigService.cs" Link="Shared\ConfigService.cs" />
+    <Compile Include="..\..\Launcher\Launcher\Services\JsJson.cs" Link="Shared\JsJson.cs" />
+    <Compile Include="..\..\Launcher\Launcher\Services\LaunchService.cs" Link="Shared\LaunchService.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LightLauncher.Tests" />
+  </ItemGroup>
+
+</Project>

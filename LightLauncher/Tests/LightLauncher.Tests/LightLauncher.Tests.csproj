@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\LightLauncher\LightLauncher.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 散らかった launcher.json(WPF 版 Launcher のテストと同じもの) -->
+    <None Include="..\..\..\Launcher\Tests\Launcher.Tests\TestData\messy.expected.json" Link="TestData\messy.expected.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,736 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using Launcher.Services;
+
+namespace LightLauncher
+{
+    /// <summary>
+    /// ランチャーの窓。ふだんは隠れていて(タスクトレイに常駐)、ジェスチャー・ホットキー・トレイから呼ばれたら出る。
+    /// 設定ファイルは MagicLauncher(魔法陣ランチャー)・WPF 版 Launcher と共通。画面は「読む → 組み立てる」だけで、
+    /// 変更は毎回 ConfigService がディスクの内容を読み直して差分だけ当てる(魔法陣側の変更を消さない)。
+    ///
+    /// 隠れるとき: 何もない所を右クリック・Esc・×・ほかの窓をクリック(設定で切れる)・項目を起動(Ctrl+クリックなら隠れない)。
+    /// 隠れたら読み直しの時計を止め、使っていないメモリを Windows に返す。
+    /// </summary>
+    internal sealed class LauncherForm : Form
+    {
+        private const int HotkeyId = 1;
+
+        // 魔法陣ランチャーや手での編集を取り込む間隔(出ている間だけ。MagicLauncher の画面と同じ 10 秒)
+        private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(10);
+
+        private readonly ConfigService _config = new ConfigService(null, Path.Combine(LocalSettings.DataDir, "launcher.json"));
+        private readonly LocalSettings _settings;
+        private readonly LauncherView _view;
+        private readonly Timer _pollTimer;
+
+        private string _loadedVersion;
+        private int _modal;
+        private bool _menuOpen;
+        private bool _exiting;
+        private long _autoHiddenAt;
+
+        public LauncherForm(LocalSettings settings)
+        {
+            _settings = settings;
+            Text = "LightLauncher";
+            FormBorderStyle = FormBorderStyle.SizableToolWindow;
+            ShowInTaskbar = false;
+            TopMost = true;
+            KeyPreview = true;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            Font = new Font("Yu Gothic UI", 9.75F);
+            MinimumSize = new Size(240, 200);
+            Size = new Size(_settings.Width > 0 ? _settings.Width : 420, _settings.Height > 0 ? _settings.Height : 520);
+
+            _view = new LauncherView { Dock = DockStyle.Fill };
+            _view.ItemActivated += LaunchItem;
+            _view.SectionToggled += ToggleSection;
+            _view.ElementMenuRequested += ShowElementMenu;
+            _view.EmptyRightClicked += () => HideToTray();
+            _view.MenuButtonClicked += p => ShowMenu(CreateAppMenu(false), p);
+            _view.DropRequested += Drop;
+            Controls.Add(_view);
+
+            _pollTimer = new Timer { Interval = (int)_pollInterval.TotalMilliseconds };
+            _pollTimer.Tick += (s, e) => ReloadIfChanged();
+
+            LoadConfig();
+        }
+
+        /// <summary>トレイ・≡ の「終了」</summary>
+        public event Action ExitRequested;
+
+        /// <summary>ジェスチャーの使う・使わないを切り替えた</summary>
+        public event Action GestureSettingChanged;
+
+        /// <summary>ホットキーを登録できたか(使っていない・ほかのアプリが使っているときは false)</summary>
+        public bool HotkeyRegistered { get; private set; }
+
+        // ---------------------------------------------------------------- 出す・隠す
+
+        /// <summary>anchor(物理ピクセル)を真ん中にして出す。はみ出すならモニターの作業領域の中へ寄せる</summary>
+        public void ShowAt(Point anchor)
+        {
+            ReloadIfChanged();
+            Rectangle area = Screen.FromPoint(anchor).WorkingArea;
+            int x = Math.Max(area.Left, Math.Min(anchor.X - Width / 2, area.Right - Width));
+            int y = Math.Max(area.Top, Math.Min(anchor.Y - Height / 2, area.Bottom - Height));
+            Location = new Point(x, y);
+            if (!Visible)
+            {
+                Show();
+            }
+            BringToForeground();
+            _view.Focus();
+            _pollTimer.Start();
+        }
+
+        /// <summary>トレイのアイコンを押したとき(出ていれば隠す)</summary>
+        public void ToggleFromTray()
+        {
+            // トレイを押した瞬間に「ほかをクリックした」で隠れた直後なら、出し直さない
+            if (Visible || Environment.TickCount64 - _autoHiddenAt < 400)
+            {
+                HideToTray();
+                return;
+            }
+            ShowAt(Cursor.Position);
+        }
+
+        public void HideToTray()
+        {
+            _view.CancelDrag();
+            _pollTimer.Stop();
+            if (Visible)
+            {
+                Hide();
+            }
+            TrimMemory();
+        }
+
+        /// <summary>使っていないメモリを Windows に返す(常駐中は窓を描かないので、出すときに戻ってくる分だけでよい)</summary>
+        public static void TrimMemory()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
+        }
+
+        // ほかのアプリが前にいても確実に手前へ(Windows は裏のアプリが勝手に前に出るのを止めるので、入力を一時的につなぐ)
+        private void BringToForeground()
+        {
+            IntPtr fg = Native.GetForegroundWindow();
+            uint fgThread = Native.GetWindowThreadProcessId(fg, out _);
+            uint me = Native.GetCurrentThreadId();
+            if (fg != IntPtr.Zero && fgThread != me)
+            {
+                Native.AttachThreadInput(me, fgThread, true);
+                Native.SetForegroundWindow(Handle);
+                Native.BringWindowToTop(Handle);
+                Native.AttachThreadInput(me, fgThread, false);
+            }
+            else
+            {
+                Native.SetForegroundWindow(Handle);
+            }
+            Activate();
+        }
+
+        public void ExitNow()
+        {
+            _exiting = true;
+            Close();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            RegisterHotkey();
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            if (HotkeyRegistered)
+            {
+                Native.UnregisterHotKey(Handle, HotkeyId);
+                HotkeyRegistered = false;
+            }
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_HOTKEY && (int)m.WParam == HotkeyId)
+            {
+                if (Visible && ContainsFocus)
+                {
+                    HideToTray();
+                }
+                else
+                {
+                    ShowAt(Cursor.Position);
+                }
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_exiting && e.CloseReason == CloseReason.UserClosing)
+            {
+                // × は終了ではなく隠すだけ(終了はトレイか ≡ の「終了」)
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            if (_settings.HideOnDeactivate && Visible && _modal == 0 && !_menuOpen && !_view.IsDragging)
+            {
+                // メニューやダイアログへ移った直後かもしれないので、落ち着いてから確かめる
+                BeginInvoke(new Action(() =>
+                {
+                    if (Visible && !ContainsFocus && Form.ActiveForm == null && _modal == 0 && !_menuOpen)
+                    {
+                        _autoHiddenAt = Environment.TickCount64;
+                        HideToTray();
+                    }
+                }));
+            }
+        }
+
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            base.OnResizeEnd(e);
+            // 大きさは 96dpi のときの値で覚える(モニターの拡大率が変わっても同じ見た目に)
+            _settings.Width = Width * 96 / DeviceDpi;
+            _settings.Height = Height * 96 / DeviceDpi;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                if (_view.IsDragging)
+                {
+                    _view.CancelDrag();
+                }
+                else
+                {
+                    HideToTray();
+                }
+                return true;
+            }
+            if (keyData == Keys.F5)
+            {
+                LoadConfig();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private void RegisterHotkey()
+        {
+            HotkeyRegistered = false;
+            if (!TryParseHotkey(_settings.Hotkey, out uint modifiers, out uint key))
+            {
+                return;
+            }
+            HotkeyRegistered = Native.RegisterHotKey(Handle, HotkeyId, modifiers | Native.MOD_NOREPEAT, key);
+        }
+
+        /// <summary>「Ctrl+Alt+Space」のような書き方をホットキーにする。空・読めないなら false</summary>
+        public static bool TryParseHotkey(string text, out uint modifiers, out uint key)
+        {
+            modifiers = 0;
+            key = 0;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+            foreach (string raw in text.Split('+'))
+            {
+                string part = raw.Trim();
+                switch (part.ToLowerInvariant())
+                {
+                    case "ctrl":
+                    case "control":
+                        modifiers |= Native.MOD_CONTROL;
+                        continue;
+                    case "alt":
+                        modifiers |= Native.MOD_ALT;
+                        continue;
+                    case "shift":
+                        modifiers |= Native.MOD_SHIFT;
+                        continue;
+                    case "win":
+                        modifiers |= Native.MOD_WIN;
+                        continue;
+                }
+                if (key != 0 || !Enum.TryParse(part, true, out Keys k) || k == Keys.None || (k & Keys.Modifiers) != 0)
+                {
+                    return false;
+                }
+                key = (uint)k;
+            }
+            return key != 0 && modifiers != 0;
+        }
+
+        // ---------------------------------------------------------------- 読み込み
+
+        private void ReloadIfChanged()
+        {
+            if (_config.GetVersionToken() != _loadedVersion)
+            {
+                LoadConfig();
+            }
+        }
+
+        /// <summary>
+        /// 設定を読み込み直して画面に反映する。読めなかった(手で編集している途中の書き間違い等)ときは警告を出し、
+        /// 読めるまで書き込みは ConfigService が拒否する。画面は最後に読めた内容のまま。
+        /// </summary>
+        private void LoadConfig()
+        {
+            _loadedVersion = _config.GetVersionToken();
+            ConfigSnapshot snapshot = _config.Load();
+            ConfigLocation location = snapshot.Location;
+            string label = "📄 " + Path.GetFileName(location.FullPath) + (location.IsDefault ? "（既定の場所。魔法陣ランチャーとはまだ共有していません）" : "");
+            if (snapshot.Error == null)
+            {
+                _view.SetContent(ViewData.Build(snapshot.Data, _settings.IsExpanded), label, location.FullPath, null);
+            }
+            else
+            {
+                _view.SetContent(_view.Circles.ToList(), label, location.FullPath,
+                    $"⚠ 設定ファイルを読めません（直してから ≡ →「再読み込み」してください。読めるまで変更は保存しません）\n{snapshot.Error}");
+            }
+        }
+
+        /// <summary>変更を設定ファイルに書き、読み直して画面に反映する</summary>
+        private void RunChange(Action change)
+        {
+            try
+            {
+                change();
+            }
+            catch (ConfigException ex)
+            {
+                WithModal(() => MessageBox.Show(this, ex.Message, "保存できませんでした", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // 保存先(ネットワークドライブ・クラウド同期フォルダ等)に書けないときも、アプリごと落ちないようにする
+                WithModal(() => MessageBox.Show(this, $"設定を保存できませんでした。\n\n{_config.GetLocation().FullPath}\n\n{ex.Message}", "保存エラー", MessageBoxButtons.OK, MessageBoxIcon.Error));
+            }
+            LoadConfig();
+        }
+
+        // ダイアログ・確認の間は「ほかをクリックしたら隠す」を止める
+        private T WithModal<T>(Func<T> show)
+        {
+            _modal++;
+            try
+            {
+                return show();
+            }
+            finally
+            {
+                _modal--;
+            }
+        }
+
+        // ---------------------------------------------------------------- 起動・開閉
+
+        private void LaunchItem(ItemView item, bool keepOpen)
+        {
+            try
+            {
+                LaunchService.Launch(item.Path);
+            }
+            catch (Exception ex)
+            {
+                WithModal(() => MessageBox.Show(this, $"起動に失敗しました。\n\nリンク先: {item.Path}\n\n{ex.Message}", "起動エラー", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                return;
+            }
+            if (_settings.HideAfterLaunch && !keepOpen)
+            {
+                HideToTray();
+            }
+        }
+
+        // セクションの開閉はこの PC の画面の状態として覚える(共有の設定ファイルには書かない)
+        private void ToggleSection(SectionView section)
+        {
+            section.IsExpanded = !section.IsExpanded;
+            _settings.SetExpanded(section.Key, section.IsExpanded);
+            LoadConfig();
+        }
+
+        // ---------------------------------------------------------------- 並べ替え(ドラッグ)
+
+        private void Drop(Element source, Element target, DropKind kind)
+        {
+            switch (kind)
+            {
+                case DropKind.SwapCircles:
+                    RunChange(() => _config.SetCircleOrder(SwappedCircleOrder(source.Circle, target.Circle)));
+                    break;
+                case DropKind.SwapSections:
+                    RunChange(() => _config.SwapTags(source.Section.Name, target.Section.Name));
+                    break;
+                case DropKind.MoveSection:
+                    RunChange(() => _config.MoveTagToCircle(source.Section.Name, target.Circle.Name));
+                    break;
+                case DropKind.SwapItems:
+                    RunChange(() => _config.SwapItems(source.Item.Id, target.Item.Id));
+                    break;
+            }
+        }
+
+        // 画面に出ている魔法陣の並びのうち2つを入れ替えた並び(MagicLauncher のドラッグと同じ)
+        private List<string> SwappedCircleOrder(CircleView a, CircleView b)
+        {
+            List<string> order = _view.Circles.Select(c => c.Name).ToList();
+            int ia = order.IndexOf(a.Name);
+            int ib = order.IndexOf(b.Name);
+            (order[ia], order[ib]) = (order[ib], order[ia]);
+            return order;
+        }
+
+        // ---------------------------------------------------------------- メニュー
+
+        private void ShowMenu(ContextMenuStrip menu, Point screen)
+        {
+            _menuOpen = true;
+            menu.Closed += (s, e) =>
+            {
+                _menuOpen = false;
+                BeginInvoke(new Action(menu.Dispose));
+            };
+            menu.Show(screen);
+        }
+
+        private static ToolStripMenuItem Item(string text, Action onClick, bool enabled = true)
+        {
+            var item = new ToolStripMenuItem(text) { Enabled = enabled };
+            item.Click += (s, e) => onClick();
+            return item;
+        }
+
+        private void ShowElementMenu(Element el, Point screen)
+        {
+            var menu = new ContextMenuStrip();
+            switch (el.Kind)
+            {
+                case ElementKind.Circle:
+                    BuildCircleMenu(menu, el.Circle);
+                    break;
+                case ElementKind.Section:
+                    BuildSectionMenu(menu, el.Section);
+                    break;
+                case ElementKind.Item:
+                    BuildItemMenu(menu, el.Item);
+                    break;
+                default:
+                    menu.Dispose();
+                    return;
+            }
+            ShowMenu(menu, screen);
+        }
+
+        private void BuildCircleMenu(ContextMenuStrip menu, CircleView circle)
+        {
+            List<CircleView> circles = _view.Circles.ToList();
+            int index = circles.IndexOf(circle);
+            menu.Items.Add(Item("セクションを追加...", () => AddSection(circle)));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Item("上へ", () => RunChange(() => _config.SetCircleOrder(SwappedCircleOrder(circle, circles[index - 1]))), index > 0));
+            menu.Items.Add(Item("下へ", () => RunChange(() => _config.SetCircleOrder(SwappedCircleOrder(circle, circles[index + 1]))), index >= 0 && index < circles.Count - 1));
+            menu.Items.Add(new ToolStripMenuItem("（見出しのドラッグでも入れ替えられます）") { Enabled = false });
+        }
+
+        private void BuildSectionMenu(ContextMenuStrip menu, SectionView section)
+        {
+            menu.Items.Add(Item("項目を追加...", () => AddItem(section)));
+            if (section.IsUntagged)
+            {
+                return;
+            }
+            menu.Items.Add(Item("名前を変更...", () => RenameSection(section)));
+            menu.Items.Add(Item("削除...", () => DeleteSection(section)));
+            menu.Items.Add(new ToolStripSeparator());
+
+            List<SectionView> siblings = section.Circle.Sections.Where(s => !s.IsUntagged).ToList();
+            int index = siblings.IndexOf(section);
+            menu.Items.Add(Item("上へ", () => RunChange(() => _config.SwapTags(section.Name, siblings[index - 1].Name)), index > 0));
+            menu.Items.Add(Item("下へ", () => RunChange(() => _config.SwapTags(section.Name, siblings[index + 1].Name)), index >= 0 && index < siblings.Count - 1));
+
+            var move = new ToolStripMenuItem("魔法陣へ移動");
+            foreach (CircleView circle in _view.Circles)
+            {
+                if (circle != section.Circle)
+                {
+                    move.DropDownItems.Add(Item("🔮 " + circle.Name, () => RunChange(() => _config.MoveTagToCircle(section.Name, circle.Name))));
+                }
+            }
+            if (move.DropDownItems.Count > 0)
+            {
+                move.DropDownItems.Add(new ToolStripSeparator());
+            }
+            move.DropDownItems.Add(Item("新しい魔法陣...", () => MoveSectionToNewCircle(section)));
+            menu.Items.Add(move);
+            menu.Items.Add(new ToolStripMenuItem("（見出しのドラッグでも入れ替え・移動できます）") { Enabled = false });
+        }
+
+        private void BuildItemMenu(ContextMenuStrip menu, ItemView item)
+        {
+            var open = Item("開く", () => LaunchItem(item, false));
+            open.Font = new Font(open.Font, FontStyle.Bold);
+            menu.Items.Add(open);
+            if (!ConfigService.IsUrl(item.Path))
+            {
+                menu.Items.Add(Item("ファイルの場所を開く", () => OpenLocation(item)));
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Item("編集...", () => EditItem(item)));
+            menu.Items.Add(Item("削除...", () => DeleteItem(item)));
+            menu.Items.Add(new ToolStripSeparator());
+            List<ItemView> siblings = item.Section.Items;
+            int index = siblings.IndexOf(item);
+            menu.Items.Add(Item("前へ", () => RunChange(() => _config.SwapItems(item.Id, siblings[index - 1].Id)), index > 0));
+            menu.Items.Add(Item("後ろへ", () => RunChange(() => _config.SwapItems(item.Id, siblings[index + 1].Id)), index >= 0 && index < siblings.Count - 1));
+        }
+
+        /// <summary>トレイと ≡ のメニュー(withShow はトレイ用に「表示」を付ける)</summary>
+        public ContextMenuStrip CreateAppMenu(bool withShow)
+        {
+            var menu = new ContextMenuStrip();
+            if (withShow)
+            {
+                var show = Item("表示", () => ShowAt(Cursor.Position));
+                show.Font = new Font(show.Font, FontStyle.Bold);
+                menu.Items.Add(show);
+                menu.Items.Add(new ToolStripSeparator());
+            }
+            var gesture = new ToolStripMenuItem("マウスジェスチャー（右ボタンを押しながら時計回りに円）");
+            var hideOnDeactivate = new ToolStripMenuItem("ほかの窓をクリックしたら隠す");
+            var hideAfterLaunch = new ToolStripMenuItem("起動したら隠す（Ctrl+クリックなら隠さない）");
+            gesture.Click += (s, e) =>
+            {
+                _settings.Gesture = !_settings.Gesture;
+                GestureSettingChanged?.Invoke();
+            };
+            hideOnDeactivate.Click += (s, e) => _settings.HideOnDeactivate = !_settings.HideOnDeactivate;
+            hideAfterLaunch.Click += (s, e) => _settings.HideAfterLaunch = !_settings.HideAfterLaunch;
+            menu.Opening += (s, e) =>
+            {
+                gesture.Checked = _settings.Gesture;
+                hideOnDeactivate.Checked = _settings.HideOnDeactivate;
+                hideAfterLaunch.Checked = _settings.HideAfterLaunch;
+            };
+            menu.Items.Add(gesture);
+            menu.Items.Add(hideOnDeactivate);
+            menu.Items.Add(hideAfterLaunch);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Item("再読み込み", LoadConfig));
+            menu.Items.Add(Item("設定ファイルを開く", OpenConfigFile));
+            menu.Items.Add(Item("設定ファイルの場所を変更...", ChangeConfigPath));
+            menu.Items.Add(Item("この PC の設定を開く（ホットキー・除外するアプリ。変えたら再起動）", OpenLocalSettings));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Item("終了", () => ExitRequested?.Invoke()));
+            return menu;
+        }
+
+        // ---------------------------------------------------------------- 編集
+
+        private void AddSection(CircleView circle)
+        {
+            using var dialog = new TextInputDialog("セクションを追加", $"「{circle.Name}」に追加するセクション名");
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            RunChange(() => _config.AddTag(dialog.InputText, circle.Name));
+        }
+
+        private void RenameSection(SectionView section)
+        {
+            using var dialog = new TextInputDialog("セクション名の変更", "新しいセクション名", section.Name);
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            string newName = dialog.InputText;
+            RunChange(() =>
+            {
+                _config.RenameTag(section.Name, newName);
+                _settings.Rename(section.Key, newName);
+            });
+        }
+
+        private void DeleteSection(SectionView section)
+        {
+            int moving = section.Items.Count(i => i.Tags.Count > 1);
+            int deleting = section.Items.Count - moving;
+            string detail = section.Items.Count == 0
+                ? "（中に項目はありません）"
+                : $"（中の項目 {section.Items.Count} 件のうち、{deleting} 件は削除されます" + (moving > 0 ? $"。ほかのタグも付いている {moving} 件は、そのタグのセクションへ移ります）" : "）");
+            DialogResult result = WithModal(() => MessageBox.Show(this,
+                $"セクション「{section.Name}」を削除します。\n{detail}\n魔法陣ランチャーからも消えます。よろしいですか？",
+                "確認", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2));
+            if (result == DialogResult.Yes)
+            {
+                RunChange(() => _config.DeleteTag(section.Name));
+            }
+        }
+
+        private void MoveSectionToNewCircle(SectionView section)
+        {
+            using var dialog = new TextInputDialog("新しい魔法陣へ移動", $"「{section.Name}」を置く新しい魔法陣の名前");
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            RunChange(() => _config.MoveTagToCircle(section.Name, dialog.InputText));
+        }
+
+        private void AddItem(SectionView section)
+        {
+            using var dialog = new ItemEditDialog($"「{section.Name}」に項目を追加");
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            RunChange(() => _config.AddItem(section.IsUntagged ? null : section.Name, dialog.ItemTitle, dialog.ItemPath));
+        }
+
+        private void EditItem(ItemView item)
+        {
+            using var dialog = new ItemEditDialog("項目の編集", item.Name, item.Path);
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            RunChange(() => _config.UpdateItem(item.Id, dialog.ItemTitle, dialog.ItemPath));
+        }
+
+        private void DeleteItem(ItemView item)
+        {
+            DialogResult result = WithModal(() => MessageBox.Show(this, $"項目「{item.Title}」を削除してよろしいですか？\n（魔法陣ランチャーからも消えます）",
+                "確認", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2));
+            if (result == DialogResult.Yes)
+            {
+                RunChange(() => _config.DeleteItem(item.Id));
+            }
+        }
+
+        private void OpenLocation(ItemView item)
+        {
+            string path = ConfigService.ExpandEnv(ConfigService.StripQuotes(item.Path));
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+                }
+                else
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                }
+                HideToTray();
+            }
+            catch (Exception ex)
+            {
+                WithModal(() => MessageBox.Show(this, $"ファイルの場所を開けませんでした。\n\n{path}\n\n{ex.Message}", "エラー", MessageBoxButtons.OK, MessageBoxIcon.Error));
+            }
+        }
+
+        // ---------------------------------------------------------------- 設定ファイル
+
+        // 設定ファイルをテキストエディタで開く(手で編集したいとき用)
+        private void OpenConfigFile()
+        {
+            string path = _config.GetLocation().FullPath;
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    // まだ無ければ空の設定ファイルを作ってから開く
+                    _config.Mutate(data => 0);
+                    LoadConfig();
+                }
+                LaunchService.Launch(path);
+            }
+            catch (Exception ex)
+            {
+                WithModal(() => MessageBox.Show(this, $"設定ファイルを開けませんでした。\n\n{path}\n\n{ex.Message}", "エラー", MessageBoxButtons.OK, MessageBoxIcon.Error));
+            }
+        }
+
+        private void OpenLocalSettings()
+        {
+            try
+            {
+                _settings.WriteDefaultsIfMissing();
+                LaunchService.Launch(_settings.FilePath);
+            }
+            catch (Exception ex)
+            {
+                WithModal(() => MessageBox.Show(this, $"開けませんでした。\n\n{_settings.FilePath}\n\n{ex.Message}", "エラー", MessageBoxButtons.OK, MessageBoxIcon.Error));
+            }
+        }
+
+        // 使う設定ファイルを選び直す(MagicLauncher の「設定ファイルの場所」も同じ値になる)
+        private void ChangeConfigPath()
+        {
+            string current = _config.GetLocation().FullPath;
+            string currentDir = Path.GetDirectoryName(current);
+            using var dialog = new SaveFileDialog
+            {
+                Title = "共通の設定ファイル(launcher.json)を選んでください",
+                Filter = "JSON ファイル (*.json)|*.json|すべてのファイル (*.*)|*.*",
+                FileName = Path.GetFileName(current),
+                InitialDirectory = Directory.Exists(currentDir) ? currentDir : "",
+                OverwritePrompt = false,
+                CheckPathExists = true,
+            };
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            string selected = Path.GetFullPath(dialog.FileName);
+            if (string.Equals(selected, current, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            try
+            {
+                _config.SetConfigPath(selected);
+            }
+            catch (Exception ex) when (ex is ConfigException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                WithModal(() => MessageBox.Show(this, $"設定ファイルの場所を変更できませんでした。\n\n{ex.Message}", "エラー", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                return;
+            }
+            LoadConfig();
+            string note = File.Exists(selected) ? "" : "\n（まだファイルが無いので、最初に登録したときに作られます）";
+            WithModal(() => MessageBox.Show(this, $"設定ファイルの場所を変更しました。魔法陣ランチャーも同じファイルを使います。\n\n{selected}{note}",
+                "設定ファイルの場所の変更", MessageBoxButtons.OK, MessageBoxIcon.Information));
+        }
+    }
+}
