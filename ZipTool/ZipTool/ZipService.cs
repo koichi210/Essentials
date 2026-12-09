@@ -50,11 +50,13 @@ namespace ZipTool
         {
             var result = new ZipResult();
             var jobs = new List<KeyValuePair<string, List<string>>>();
+            // zipは作る前に名前を決めるので、同じ回の中で決めた名前もふさがっているものとして数える
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (bundle && items.Count > 1)
             {
                 string dir = outputDir ?? ParentOf(items[0]);
                 string name = SanitizeFileName(string.IsNullOrWhiteSpace(bundleName) ? DefaultBundleName(items) : bundleName.Trim());
-                jobs.Add(new KeyValuePair<string, List<string>>(UniquePath(Path.Combine(dir, name + ".zip")), items.ToList()));
+                jobs.Add(new KeyValuePair<string, List<string>>(UniquePath(Path.Combine(dir, name + ".zip"), reserved), items.ToList()));
             }
             else
             {
@@ -62,7 +64,7 @@ namespace ZipTool
                 {
                     string dir = outputDir ?? ParentOf(item);
                     jobs.Add(new KeyValuePair<string, List<string>>(
-                        UniquePath(Path.Combine(dir, SanitizeFileName(ItemName(item)) + ".zip")), new List<string> { item }));
+                        UniquePath(Path.Combine(dir, SanitizeFileName(ItemName(item)) + ".zip"), reserved), new List<string> { item }));
                 }
             }
 
@@ -387,21 +389,33 @@ namespace ZipTool
         /// <summary>既にある名前なら「name (2).ext」「name (3).ext」…にして返す</summary>
         internal static string UniquePath(string path)
         {
-            if (!File.Exists(path) && !Directory.Exists(path))
+            return UniquePath(path, null);
+        }
+
+        /// <summary>reserved(この回で既に決めた名前)も、ふさがっているものとして数える。返した名前は reserved に足す</summary>
+        internal static string UniquePath(string path, ISet<string> reserved)
+        {
+            Func<string, bool> taken = p => File.Exists(p) || Directory.Exists(p) || (reserved != null && reserved.Contains(p));
+            string result = path;
+            if (taken(path))
             {
-                return path;
-            }
-            string dir = Path.GetDirectoryName(path);
-            string stem = Path.GetFileNameWithoutExtension(path);
-            string ext = Path.GetExtension(path);
-            for (int i = 2; ; i++)
-            {
-                string candidate = Path.Combine(dir, stem + " (" + i + ")" + ext);
-                if (!File.Exists(candidate) && !Directory.Exists(candidate))
+                string dir = Path.GetDirectoryName(path);
+                string stem = Path.GetFileNameWithoutExtension(path);
+                string ext = Path.GetExtension(path);
+                for (int i = 2; ; i++)
                 {
-                    return candidate;
+                    result = Path.Combine(dir, stem + " (" + i + ")" + ext);
+                    if (!taken(result))
+                    {
+                        break;
+                    }
                 }
             }
+            if (reserved != null)
+            {
+                reserved.Add(result);
+            }
+            return result;
         }
 
         private static void TryDelete(string path)

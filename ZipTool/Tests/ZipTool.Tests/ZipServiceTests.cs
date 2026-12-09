@@ -383,5 +383,21 @@ namespace ZipTool.Tests
             StringAssert.Contains(ContextMenuRegistrar.CompressText, "ZipTool");
             StringAssert.Contains(ContextMenuRegistrar.ExtractText, "ZipTool");
         }
+
+        [TestMethod]
+        public void 同じ名前のzipになる複数の対象も_別々の名前で作る()
+        {
+            // 別々の場所にある同名フォルダを、同じ出力先へ個別に圧縮する(どちらも「Data.zip」になりうる)
+            string a = MakeFolder("a\\Data");
+            string b = MakeFolder("b\\Data");
+            string outDir = Path.Combine(_root, "out");
+
+            ZipResult r = _service.Compress(new[] { a, b }, false, null, outDir, ZipLevel.Normal, CancellationToken.None);
+
+            Assert.AreEqual(0, r.Failed, "2つ目が「既にある」で失敗しない");
+            Assert.AreEqual(2, r.Succeeded);
+            CollectionAssert.AreEquivalent(
+                new[] { Path.Combine(outDir, "Data.zip"), Path.Combine(outDir, "Data (2).zip") }, r.Outputs);
+        }
     }
 }
