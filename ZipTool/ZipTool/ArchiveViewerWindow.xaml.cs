@@ -555,6 +555,23 @@ namespace ZipTool
         }
 
         // *******************************************************************************
+        // 設定画面(右クリックメニューへの追加などは、ここから)
+
+        private MainWindow _settingsWindow;
+
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_settingsWindow != null)
+            {
+                _settingsWindow.Activate(); // もう開いていれば、前に出すだけ
+                return;
+            }
+            _settingsWindow = new MainWindow(null, new string[0]);
+            _settingsWindow.Closed += (s, args) => _settingsWindow = null;
+            _settingsWindow.Show();
+        }
+
+        // *******************************************************************************
         // サムネイル(プレビュー)
 
         private bool PreviewOn

@@ -10,21 +10,33 @@
             </StatusBarItem>
         </StatusBar>
 
-        <ToolBarTray DockPanel.Dock="Top">
-            <ToolBar>
-                <Button x:Name="UpButton" Content="⬆ 上へ" Click="UpButton_Click" ToolTip="ひとつ上のフォルダへ(Backspace)" />
-                <Separator />
-                <Button x:Name="OpenButton" Content="開く" Click="OpenButton_Click" ToolTip="選んだファイルを、関連付けられたアプリで開きます(ダブルクリック・Enterでも可)" />
-                <Button x:Name="ExtractButton" Content="取り出す…" Click="ExtractButton_Click" ToolTip="選んだ項目だけを、好きなフォルダへ取り出します" />
-                <Button x:Name="ExtractAllButton" Content="すべて解凍…" Click="ExtractAllButton_Click" />
-                <Separator />
-                <Button x:Name="RenameButton" Content="名前を変更" Click="RenameButton_Click" ToolTip="zipの中の名前を変えます(F2)。rarは読み取り専用なので使えません" />
-                <Button x:Name="DeleteButton" Content="削除" Click="DeleteButton_Click" ToolTip="zipの中から消します(Delete)。rarは読み取り専用なので使えません" />
-                <Separator />
-                <ToggleButton x:Name="PreviewToggle" Content="サムネ表示" Checked="PreviewToggle_Changed" Unchecked="PreviewToggle_Changed"
-                              ToolTip="右側に、選んだ画像のサムネイル(プレビュー)を出します。もう一度押すと消えます" />
-            </ToolBar>
-        </ToolBarTray>
+        <Grid DockPanel.Dock="Top">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ToolBarTray Grid.Column="0">
+                <ToolBar>
+                    <Button x:Name="UpButton" Content="⬆ 上へ" Click="UpButton_Click" ToolTip="ひとつ上のフォルダへ(Backspace)" />
+                    <Separator />
+                    <Button x:Name="OpenButton" Content="開く" Click="OpenButton_Click" ToolTip="選んだファイルを、関連付けられたアプリで開きます(ダブルクリック・Enterでも可)" />
+                    <Button x:Name="ExtractButton" Content="取り出す…" Click="ExtractButton_Click" ToolTip="選んだ項目だけを、好きなフォルダへ取り出します" />
+                    <Button x:Name="ExtractAllButton" Content="すべて解凍…" Click="ExtractAllButton_Click" />
+                    <Separator />
+                    <Button x:Name="RenameButton" Content="名前を変更" Click="RenameButton_Click" ToolTip="zipの中の名前を変えます(F2)。rarは読み取り専用なので使えません" />
+                    <Button x:Name="DeleteButton" Content="削除" Click="DeleteButton_Click" ToolTip="zipの中から消します(Delete)。rarは読み取り専用なので使えません" />
+                    <Separator />
+                    <ToggleButton x:Name="PreviewToggle" Content="サムネ表示" Checked="PreviewToggle_Changed" Unchecked="PreviewToggle_Changed"
+                                  ToolTip="右側に、選んだ画像のサムネイル(プレビュー)を出します。もう一度押すと消えます" />
+                </ToolBar>
+            </ToolBarTray>
+            <ToolBarTray Grid.Column="1">
+                <ToolBar>
+                    <Button x:Name="SettingsButton" Content="設定" Click="SettingsButton_Click"
+                            ToolTip="右クリックメニューへの追加・ダブルクリックで開く設定・圧縮率などの設定画面を開きます" />
+                </ToolBar>
+            </ToolBarTray>
+        </Grid>
 
         <TextBox x:Name="PathBox" DockPanel.Dock="Top" IsReadOnly="True" Margin="4,2,4,2" Padding="2" />
 
