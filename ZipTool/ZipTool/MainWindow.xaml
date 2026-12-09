@@ -1,7 +1,7 @@
 <Window x:Class="ZipTool.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ZipTool(zip圧縮・解凍)" Width="560" SizeToContent="Height" ResizeMode="CanMinimize"
+        Title="ZipTool(zip圧縮・解凍)" Icon="ZipTool.ico" Width="560" SizeToContent="Height" ResizeMode="CanMinimize"
         Language="ja-JP" AllowDrop="True" WindowStartupLocation="CenterScreen"
         PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop" Closing="Window_Closing">
     <StackPanel Margin="10">

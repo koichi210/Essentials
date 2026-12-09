@@ -313,10 +313,13 @@ namespace ZipTool
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(full));
-            using (Stream src = archive.OpenItem(item))
-            using (var dst = new FileStream(full, FileMode.Create, FileAccess.Write))
+            lock (archive) // ビューアのプレビューと同じアーカイブを同時に読まないように
             {
-                CopyWithCancel(src, dst, ct);
+                using (Stream src = archive.OpenItem(item))
+                using (var dst = new FileStream(full, FileMode.Create, FileAccess.Write))
+                {
+                    CopyWithCancel(src, dst, ct);
+                }
             }
             if (item.LastWriteTime.HasValue)
             {

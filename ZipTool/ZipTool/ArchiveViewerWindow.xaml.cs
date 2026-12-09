@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
 
 namespace ZipTool
@@ -30,6 +31,8 @@ namespace ZipTool
     {
         private readonly string _archivePath;
         private readonly bool _readOnly; // rar は読み取り専用
+        private readonly string _userDataFolder = StandardTemplate.UserDataLocation.GetUserDataFolder("ZipTool");
+        private string SettingsPath { get { return Path.Combine(_userDataFolder, AppSettings.FileName); } }
         private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), "ZipTool", Guid.NewGuid().ToString("N"));
         private ArchiveFile _archive;
         private readonly Dictionary<string, TreeViewItem> _treeNodes = new Dictionary<string, TreeViewItem>(StringComparer.Ordinal);
@@ -37,6 +40,17 @@ namespace ZipTool
         private string _sortKey = "名前";
         private bool _sortDescending;
         private bool _busy;
+        private bool _loadingSettings = true;
+        private CancellationTokenSource _previewCts;
+
+        // WIC(Windows標準の画像読み込み)で表示を試す拡張子。webp・heic などは、PCにコーデックが入っていれば出る
+        private static readonly HashSet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".gif", ".bmp", ".dib", ".ico", ".tif", ".tiff", ".webp", ".heic", ".heif", ".avif",
+        };
+
+        // 巨大な画像を取り出してまで見せない(rarは1枚だけ取り出すのにも時間がかかるため)
+        private const long PreviewMaxBytes = 64L * 1024 * 1024;
 
         internal ArchiveViewerWindow(string archivePath)
         {
@@ -44,6 +58,9 @@ namespace ZipTool
             _readOnly = string.Equals(Path.GetExtension(archivePath), ".rar", StringComparison.OrdinalIgnoreCase);
             InitializeComponent();
             Title = Path.GetFileName(archivePath) + " - ZipTool(中身を見る)";
+            PreviewToggle.IsChecked = AppSettings.Load(SettingsPath).ShowPreview;
+            ApplyPreviewVisibility();
+            _loadingSettings = false;
             Loaded += (s, e) => LoadArchive("");
         }
 
@@ -54,11 +71,7 @@ namespace ZipTool
         {
             try
             {
-                if (_archive != null)
-                {
-                    _archive.Dispose();
-                    _archive = null;
-                }
+                DisposeArchive();
                 _archive = ArchiveFile.Open(_archivePath);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException
@@ -179,6 +192,7 @@ namespace ZipTool
             }
 
             ItemList.ItemsSource = Sort(rows);
+            UpdatePreview();
             long files = rows.Count(r => !r.Item.IsDirectory);
             StatusText.Text = rows.Count + " 個の項目(ファイル " + files + ")" + (_readOnly ? "  ※rarは読み取り専用(名前変更・削除はできません)" : "");
             UpdateButtons();
@@ -273,6 +287,7 @@ namespace ZipTool
         private void ItemList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             UpdateButtons();
+            UpdatePreview();
         }
 
         private void UpdateButtons()
@@ -525,11 +540,7 @@ namespace ZipTool
         /// <summary>zip を書き換える。書き換え中は開いたままにせず、終わったら開き直して同じフォルダを表示する</summary>
         private void EditArchive(Action edit, string showDir, string doneText)
         {
-            if (_archive != null)
-            {
-                _archive.Dispose();
-                _archive = null;
-            }
+            DisposeArchive();
             try
             {
                 edit();
@@ -544,7 +555,190 @@ namespace ZipTool
         }
 
         // *******************************************************************************
+        // サムネイル(プレビュー)
+
+        private bool PreviewOn
+        {
+            get { return PreviewToggle.IsChecked == true; }
+        }
+
+        private void PreviewToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            ApplyPreviewVisibility();
+            if (_loadingSettings)
+            {
+                return;
+            }
+            try
+            {
+                AppSettings settings = AppSettings.Load(SettingsPath);
+                settings.ShowPreview = PreviewOn;
+                settings.Save(SettingsPath);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                StatusText.Text = "サムネ表示の設定を保存できませんでした: " + ex.Message;
+            }
+            UpdatePreview();
+        }
+
+        private void ApplyPreviewVisibility()
+        {
+            Visibility v = PreviewOn ? Visibility.Visible : Visibility.Collapsed;
+            PreviewSplitter.Visibility = v;
+            PreviewPanel.Visibility = v;
+            PreviewSplitterColumn.Width = PreviewOn ? GridLength.Auto : new GridLength(0);
+            PreviewColumn.Width = PreviewOn ? new GridLength(280) : new GridLength(0);
+            PreviewColumn.MinWidth = PreviewOn ? 120 : 0;
+        }
+
+        private void ShowPreviewMessage(string message, ImageSource icon, string info)
+        {
+            PreviewImage.Source = icon;
+            PreviewMessage.Text = message;
+            PreviewMessage.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+            PreviewInfo.Text = info ?? "";
+        }
+
+        private async void UpdatePreview()
+        {
+            if (_previewCts != null)
+            {
+                _previewCts.Cancel(); // 前の読み込みは捨てる(選択が素早く変わっても、最後に選んだものだけを出す)
+                _previewCts = null;
+            }
+            if (!PreviewOn || _archive == null)
+            {
+                return;
+            }
+
+            List<ViewerRow> sel = Selected();
+            if (sel.Count == 0)
+            {
+                ShowPreviewMessage("ファイルを選ぶと、ここに\nサムネイルが出ます", null, "");
+                return;
+            }
+            if (sel.Count > 1)
+            {
+                ShowPreviewMessage(sel.Count + " 個の項目を選んでいます", null, "");
+                return;
+            }
+
+            ArchiveItem item = sel[0].Item;
+            if (item.IsDirectory)
+            {
+                ShowPreviewMessage("", null, item.Name + "\nフォルダ");
+                return;
+            }
+
+            string sizeText = FormatSize(item.Size);
+            if (!ImageExtensions.Contains(Path.GetExtension(item.Name)))
+            {
+                ShowPreviewMessage("サムネイルを出せない\n種類のファイルです", null, item.Name + "\n" + sizeText);
+                return;
+            }
+            if (item.Size > PreviewMaxBytes)
+            {
+                ShowPreviewMessage("大きすぎるため、\nサムネイルは出しません", null, item.Name + "\n" + sizeText);
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            _previewCts = cts;
+            ShowPreviewMessage("読み込んでいます…", null, "");
+            ArchiveFile archive = _archive;
+            try
+            {
+                BitmapSource bitmap = await Task.Run(() => LoadThumbnail(archive, item, cts.Token));
+                if (cts.IsCancellationRequested)
+                {
+                    return;
+                }
+                PreviewMessage.Visibility = Visibility.Collapsed;
+                PreviewImage.Source = bitmap;
+                PreviewInfo.Text = item.Name + "\n" + bitmap.PixelWidth + "×" + bitmap.PixelHeight + "(原寸 " +
+                    OriginalSizeText + ")  " + sizeText;
+            }
+            catch (Exception ex) when (ex is NotSupportedException || ex is InvalidOperationException || ex is IOException
+                || ex is ObjectDisposedException || ex is FileFormatException || ex is ArgumentException
+                || ex is System.Runtime.InteropServices.COMException || ex is SharpCompress.Common.SharpCompressException)
+            {
+                if (!cts.IsCancellationRequested)
+                {
+                    ShowPreviewMessage("この画像は表示できません", null, item.Name + "\n" + sizeText);
+                }
+            }
+        }
+
+        // 直近に読んだ画像の原寸(表示は縮小して読むので、元の大きさは別に持つ)
+        private string OriginalSizeText = "";
+
+        /// <summary>アーカイブから画像1枚を取り出して、表示用に縮めて読む(背景スレッドで呼ぶ)</summary>
+        private BitmapSource LoadThumbnail(ArchiveFile archive, ArchiveItem item, CancellationToken ct)
+        {
+            byte[] data;
+            lock (archive) // 同じアーカイブを同時に読まない(ZipArchive は複数スレッドから読めない)
+            {
+                ct.ThrowIfCancellationRequested();
+                using (Stream src = archive.OpenItem(item))
+                using (var ms = new MemoryStream())
+                {
+                    src.CopyTo(ms);
+                    data = ms.ToArray();
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+
+            // 原寸の大きさを先に調べる(デコードはしない)
+            int width, height;
+            using (var probe = new MemoryStream(data))
+            {
+                BitmapFrame frame = BitmapDecoder.Create(probe, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+                width = frame.PixelWidth;
+                height = frame.PixelHeight;
+            }
+            Dispatcher.BeginInvoke(new Action(() => OriginalSizeText = width + "×" + height));
+
+            // 大きい画像は、表示に要る分だけに縮めて読む(メモリと時間を節約)
+            var image = new BitmapImage();
+            using (var ms = new MemoryStream(data))
+            {
+                image.BeginInit();
+                image.StreamSource = ms;
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                if (width >= height && width > 640)
+                {
+                    image.DecodePixelWidth = 640;
+                }
+                else if (height > width && height > 640)
+                {
+                    image.DecodePixelHeight = 640;
+                }
+                image.EndInit();
+            }
+            image.Freeze();
+            return image;
+        }
+
+        // *******************************************************************************
         // 共通
+
+        /// <summary>背景でプレビューが読んでいる最中は待ってから閉じる</summary>
+        private void DisposeArchive()
+        {
+            if (_previewCts != null)
+            {
+                _previewCts.Cancel();
+            }
+            if (_archive != null)
+            {
+                lock (_archive)
+                {
+                    _archive.Dispose();
+                }
+                _archive = null;
+            }
+        }
 
         private static bool IsExpected(Exception ex)
         {
@@ -566,11 +760,11 @@ namespace ZipTool
 
         private void Window_Closed(object sender, EventArgs e)
         {
-            if (_archive != null)
+            if (_previewCts != null)
             {
-                _archive.Dispose();
-                _archive = null;
+                _previewCts.Cancel();
             }
+            DisposeArchive();
             try
             {
                 if (Directory.Exists(_tempRoot))

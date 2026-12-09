@@ -31,6 +31,8 @@ namespace ZipTool
         public bool ExtractIntoNamedFolder { get; set; } = true;
         /// <summary>右クリックから開いたとき、処理が成功したら画面を閉じるか</summary>
         public bool CloseWhenDone { get; set; } = true;
+        /// <summary>ビューアの右側のサムネイル(プレビュー)を出すか</summary>
+        public bool ShowPreview { get; set; } = true;
 
         public static AppSettings Load(string filePath)
         {

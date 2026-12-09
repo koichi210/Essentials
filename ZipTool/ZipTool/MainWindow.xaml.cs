@@ -87,8 +87,11 @@ namespace ZipTool
 
         private AppSettings CollectSettings()
         {
+            // ビューア側で変えた項目(ShowPreview)を消さないよう、保存済みの設定から始めて、この画面の項目だけ上書きする
+            AppSettings s = AppSettings.Load(SettingsPath);
             return new AppSettings
             {
+                ShowPreview = s.ShowPreview,
                 Level = LevelFast.IsChecked == true ? ZipLevel.Fast : LevelMax.IsChecked == true ? ZipLevel.Max : ZipLevel.Normal,
                 Bundle = BundleRadio.IsChecked == true,
                 CompressToCustomFolder = CompressCustomRadio.IsChecked == true,
