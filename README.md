@@ -15,6 +15,7 @@
 | [FileArranger](FileArranger) | フォルダの移動や名前変更、ファイルの移動・振り分けをまとめて行う | .NET Framework |
 | [HeifToPng](HeifToPng) | iPhone などの HEIF 画像（.heic / .heif / .hif）を、フォルダごとまとめて PNG に変換する | .NET Framework 4.8 / x64 |
 | [EpubToPng](EpubToPng) | EPUB の各ページを、本ごとのフォルダに 1 ページ 1 枚の PNG で書き出す（画像のページはそのまま取り出し、文字のページは縦書きのまま組版して撮る） | .NET Framework 4.8 / x64、WebView2 ランタイム |
+| [ZipTool](ZipTool) | フォルダの zip 圧縮と zip の解凍を、エクスプローラの右クリックから行う（圧縮率は3段階・複数フォルダはまとめて／個別を選べる） | .NET 10（ランタイムが必要） |
 | [VsCodePets](VsCodePets) | VS Code のパネルでペットが飛び回る拡張機能（vscode-pets の改造版・画像はすべてオリジナル） | VS Code 1.73 以上 |
 | [Launcher](Launcher) | よく使う exe や URL を登録して、ワンクリックで起動する（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
 | [LightLauncher](LightLauncher) | タスクトレイに常駐し、右ボタンを押しながら時計回りに円（記録した好きな形にも変えられる）を描くとマウスの位置に出てくる軽量ランチャー（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |

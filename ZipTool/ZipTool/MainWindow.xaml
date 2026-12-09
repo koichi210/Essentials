@@ -1,0 +1,97 @@
+<Window x:Class="ZipTool.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ZipTool(zip圧縮・解凍)" Width="560" SizeToContent="Height" ResizeMode="CanMinimize"
+        Language="ja-JP" AllowDrop="True" WindowStartupLocation="CenterScreen"
+        PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop" Closing="Window_Closing">
+    <StackPanel Margin="10">
+
+        <GroupBox Header="対象(フォルダ・ファイル・zip。ドラッグ＆ドロップでも追加できます)">
+            <Grid Margin="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ListBox x:Name="TargetList" Height="84" SelectionMode="Extended" KeyDown="TargetList_KeyDown" />
+                <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                    <Button x:Name="AddFolderButton" Content="フォルダを追加…" Padding="8,2" Click="AddFolderButton_Click" />
+                    <Button x:Name="AddFileButton" Content="ファイルを追加…" Padding="8,2" Margin="0,4,0,0" Click="AddFileButton_Click" />
+                    <Button x:Name="RemoveButton" Content="外す" Padding="8,2" Margin="0,4,0,0" Click="RemoveButton_Click"
+                            ToolTip="選んだ行を対象から外します(Deleteキーでも可)。ファイル自体は消しません" />
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <GroupBox Header="圧縮" Margin="0,8,0,0">
+            <StackPanel Margin="6">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="圧縮率" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <RadioButton x:Name="LevelFast" GroupName="Level" Content="速い" Margin="0,0,12,0" VerticalAlignment="Center"
+                                 ToolTip="縮み方は浅めですが、いちばん早く終わります" />
+                    <RadioButton x:Name="LevelNormal" GroupName="Level" Content="標準" Margin="0,0,12,0" VerticalAlignment="Center"
+                                 ToolTip="速さと縮み方のバランスがいい、ふだん向けの設定です" />
+                    <RadioButton x:Name="LevelMax" GroupName="Level" Content="最大" VerticalAlignment="Center"
+                                 ToolTip="いちばん小さくなりますが、時間がかかります(標準との差は数%〜10%ほど)" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBlock Text="複数のとき" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <RadioButton x:Name="IndividualRadio" GroupName="Bundle" Content="1つずつ別のzipにする" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <RadioButton x:Name="BundleRadio" GroupName="Bundle" Content="まとめて1つのzipにする" VerticalAlignment="Center" Checked="BundleRadio_Changed" Unchecked="BundleRadio_Changed" />
+                </StackPanel>
+                <StackPanel x:Name="BundleNamePanel" Orientation="Horizontal" Margin="0,4,0,0">
+                    <TextBlock Text="まとめるときのzip名" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox x:Name="BundleNameBox" Width="240" VerticalAlignment="Center" />
+                    <TextBlock Text=".zip" VerticalAlignment="Center" Margin="2,0,0,0" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBlock Text="作る場所" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <RadioButton x:Name="CompressSameRadio" GroupName="CompressDest" Content="元と同じ場所" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <RadioButton x:Name="CompressCustomRadio" GroupName="CompressDest" Content="指定:" VerticalAlignment="Center" />
+                    <TextBox x:Name="CompressFolderBox" Width="190" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    <Button x:Name="CompressBrowseButton" Content="…" Padding="8,0" Margin="4,0,0,0" Click="CompressBrowseButton_Click" />
+                </StackPanel>
+
+                <Button x:Name="CompressButton" Content="圧縮する" Padding="16,3" Margin="0,10,0,0" HorizontalAlignment="Left"
+                        FontWeight="Bold" Click="CompressButton_Click" />
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox Header="解凍" Margin="0,8,0,0">
+            <StackPanel Margin="6">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="解凍先" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <RadioButton x:Name="ExtractSameRadio" GroupName="ExtractDest" Content="zipと同じ場所" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <RadioButton x:Name="ExtractCustomRadio" GroupName="ExtractDest" Content="指定:" VerticalAlignment="Center" />
+                    <TextBox x:Name="ExtractFolderBox" Width="190" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    <Button x:Name="ExtractBrowseButton" Content="…" Padding="8,0" Margin="4,0,0,0" Click="ExtractBrowseButton_Click" />
+                </StackPanel>
+                <CheckBox x:Name="NamedFolderCheck" Content="zip名のフォルダを作って展開する" Margin="0,8,0,0"
+                          ToolTip="オフにすると、解凍先に中身をそのまま広げます。同じ名前のフォルダがあるときは「 (2)」を付けて、上書きしません" />
+                <Button x:Name="ExtractButton" Content="解凍する" Padding="16,3" Margin="0,10,0,0" HorizontalAlignment="Left"
+                        FontWeight="Bold" Click="ExtractButton_Click" />
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox Header="設定" Margin="0,8,0,0">
+            <StackPanel Margin="6">
+                <CheckBox x:Name="ContextMenuCheck" Content="エクスプローラの右クリックメニューに追加する"
+                          Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
+                          ToolTip="フォルダに「zipに圧縮…」、zipに「zipを解凍…」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
+                <CheckBox x:Name="CloseWhenDoneCheck" Content="右クリックから開いたときは、成功したら自動で閉じる" Margin="0,6,0,0" />
+            </StackPanel>
+        </GroupBox>
+
+        <Grid Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ProgressBar x:Name="WorkProgressBar" Height="14" Maximum="1000" />
+            <Button x:Name="CancelButton" Grid.Column="1" Content="中止" Padding="14,1" Margin="8,0,0,0" Click="CancelButton_Click" />
+        </Grid>
+        <TextBlock x:Name="StatusText" Margin="0,6,0,0" TextWrapping="Wrap" Text="対象を選んで「圧縮する」か「解凍する」を押してください。" />
+        <TextBox x:Name="LogBox" Height="64" Margin="0,6,0,0" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
+    </StackPanel>
+</Window>

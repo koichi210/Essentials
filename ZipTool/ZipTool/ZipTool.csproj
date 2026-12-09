@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 圧縮率の3段階(速い/標準/最大)のうち「最大」(CompressionLevel.SmallestSize)は .NET Framework には無く、.NET 6 以降だけにあるため -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- フォルダ選択ダイアログ(FolderBrowserDialog)で使う -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <RootNamespace>ZipTool</RootNamespace>
+    <AssemblyName>ZipTool</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Windows専用(レジストリ・WPF)のツールなので、プラットフォーム警告は出さない -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <ApplicationIcon />
+    <!-- 小さな画面アプリで GC の対象もごく小さいので、裏で GC するためのスレッドと作業用メモリは持たない -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\_Common\StcWpfExceptionGuard.cs" Link="_Common\StcWpfExceptionGuard.cs" />
+    <Compile Include="..\..\_Common\UserDataLocation.cs" Link="_Common\UserDataLocation.cs" />
+  </ItemGroup>
+
+</Project>
