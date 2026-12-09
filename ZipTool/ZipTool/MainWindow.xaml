@@ -91,7 +91,7 @@
             <ProgressBar x:Name="WorkProgressBar" Height="14" Maximum="1000" />
             <Button x:Name="CancelButton" Grid.Column="1" Content="中止" Padding="14,1" Margin="8,0,0,0" Click="CancelButton_Click" />
         </Grid>
-        <TextBlock x:Name="StatusText" Margin="0,6,0,0" TextWrapping="Wrap" Text="対象を選んで「圧縮する」か「解凍する」を押してください。" />
+        <TextBlock x:Name="StatusText" Margin="0,6,0,0" TextWrapping="Wrap" />
         <TextBox x:Name="LogBox" Height="64" Margin="0,6,0,0" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
     </StackPanel>
 </Window>
