@@ -156,7 +156,7 @@ namespace ZipTool
         private void ShowDirectory(string dir)
         {
             _currentDir = dir;
-            PathBox.Text = Path.GetFileName(_archivePath) + ":/" + dir;
+            PathBox.Text = _archivePath + ":/" + dir; // zipのフルパス + 中のフォルダ
             UpButton.IsEnabled = dir.Length > 0;
 
             var rows = new List<ViewerRow>();
@@ -401,7 +401,7 @@ namespace ZipTool
             {
                 return;
             }
-            string dest = PickFolder("取り出し先のフォルダを選んでください");
+            string dest = FolderPicker.Pick("取り出し先のフォルダを選んでください", Path.GetDirectoryName(_archivePath));
             if (dest == null)
             {
                 return;
@@ -460,7 +460,7 @@ namespace ZipTool
             {
                 return;
             }
-            string dest = PickFolder("解凍先のフォルダを選んでください(この中に、アーカイブ名のフォルダを作って展開します)");
+            string dest = FolderPicker.Pick("解凍先のフォルダを選んでください", Path.GetDirectoryName(_archivePath));
             if (dest == null)
             {
                 return;
@@ -481,14 +481,6 @@ namespace ZipTool
             finally
             {
                 SetBusy(false, null);
-            }
-        }
-
-        private static string PickFolder(string description)
-        {
-            using (var dialog = new Forms.FolderBrowserDialog { Description = description, ShowNewFolderButton = true })
-            {
-                return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
             }
         }
 

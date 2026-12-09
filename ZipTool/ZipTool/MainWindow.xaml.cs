@@ -164,7 +164,7 @@ namespace ZipTool
 
         private void AddFolderButton_Click(object sender, RoutedEventArgs e)
         {
-            string folder = PickFolder("圧縮するフォルダを選んでください");
+            string folder = FolderPicker.Pick("圧縮するフォルダを選んでください", FirstTargetFolder());
             if (folder != null)
             {
                 AddTargets(new[] { folder });
@@ -221,17 +221,21 @@ namespace ZipTool
         // *******************************************************************************
         // フォルダ選択
 
-        private string PickFolder(string description)
+        /// <summary>フォルダ選択の最初の場所: 対象にしたもの(最初の1つ)がある場所</summary>
+        private string FirstTargetFolder()
         {
-            using (var dialog = new Forms.FolderBrowserDialog { Description = description, ShowNewFolderButton = true })
-            {
-                return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
-            }
+            return _targets.Count == 0 ? null : ZipService.ParentOf(_targets[0]);
+        }
+
+        /// <summary>入力欄に実在するフォルダがあればそこ、なければ対象の場所</summary>
+        private string FolderOrDefault(string typed)
+        {
+            return !string.IsNullOrWhiteSpace(typed) && Directory.Exists(typed.Trim()) ? typed.Trim() : FirstTargetFolder();
         }
 
         private void CompressBrowseButton_Click(object sender, RoutedEventArgs e)
         {
-            string folder = PickFolder("zipを作るフォルダを選んでください");
+            string folder = FolderPicker.Pick("zipを作るフォルダを選んでください", FolderOrDefault(CompressFolderBox.Text));
             if (folder != null)
             {
                 CompressFolderBox.Text = folder;
@@ -241,7 +245,7 @@ namespace ZipTool
 
         private void ExtractBrowseButton_Click(object sender, RoutedEventArgs e)
         {
-            string folder = PickFolder("解凍先のフォルダを選んでください");
+            string folder = FolderPicker.Pick("解凍先のフォルダを選んでください", FolderOrDefault(ExtractFolderBox.Text));
             if (folder != null)
             {
                 ExtractFolderBox.Text = folder;
