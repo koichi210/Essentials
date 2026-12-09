@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Forms = System.Windows.Forms;
 
 namespace ZipTool
@@ -16,6 +17,7 @@ namespace ZipTool
     internal sealed class ViewerRow
     {
         public ArchiveItem Item { get; set; }
+        public ImageSource Icon { get; set; }
         public string DisplayName { get; set; }
         public string SizeText { get; set; }
         public string PackedText { get; set; }
@@ -88,7 +90,7 @@ namespace ZipTool
                 }
             }
 
-            var root = new TreeViewItem { Header = "📦 " + Path.GetFileName(_archivePath), Tag = "", IsExpanded = true };
+            var root = new TreeViewItem { Header = TreeHeader(ShellIcons.ForExistingFile(_archivePath), Path.GetFileName(_archivePath)), Tag = "", IsExpanded = true };
             _treeNodes[""] = root;
             FolderTree.Items.Add(root);
             foreach (string dir in dirs) // 親が先に並ぶ順(文字列順)なので、親ノードは必ず作成済み
@@ -96,11 +98,19 @@ namespace ZipTool
                 int slash = dir.LastIndexOf('/');
                 string parent = slash < 0 ? "" : dir.Substring(0, slash);
                 string name = slash < 0 ? dir : dir.Substring(slash + 1);
-                var node = new TreeViewItem { Header = "📁 " + name, Tag = dir };
+                var node = new TreeViewItem { Header = TreeHeader(ShellIcons.Folder(), name), Tag = dir };
                 _treeNodes[dir] = node;
                 TreeViewItem parentNode;
                 (_treeNodes.TryGetValue(parent, out parentNode) ? parentNode : root).Items.Add(node);
             }
+        }
+
+        private static StackPanel TreeHeader(ImageSource icon, string text)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            panel.Children.Add(new Image { Source = icon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 4, 0) });
+            panel.Children.Add(new TextBlock { Text = text });
+            return panel;
         }
 
         private void SelectDirectory(string dir)
@@ -185,7 +195,8 @@ namespace ZipTool
             return new ViewerRow
             {
                 Item = item,
-                DisplayName = (item.IsDirectory ? "📁 " : "📄 ") + item.Name,
+                Icon = item.IsDirectory ? ShellIcons.Folder() : ShellIcons.ForFileName(item.Name),
+                DisplayName = item.Name,
                 SizeText = item.IsDirectory ? "" : FormatSize(item.Size),
                 PackedText = item.IsDirectory ? "" : FormatSize(item.CompressedSize),
                 DateText = item.LastWriteTime.HasValue ? item.LastWriteTime.Value.ToString("yyyy/MM/dd HH:mm") : "",

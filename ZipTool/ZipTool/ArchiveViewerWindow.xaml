@@ -50,7 +50,16 @@
                 </ListView.ContextMenu>
                 <ListView.View>
                     <GridView>
-                        <GridViewColumn Header="名前" Width="280" DisplayMemberBinding="{Binding DisplayName}" />
+                        <GridViewColumn Header="名前" Width="280">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding DisplayName}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
                         <GridViewColumn Header="サイズ" Width="90" DisplayMemberBinding="{Binding SizeText}" />
                         <GridViewColumn Header="圧縮後" Width="90" DisplayMemberBinding="{Binding PackedText}" />
                         <GridViewColumn Header="更新日時" Width="130" DisplayMemberBinding="{Binding DateText}" />
