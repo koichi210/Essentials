@@ -113,6 +113,15 @@ namespace ZipTool.Tests
         }
 
         [TestMethod]
+        public void 単独でもまとめるを選べばまとめた名前になる()
+        {
+            string f = MakeFolder("C");
+            ZipResult r = _service.Compress(new[] { f }, true, "指定名", null, ZipLevel.Normal, CancellationToken.None);
+            Assert.AreEqual(1, r.Succeeded);
+            Assert.AreEqual(Path.Combine(_root, "指定名.zip"), r.Outputs[0]);
+        }
+
+        [TestMethod]
         public void 既にあるzipは上書きせず連番を付ける()
         {
             string folder = MakeFolder("X");

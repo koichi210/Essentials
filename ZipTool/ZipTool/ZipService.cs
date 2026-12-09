@@ -52,7 +52,7 @@ namespace ZipTool
             var jobs = new List<KeyValuePair<string, List<string>>>();
             // zipは作る前に名前を決めるので、同じ回の中で決めた名前もふさがっているものとして数える
             var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (bundle && items.Count > 1)
+            if (bundle)
             {
                 string dir = outputDir ?? ParentOf(items[0]);
                 string name = SanitizeFileName(string.IsNullOrWhiteSpace(bundleName) ? DefaultBundleName(items) : bundleName.Trim());

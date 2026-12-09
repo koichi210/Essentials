@@ -316,7 +316,8 @@ namespace ZipTool
                     return;
                 }
             }
-            bool bundle = (bundleOverride ?? s.Bundle) && items.Count > 1;
+            // 右クリックの「まとめて1ファイルに圧縮」は1つだけの選択なら個別と同じ。設定画面は選んだとおりにする
+            bool bundle = bundleOverride.HasValue ? (bundleOverride.Value && items.Count > 1) : s.Bundle;
             string bundleName = BundleNameBox.Text;
             await RunAsync((svc, ct) => svc.Compress(items, bundle, bundleName, outDir, s.Level, ct), "圧縮");
         }
