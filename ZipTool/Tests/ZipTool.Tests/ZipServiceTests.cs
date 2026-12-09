@@ -259,10 +259,23 @@ namespace ZipTool.Tests
         }
 
         [TestMethod]
-        public void 右クリックのコマンドはパスを引用符で囲む()
+        public void 右クリックの設定jsonは圧縮3つと解凍2つ()
         {
-            Assert.AreEqual("\"C:\\Program Files\\ZipTool.exe\" compress \"%1\"",
-                ContextMenuRegistrar.BuildCommand("compress", "C:\\Program Files\\ZipTool.exe"));
+            // 16個以上の選択でメニューが消えないよう、verb 方式でなく ShellMenu(シェル拡張)に、この json でメニューを出させる
+            string json = System.IO.Path.Combine(AppContext.BaseDirectory, ContextMenuRegistrar.JsonName);
+            Assert.IsTrue(System.IO.File.Exists(json), "ShellMenu.json が exe と同じ場所にコピーされる");
+            string clsid = ContextMenuRegistrar.ReadClsid(json);
+            Assert.IsNotNull(clsid);
+            Assert.AreEqual(38, clsid.Length);
+
+            var items = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(json))["items"];
+            Assert.AreEqual(5, items.Count());
+            string[] verbs = items.Select(i => (string)i["args"]).ToArray();
+            CollectionAssert.AreEqual(new[] { "compress", "compresseach", "compressbundle", "extract", "extracthere" }, verbs);
+            Assert.AreEqual("ZipToolを起動", (string)items[0]["text"]);
+            Assert.AreEqual("ZipToolを起動", (string)items[3]["text"]);
+            Assert.IsTrue((bool)items[0]["separatorBefore"] && (bool)items[2]["separatorAfter"], "フォルダのメニューは上下に区切り線");
+            Assert.AreEqual("ここに解凍", (string)items[4]["text"]);
         }
 
         // ---- rar(解凍・読み取り) ----
@@ -384,17 +397,6 @@ namespace ZipTool.Tests
             Assert.IsNotNull(ZipEditor.ValidateName("a/b"));
             Assert.IsNotNull(ZipEditor.ValidateName("a:b"));
             Assert.IsNull(ZipEditor.ValidateName("日本語 name.txt"));
-        }
-
-        [TestMethod]
-        public void 右クリックのメニュー名にはツール名が入る()
-        {
-            StringAssert.Contains(ContextMenuRegistrar.CompressText, "ZipTool");
-            StringAssert.Contains(ContextMenuRegistrar.ExtractText, "ZipTool");
-            Assert.AreEqual("ここに解凍", ContextMenuRegistrar.ExtractHereText);
-            // 「ここに解凍」は「解凍」の下に出したい(メニューはキー名の順)
-            Assert.IsTrue(string.CompareOrdinal(ContextMenuRegistrar.ExtractZipKey, ContextMenuRegistrar.ExtractHereZipKey) < 0);
-            Assert.IsTrue(ContextMenuRegistrar.BuildCommand("extracthere", "C:\a.exe").Contains("extracthere"));
         }
 
         [TestMethod]

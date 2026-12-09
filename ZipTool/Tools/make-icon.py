@@ -80,12 +80,12 @@ def draw():
     # ふたのバンドが輪郭を越えないように、ふたの外形でもう一度縁取り(下は平らで、金のバンドの下に隠れる)
     d.rounded_rectangle((140, 190, 884, 505), radius=250, outline=OUTLINE, width=14, corners=(True, True, False, False))
 
-    # まんなかの鍵まわり(丸い金のプレート+鍵穴)
+    # まんなかの鍵まわり(丸い金のプレート+鍵穴)。小さいサイズでも見えるよう大きめ
     cx, cy = 512, 537
-    d.ellipse((cx - 98, cy - 98, cx + 98, cy + 98), fill=GOLD, outline=OUTLINE, width=14)
-    d.ellipse((cx - 70, cy - 76, cx + 70, cy + 40), fill=GOLD_HI)
-    d.ellipse((cx - 34, cy - 50, cx + 34, cy + 18), fill=OUTLINE)
-    d.polygon([(cx - 18, cy), (cx + 18, cy), (cx + 28, cy + 62), (cx - 28, cy + 62)], fill=OUTLINE)
+    d.ellipse((cx - 150, cy - 150, cx + 150, cy + 150), fill=GOLD, outline=OUTLINE, width=16)
+    d.ellipse((cx - 108, cy - 116, cx + 108, cy + 62), fill=GOLD_HI)
+    d.ellipse((cx - 56, cy - 78, cx + 56, cy + 28), fill=OUTLINE)
+    d.polygon([(cx - 30, cy), (cx + 30, cy), (cx + 46, cy + 100), (cx - 46, cy + 100)], fill=OUTLINE)
 
     # ふたのツヤ(ふわっとした白いハイライト)
     d.rounded_rectangle((340, 232, 690, 280), radius=25, fill=(255, 244, 232, 190))
@@ -99,7 +99,13 @@ def draw():
     sparkle(d, 880, 150, 62, (255, 236, 130, 255))
     sparkle(d, 150, 130, 40, (255, 255, 255, 255))
     sparkle(d, 935, 300, 30, (255, 255, 255, 255))
-    return img
+    # 余白を切り詰めて、アイコンいっぱいに広げる(エクスプローラの小さい表示でも大きく見える)
+    bbox = img.split()[3].point(lambda a: 255 if a > 40 else 0).getbbox()
+    cx0, cy0 = (bbox[0] + bbox[2]) // 2, (bbox[1] + bbox[3]) // 2
+    half = max(bbox[2] - bbox[0], bbox[3] - bbox[1]) // 2 + 10
+    out = Image.new("RGBA", (half * 2, half * 2), (0, 0, 0, 0))
+    out.paste(img, (half - cx0, half - cy0))
+    return out.resize((S, S), Image.LANCZOS)
 
 
 if __name__ == "__main__":

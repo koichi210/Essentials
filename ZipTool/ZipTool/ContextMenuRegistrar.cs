@@ -1,38 +1,64 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace ZipTool
 {
     /// <summary>
     /// エクスプローラの右クリックメニュー(旧メニュー。Windows 11では「その他のオプションを確認」の中)への登録・解除。
-    /// HKEY_CURRENT_USER だけに書くので管理者権限は要らない。
+    /// メニューは ShellMenu(Essentials\ShellMenu)のシェル拡張 DLL が出す。メニューの中身は exe と同じ場所の ShellMenu.json。
+    /// (レジストリの verb 方式は、16個以上選ぶとメニューごと消える。シェル拡張にはその上限が無い)
+    /// 登録・解除そのものも DLL がやる(DllRegisterServer / DllUnregisterServer。HKEY_CURRENT_USER だけに書くので管理者権限は要らない)。
     /// (zip・rar のダブルクリックで開くアプリの指定は、Windows の「既定のアプリ」「プログラムから開く」で行う)
     /// </summary>
     internal static class ContextMenuRegistrar
     {
-        internal const string CompressKey = @"Software\Classes\Directory\shell\MiraiZip.Compress";
-        internal const string ExtractZipKey = @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.Extract";
-        internal const string ExtractRarKey = @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.Extract";
-        // 「ここに解凍」。メニューは項目名(キー名)の順に並ぶので、MiraiZip.Extract の次(下)に出る
-        internal const string ExtractHereZipKey = @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.ExtractHere";
-        internal const string ExtractHereRarKey = @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.ExtractHere";
+        internal const string DllName = "ShellMenu.dll";
+        internal const string JsonName = "ShellMenu.json";
 
-        // 「個別に圧縮」「まとめて1ファイルに圧縮」。設定画面を挟まず、保存済みの圧縮率・場所で、すぐ圧縮する。
-        // 項目名の順に並ぶので、MiraiZip.Compress の次(下)に、個別→まとめての順で出る
-        internal const string CompressEachKey = @"Software\Classes\Directory\shell\MiraiZip.Compress1Each";
-        internal const string CompressBundleKey = @"Software\Classes\Directory\shell\MiraiZip.Compress2Bundle";
-        internal const string CompressEachText = "個別に圧縮";
-        internal const string CompressBundleText = "まとめて1ファイルに圧縮";
+        // 旧方式(レジストリの verb)と、ZipTool 専用だった DLL の登録。移行のため、見つけたら消す
+        private const string LegacyClsid = "{5C0E7A1D-4B2F-4E6A-9D3B-7A1F2C8E5B41}";
+        internal static readonly string[] LegacyKeys =
+        {
+            @"Software\Classes\Directory\shell\MiraiZip.Compress",
+            @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.Extract",
+            @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.Extract",
+            @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.ExtractHere",
+            @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.ExtractHere",
+            @"Software\Classes\Directory\shell\MiraiZip.Compress1Each",
+            @"Software\Classes\Directory\shell\MiraiZip.Compress2Bundle",
+            @"Software\Classes\Directory\shellex\ContextMenuHandlers\MiraiZip",
+            @"Software\Classes\SystemFileAssociations\.zip\shellex\ContextMenuHandlers\MiraiZip",
+            @"Software\Classes\SystemFileAssociations\.rar\shellex\ContextMenuHandlers\MiraiZip",
+            @"Software\Classes\CLSID\" + LegacyClsid,
+        };
 
-        // どのツールのメニューか分かるように、名前に ZipTool を入れる
-        internal const string CompressText = "ZipToolを使って圧縮";
-        internal const string ExtractText = "ZipToolを使って解凍";
-        internal const string ExtractHereText = "ここに解凍";
+        private delegate int HResultFunction();
 
         public static string ExePath
         {
             get { return Environment.ProcessPath; }
+        }
+
+        private static string DllPathNextToExe
+        {
+            get { return Path.Combine(Path.GetDirectoryName(ExePath) ?? "", DllName); }
+        }
+
+        /// <summary>ShellMenu.json の clsid(読めなければ null)</summary>
+        internal static string ReadClsid(string jsonPath)
+        {
+            try
+            {
+                return (string)JObject.Parse(File.ReadAllText(jsonPath))["clsid"];
+            }
+            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         // *******************************************************************************
@@ -40,115 +66,129 @@ namespace ZipTool
 
         public static bool IsRegistered()
         {
-            return RegisteredCommand(CompressKey) != null && RegisteredCommand(ExtractZipKey) != null;
+            return RegisteredDll() != null;
         }
 
-        /// <summary>登録されているexe(右クリックで起動するもの)。登録が無ければ null</summary>
-        public static string RegisteredExe()
+        /// <summary>いま動いている exe の ShellMenu.json の番号で登録されている DLL のパス。登録が無ければ null</summary>
+        public static string RegisteredDll()
         {
-            string command = RegisteredCommand(CompressKey);
-            if (string.IsNullOrEmpty(command) || command[0] != '"')
+            string clsid = ReadClsid(Path.Combine(Path.GetDirectoryName(ExePath) ?? "", JsonName));
+            if (clsid == null)
             {
                 return null;
             }
-            int end = command.IndexOf('"', 1);
-            return end < 0 ? null : command.Substring(1, end - 1);
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\" + clsid + @"\InprocServer32"))
+            {
+                return key == null ? null : key.GetValue(null) as string;
+            }
+        }
+
+        private static bool HasLegacy()
+        {
+            foreach (string path in LegacyKeys)
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(path))
+                {
+                    if (key != null)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>
-        /// 登録しなおしが要るか。登録先のexeが無くなった(移動・削除した)、メニューの名前が古い、後から増えた項目(rar)が足りない、のとき。
-        /// 別の場所にある同じツールのexeを起動しただけでは、登録先を奪わない(登録先を変えたいときはチェックを入れ直す)。
+        /// 登録しなおしが要るか。旧方式が残っている、登録先の DLL が無くなった(移動・削除した)、
+        /// ShellMenu.json の変更などでハンドラが足りなくなった、のとき。
+        /// 別の場所にある同じツールを起動しただけでは、登録先を奪わない(登録先を変えたいときはチェックを入れ直す)。
         /// </summary>
         public static bool NeedsRefresh()
         {
-            string exe = RegisteredExe();
-            if (exe == null)
+            if (HasLegacy())
+            {
+                return true;
+            }
+            string dll = RegisteredDll();
+            if (dll == null)
             {
                 return false;
             }
-            return !File.Exists(exe)
-                || !string.Equals(RegisteredCommand(CompressKey), BuildCommand("compress", exe), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(ExtractZipKey), BuildCommand("extract", exe), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(ExtractRarKey), BuildCommand("extract", exe), StringComparison.OrdinalIgnoreCase)
-                || RegisteredText(CompressKey) != CompressText
-                || RegisteredText(ExtractZipKey) != ExtractText
-                || RegisteredText(ExtractRarKey) != ExtractText
-                || !string.Equals(RegisteredCommand(ExtractHereZipKey), BuildCommand("extracthere", exe), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(ExtractHereRarKey), BuildCommand("extracthere", exe), StringComparison.OrdinalIgnoreCase)
-                || RegisteredText(ExtractHereZipKey) != ExtractHereText
-                || RegisteredText(ExtractHereRarKey) != ExtractHereText
-                || !string.Equals(RegisteredCommand(CompressEachKey), BuildCommand("compresseach", exe), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(CompressBundleKey), BuildCommand("compressbundle", exe), StringComparison.OrdinalIgnoreCase)
-                || RegisteredText(CompressEachKey) != CompressEachText
-                || RegisteredText(CompressBundleKey) != CompressBundleText;
+            if (!File.Exists(dll))
+            {
+                return true;
+            }
+            try
+            {
+                return Call(dll, "ShellMenuIsRegistered") != 0;
+            }
+            catch (Exception ex) when (ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
+            {
+                return true;
+            }
         }
 
-        /// <summary>NeedsRefresh のときの登録しなおし。登録先のexeがまだあればそのまま、無ければいま動いているexeへ</summary>
+        /// <summary>NeedsRefresh のときの登録しなおし。登録先の DLL がまだあればそのまま、無ければいま動いている exe の隣へ</summary>
         public static void Refresh()
         {
-            string exe = RegisteredExe();
-            Register(exe != null && File.Exists(exe) ? exe : ExePath);
+            string dll = RegisteredDll();
+            Register(dll != null && File.Exists(dll) ? dll : DllPathNextToExe);
         }
 
-        /// <summary>いま動いているexeを右クリックメニューに登録する</summary>
+        /// <summary>いま動いている exe のメニューを右クリックに登録する</summary>
         public static void Register()
         {
-            Register(ExePath);
+            Register(DllPathNextToExe);
         }
 
-        private static void Register(string exePath)
+        private static void Register(string dll)
         {
-            Write(CompressKey, CompressText, BuildCommand("compress", exePath), exePath);
-            Write(ExtractZipKey, ExtractText, BuildCommand("extract", exePath), exePath);
-            Write(ExtractRarKey, ExtractText, BuildCommand("extract", exePath), exePath);
-            Write(ExtractHereZipKey, ExtractHereText, BuildCommand("extracthere", exePath), exePath);
-            Write(ExtractHereRarKey, ExtractHereText, BuildCommand("extracthere", exePath), exePath);
-            Write(CompressEachKey, CompressEachText, BuildCommand("compresseach", exePath), exePath);
-            Write(CompressBundleKey, CompressBundleText, BuildCommand("compressbundle", exePath), exePath);
+            if (!File.Exists(dll))
+            {
+                throw new FileNotFoundException("右クリックメニュー用の " + DllName + " が ZipTool.exe と同じフォルダにありません。", dll);
+            }
+            DeleteLegacy();
+            int hr = Call(dll, "DllRegisterServer");
+            if (hr < 0)
+            {
+                throw new IOException(JsonName + " を読めなかったか、登録に失敗しました(HRESULT 0x" + hr.ToString("X8") + ")。");
+            }
         }
 
         public static void Unregister()
         {
-            Registry.CurrentUser.DeleteSubKeyTree(CompressKey, false);
-            Registry.CurrentUser.DeleteSubKeyTree(ExtractZipKey, false);
-            Registry.CurrentUser.DeleteSubKeyTree(ExtractRarKey, false);
-            Registry.CurrentUser.DeleteSubKeyTree(ExtractHereZipKey, false);
-            Registry.CurrentUser.DeleteSubKeyTree(ExtractHereRarKey, false);
-            Registry.CurrentUser.DeleteSubKeyTree(CompressEachKey, false);
-            Registry.CurrentUser.DeleteSubKeyTree(CompressBundleKey, false);
-        }
-
-        internal static string BuildCommand(string verb, string exePath)
-        {
-            return "\"" + exePath + "\" " + verb + " \"%1\"";
-        }
-
-        private static void Write(string keyPath, string menuText, string command, string exePath)
-        {
-            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(keyPath))
+            DeleteLegacy();
+            string dll = RegisteredDll();
+            if (dll == null || !File.Exists(dll))
             {
-                key.SetValue(null, menuText);
-                key.SetValue("Icon", exePath + ",0");
+                dll = DllPathNextToExe;
             }
-            using (RegistryKey cmd = Registry.CurrentUser.CreateSubKey(keyPath + @"\command"))
+            if (File.Exists(dll))
             {
-                cmd.SetValue(null, command);
+                Call(dll, "DllUnregisterServer");
             }
         }
 
-        private static string RegisteredText(string keyPath)
+        private static void DeleteLegacy()
         {
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(keyPath))
+            foreach (string path in LegacyKeys)
             {
-                return key == null ? null : key.GetValue(null) as string;
+                Registry.CurrentUser.DeleteSubKeyTree(path, false);
             }
         }
 
-        private static string RegisteredCommand(string keyPath)
+        /// <summary>DLL を読み込んで、引数なしで HRESULT を返す関数(エクスポート)を呼ぶ</summary>
+        private static int Call(string dll, string export)
         {
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(keyPath + @"\command"))
+            IntPtr handle = NativeLibrary.Load(dll);
+            try
             {
-                return key == null ? null : key.GetValue(null) as string;
+                IntPtr function = NativeLibrary.GetExport(handle, export);
+                return Marshal.GetDelegateForFunctionPointer<HResultFunction>(function)();
+            }
+            finally
+            {
+                NativeLibrary.Free(handle);
             }
         }
     }

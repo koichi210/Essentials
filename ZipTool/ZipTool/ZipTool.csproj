@@ -26,6 +26,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 右クリックメニューは ShellMenu(Essentials\ShellMenu)の DLL が出す。DLL と、メニューの設定(ShellMenu.json)を exe と同じ場所へ置く -->
+    <None Include="..\..\ShellMenu\ShellMenu.dll" Link="ShellMenu.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ShellMenu.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>

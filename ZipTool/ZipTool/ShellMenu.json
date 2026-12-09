@@ -1,0 +1,11 @@
+{
+  "clsid": "{91BE0F3D-E6A7-4D43-AEEC-71544910AA88}",
+  "exe": "ZipTool.exe",
+  "items": [
+    { "text": "ZipToolを起動", "target": "folder", "args": "compress", "separatorBefore": true },
+    { "text": "個別に圧縮", "target": "folder", "args": "compresseach" },
+    { "text": "まとめて1ファイルに圧縮", "target": "folder", "args": "compressbundle", "separatorAfter": true },
+    { "text": "ZipToolを起動", "target": [".zip", ".rar"], "args": "extract", "separatorBefore": true },
+    { "text": "ここに解凍", "target": [".zip", ".rar"], "args": "extracthere", "separatorAfter": true }
+  ]
+}
