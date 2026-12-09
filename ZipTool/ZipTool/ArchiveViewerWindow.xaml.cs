@@ -354,6 +354,31 @@ namespace ZipTool
             }
         }
 
+        // 項目のない空白をクリックしても、WPF は何もフォーカスしない。クリックした領域(ツリー・一覧・プレビュー)にフォーカスを移す。
+        // 項目の上のクリックは項目側で処理済み(Handled)なので、ここへは来ない
+        private void ItemList_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            var item = ItemList.SelectedItem == null ? null : ItemList.ItemContainerGenerator.ContainerFromItem(ItemList.SelectedItem) as UIElement;
+            (item ?? ItemList).Focus();
+        }
+
+        private void FolderTree_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            FocusSelectedNodeOrTree();
+        }
+
+        private void PreviewPanel_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            PreviewPanel.Focus();
+        }
+
+        /// <summary>選んでいるフォルダがあればそこへ(矢印キーがその位置から動く)、なければツリー自身へフォーカスを置く</summary>
+        private void FocusSelectedNodeOrTree()
+        {
+            TreeViewItem node = FolderTree.SelectedItem as TreeViewItem;
+            (node != null ? (UIElement)node : FolderTree).Focus();
+        }
+
         private void ItemList_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter)
