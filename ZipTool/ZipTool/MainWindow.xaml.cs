@@ -145,9 +145,7 @@ namespace ZipTool
             CompressButton.IsEnabled = idle && hasTarget;
             ExtractButton.IsEnabled = idle && _targets.Any(IsZip);
             CancelButton.IsEnabled = _running;
-            AddFolderButton.IsEnabled = idle;
-            AddFileButton.IsEnabled = idle;
-            RemoveButton.IsEnabled = idle;
+            EmptyHint.Visibility = hasTarget ? Visibility.Collapsed : Visibility.Visible;
             BundleNamePanel.IsEnabled = BundleRadio.IsChecked == true;
         }
 
@@ -159,32 +157,23 @@ namespace ZipTool
             }
         }
 
-        private void AddFolderButton_Click(object sender, RoutedEventArgs e)
+        private void TargetList_ContextMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
         {
-            string folder = FolderPicker.Pick("圧縮するフォルダを選んでください", FirstTargetFolder());
-            if (folder != null)
+            // 行を選んでいないとき、実行中は、メニューを出さない
+            if (_running || TargetList.SelectedItems.Count == 0)
             {
-                AddTargets(new[] { folder });
+                e.Handled = true;
             }
         }
 
-        private void AddFileButton_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "ファイルを選んでください" };
-            if (dialog.ShowDialog(this) == true)
-            {
-                AddTargets(dialog.FileNames);
-            }
-        }
-
-        private void RemoveButton_Click(object sender, RoutedEventArgs e)
+        private void RemoveMenuItem_Click(object sender, RoutedEventArgs e)
         {
             RemoveSelected();
         }
 
         private void TargetList_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Delete)
+            if (e.Key == Key.Delete && !_running)
             {
                 RemoveSelected();
             }

@@ -8,17 +8,17 @@
 
         <GroupBox Header="対象(フォルダ・ファイル・zip・rar。ドラッグ＆ドロップでも追加できます)">
             <Grid Margin="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <ListBox x:Name="TargetList" Height="84" SelectionMode="Extended" KeyDown="TargetList_KeyDown" />
-                <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                    <Button x:Name="AddFolderButton" Content="フォルダを追加…" Padding="8,2" Click="AddFolderButton_Click" />
-                    <Button x:Name="AddFileButton" Content="ファイルを追加…" Padding="8,2" Margin="0,4,0,0" Click="AddFileButton_Click" />
-                    <Button x:Name="RemoveButton" Content="外す" Padding="8,2" Margin="0,4,0,0" Click="RemoveButton_Click"
-                            ToolTip="選んだ行を対象から外します(Deleteキーでも可)。ファイル自体は消しません" />
-                </StackPanel>
+                <ListBox x:Name="TargetList" Height="84" SelectionMode="Extended" KeyDown="TargetList_KeyDown"
+                         ContextMenuOpening="TargetList_ContextMenuOpening">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="RemoveMenuItem" Header="リストから削除" InputGestureText="Delete" Click="RemoveMenuItem_Click"
+                                      ToolTip="選んだ行を対象から外します。ファイル・フォルダ自体は消しません" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
+                <TextBlock x:Name="EmptyHint" Text="ここにフォルダ・ファイルをドラッグ＆ドロップしてください" Foreground="Gray"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
             </Grid>
         </GroupBox>
 
