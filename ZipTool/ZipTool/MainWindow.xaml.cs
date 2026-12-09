@@ -325,7 +325,7 @@ namespace ZipTool
             UpdateControlState();
             WorkProgressBar.Value = 0;
             int jobsDone = 0, jobsTotal = 0;
-            ShowStatus("完了 0 / ?");
+            ShowStatus("準備中…");
 
             var service = new ZipService
             {
@@ -334,7 +334,7 @@ namespace ZipTool
                 {
                     jobsDone = done;
                     jobsTotal = total;
-                    ShowStatus("完了 " + done + " / " + total);
+                    ShowStatus(done + " / " + total + " 完了");
                 })),
                 Log = line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
                 Progress = (done, total) => Dispatcher.BeginInvoke(new Action(() =>
@@ -367,7 +367,7 @@ namespace ZipTool
             UpdateControlState();
             if (cancelled)
             {
-                ShowStatus(label + "を中止しました(完了 " + jobsDone + " / " + jobsTotal + ")");
+                ShowStatus(label + "を中止しました(" + jobsDone + " / " + jobsTotal + " 完了)");
                 return;
             }
 
@@ -377,7 +377,7 @@ namespace ZipTool
                 AppendLog("→ " + output);
             }
             int total = result.Succeeded + result.Failed;
-            ShowStatus("完了 " + result.Succeeded + " / " + total + (result.Failed > 0 ? "(失敗 " + result.Failed + ")" : ""));
+            ShowStatus(result.Succeeded + " / " + total + " 完了" + (result.Failed > 0 ? "(失敗 " + result.Failed + ")" : ""));
 
             if (result.Failed == 0 && _verb != null && CloseWhenDoneCheck.IsChecked == true)
             {
