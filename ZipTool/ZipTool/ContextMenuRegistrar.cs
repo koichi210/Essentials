@@ -14,10 +14,14 @@ namespace ZipTool
         internal const string CompressKey = @"Software\Classes\Directory\shell\MiraiZip.Compress";
         internal const string ExtractZipKey = @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.Extract";
         internal const string ExtractRarKey = @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.Extract";
+        // 「ここに解凍」。メニューは項目名(キー名)の順に並ぶので、MiraiZip.Extract の次(下)に出る
+        internal const string ExtractHereZipKey = @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.ExtractHere";
+        internal const string ExtractHereRarKey = @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.ExtractHere";
 
         // どのツールのメニューか分かるように、名前に ZipTool を入れる
         internal const string CompressText = "ZipToolを使って圧縮";
         internal const string ExtractText = "ZipToolを使って解凍";
+        internal const string ExtractHereText = "ZipToolを使ってここに解凍";
 
         public static string ExePath
         {
@@ -61,7 +65,11 @@ namespace ZipTool
                 || !string.Equals(RegisteredCommand(ExtractRarKey), BuildCommand("extract", exe), StringComparison.OrdinalIgnoreCase)
                 || RegisteredText(CompressKey) != CompressText
                 || RegisteredText(ExtractZipKey) != ExtractText
-                || RegisteredText(ExtractRarKey) != ExtractText;
+                || RegisteredText(ExtractRarKey) != ExtractText
+                || !string.Equals(RegisteredCommand(ExtractHereZipKey), BuildCommand("extracthere", exe), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(RegisteredCommand(ExtractHereRarKey), BuildCommand("extracthere", exe), StringComparison.OrdinalIgnoreCase)
+                || RegisteredText(ExtractHereZipKey) != ExtractHereText
+                || RegisteredText(ExtractHereRarKey) != ExtractHereText;
         }
 
         /// <summary>NeedsRefresh のときの登録しなおし。登録先のexeがまだあればそのまま、無ければいま動いているexeへ</summary>
@@ -82,6 +90,8 @@ namespace ZipTool
             Write(CompressKey, CompressText, BuildCommand("compress", exePath), exePath);
             Write(ExtractZipKey, ExtractText, BuildCommand("extract", exePath), exePath);
             Write(ExtractRarKey, ExtractText, BuildCommand("extract", exePath), exePath);
+            Write(ExtractHereZipKey, ExtractHereText, BuildCommand("extracthere", exePath), exePath);
+            Write(ExtractHereRarKey, ExtractHereText, BuildCommand("extracthere", exePath), exePath);
         }
 
         public static void Unregister()
@@ -89,6 +99,8 @@ namespace ZipTool
             Registry.CurrentUser.DeleteSubKeyTree(CompressKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(ExtractZipKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(ExtractRarKey, false);
+            Registry.CurrentUser.DeleteSubKeyTree(ExtractHereZipKey, false);
+            Registry.CurrentUser.DeleteSubKeyTree(ExtractHereRarKey, false);
         }
 
         internal static string BuildCommand(string verb, string exePath)

@@ -55,6 +55,11 @@ namespace ZipTool
 
             CompressButton.IsDefault = _verb == "compress";
             ExtractButton.IsDefault = _verb == "extract";
+            if (_verb == "extracthere")
+            {
+                // 「ここに解凍」: 設定を確認する画面は挟まず、開いたらすぐ、zip・rarと同じ場所へ解凍を始める
+                Loaded += (sender, args) => ExtractTargets(true);
+            }
             UpdateControlState();
             _loading = false;
         }
@@ -294,7 +299,13 @@ namespace ZipTool
             await RunAsync((svc, ct) => svc.Compress(items, bundle, bundleName, outDir, s.Level, ct), "圧縮");
         }
 
-        private async void ExtractButton_Click(object sender, RoutedEventArgs e)
+        private void ExtractButton_Click(object sender, RoutedEventArgs e)
+        {
+            ExtractTargets(false);
+        }
+
+        /// <param name="here">true なら、解凍先の設定に関わらず、各zip・rarと同じ場所へ解凍する(右クリックの「ここに解凍」)</param>
+        private async void ExtractTargets(bool here)
         {
             List<string> zips = _targets.Where(IsZip).ToList();
             if (zips.Count == 0)
@@ -304,7 +315,7 @@ namespace ZipTool
             }
             AppSettings s = CollectSettings();
             string outDir = null;
-            if (s.ExtractToCustomFolder)
+            if (s.ExtractToCustomFolder && !here)
             {
                 outDir = s.ExtractFolder;
                 if (outDir.Length == 0)
