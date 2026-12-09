@@ -357,14 +357,15 @@ namespace ZipTool
             return name;
         }
 
-        /// <summary>まとめて圧縮するときのzip名の既定(最初の項目がいるフォルダの名前)</summary>
+        /// <summary>まとめて圧縮するときのzip名の既定(先頭の対象の名前。ファイルなら拡張子を除く)</summary>
         internal static string DefaultBundleName(IList<string> items)
         {
             if (items.Count == 0)
             {
                 return "archive";
             }
-            return ItemName(ParentOf(items[0]));
+            string name = ItemName(items[0]);
+            return File.Exists(items[0]) ? Path.GetFileNameWithoutExtension(name) : name;
         }
 
         internal static string SanitizeFileName(string name)

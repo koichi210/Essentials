@@ -244,7 +244,7 @@ namespace ZipTool.Tests
         {
             Assert.AreEqual("D_drive", ZipService.ItemName("D:\\"));
             Assert.AreEqual("abc", ZipService.ItemName("C:\\x\\abc\\"));
-            Assert.AreEqual("x", ZipService.DefaultBundleName(new[] { "C:\\x\\abc" }));
+            Assert.AreEqual("abc", ZipService.DefaultBundleName(new[] { "C:\\x\\abc", "C:\\x\\def" }), "先頭の対象の名前(存在しない=フォルダ扱い)");
             Assert.AreEqual("a_b", ZipService.SanitizeFileName("a:b"));
             Assert.AreEqual("archive", ZipService.SanitizeFileName("..."));
         }
@@ -375,12 +375,6 @@ namespace ZipTool.Tests
             Assert.IsNotNull(ZipEditor.ValidateName("a/b"));
             Assert.IsNotNull(ZipEditor.ValidateName("a:b"));
             Assert.IsNull(ZipEditor.ValidateName("日本語 name.txt"));
-        }
-
-        [TestMethod]
-        public void ダブルクリック用の登録コマンドはパスを引用符で囲む()
-        {
-            Assert.AreEqual("\"C:\\a b\\ZipTool.exe\" \"%1\"", ContextMenuRegistrar.BuildOpenCommand("C:\\a b\\ZipTool.exe"));
         }
 
         [TestMethod]

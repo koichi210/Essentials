@@ -79,12 +79,6 @@
                 <CheckBox x:Name="ContextMenuCheck" Content="エクスプローラの右クリックメニューに追加する"
                           Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
                           ToolTip="フォルダに「ZipToolを使って圧縮」、zip・rarに「ZipToolを使って解凍」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <CheckBox x:Name="AssociationCheck" Content="zip・rarをダブルクリックしたら、中身を見る画面で開く" VerticalAlignment="Center"
-                              Checked="AssociationCheck_Changed" Unchecked="AssociationCheck_Changed"
-                              ToolTip="ZipToolを「zip・rarを開くアプリ」の候補に登録します。Windowsの仕様で、既定にする操作だけは設定画面で本人が行う必要があります" />
-                    <Button x:Name="DefaultAppsButton" Content="既定のアプリを開く" Padding="8,0" Margin="8,0,0,0" Click="DefaultAppsButton_Click" />
-                </StackPanel>
                 <CheckBox x:Name="CloseWhenDoneCheck" Content="右クリックから開いたときは、成功したら自動で閉じる" Margin="0,6,0,0" />
             </StackPanel>
         </GroupBox>

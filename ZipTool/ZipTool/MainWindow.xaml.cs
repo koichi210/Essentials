@@ -45,17 +45,11 @@ namespace ZipTool
                 {
                     ContextMenuRegistrar.Refresh();
                 }
-                if (ContextMenuRegistrar.AssociationNeedsRefresh())
-                {
-                    ContextMenuRegistrar.RegisterAssociation();
-                }
                 ContextMenuCheck.IsChecked = ContextMenuRegistrar.IsRegistered();
-                AssociationCheck.IsChecked = ContextMenuRegistrar.IsAssociationRegistered();
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
             {
                 ContextMenuCheck.IsChecked = false;
-                AssociationCheck.IsChecked = false;
                 ShowStatus("右クリックメニューの状態を確認できませんでした: " + ex.Message);
             }
 
@@ -281,44 +275,6 @@ namespace ZipTool
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
             {
                 ShowStatus("右クリックメニューを変更できませんでした: " + ex.Message);
-            }
-        }
-
-        // zip・rar のダブルクリック(ビューアで開く)の候補登録。既定にする操作は、Windowsの仕様でここからはできない
-        private void AssociationCheck_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_loading)
-            {
-                return;
-            }
-            try
-            {
-                if (AssociationCheck.IsChecked == true)
-                {
-                    ContextMenuRegistrar.RegisterAssociation();
-                    ShowStatus("候補に登録しました。右の「既定のアプリを開く」で、.zip と .rar を ZipTool にしてください。");
-                }
-                else
-                {
-                    ContextMenuRegistrar.UnregisterAssociation();
-                    ShowStatus("ダブルクリックの候補から外しました。");
-                }
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
-            {
-                ShowStatus("登録を変更できませんでした: " + ex.Message);
-            }
-        }
-
-        private void DefaultAppsButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                ContextMenuRegistrar.OpenDefaultAppsSettings();
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                ShowStatus("設定画面を開けませんでした: " + ex.Message);
             }
         }
 

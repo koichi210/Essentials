@@ -33,7 +33,7 @@
             <ToolBarTray Grid.Column="1">
                 <ToolBar>
                     <Button x:Name="SettingsButton" Content="設定" Click="SettingsButton_Click"
-                            ToolTip="右クリックメニューへの追加・ダブルクリックで開く設定・圧縮率などの設定画面を開きます" />
+                            ToolTip="右クリックメニューへの追加や、圧縮・解凍の設定画面を開きます" />
                 </ToolBar>
             </ToolBarTray>
         </Grid>
