@@ -43,7 +43,7 @@ zip・rar をダブルクリックすると、中身をフォルダのツリー�
 
 ## アイコン
 
-`ZipTool\ZipTool.ico`（黄色いフォルダの真ん中をジッパーが走るオリジナル）。`Tools\make-icon.py`（Python + Pillow）で作っている。絵を変えたら `py -3 Tools\make-icon.py <出力フォルダ>` で作り直して `ZipTool\ZipTool.ico` に置き、再ビルドする。
+`ZipTool\ZipTool.ico`（まるっこくてふわふわした宝箱。合わせ目にジッパーの歯が並ぶオリジナル）。`Tools\make-icon.py`（Python + Pillow）で作っている。絵を変えたら `py -3 Tools\make-icon.py <出力フォルダ>` で作り直して `ZipTool\ZipTool.ico` に置き、再ビルドする。
 
 ## ビルド・テスト
 

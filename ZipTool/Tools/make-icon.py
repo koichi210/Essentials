@@ -1,68 +1,104 @@
 # ZipTool のアイコン(ZipTool\ZipTool.ico)を作る。 使い方: py -3 make-icon.py <出力フォルダ>
-# 黄色いフォルダの真ん中をジッパーが走り、上に青い引き手が付いている絵。
+# まるっこくてふわふわした宝箱(中身を大事にしまう=圧縮のイメージ)。ふたの合わせ目にジッパーの歯が並ぶ。
 import sys
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 1024  # 大きく描いて縮める(輪郭がなめらかになる)
+OUTLINE = (112, 66, 52, 255)   # 輪郭はこげ茶でなく、やわらかい赤茶
+GOLD = (255, 214, 92, 255)
+GOLD_HI = (255, 240, 170, 255)
+GOLD_LO = (233, 168, 44, 255)
 
 
-def vgrad(size, top, bottom):
-    w, h = size
-    img = Image.new("RGBA", size)
+def vgrad(top, bottom):
+    img = Image.new("RGBA", (S, S))
     px = img.load()
-    for y in range(h):
-        t = y / max(1, h - 1)
+    for y in range(S):
+        t = y / (S - 1)
         c = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,)
-        for x in range(w):
+        for x in range(S):
             px[x, y] = c
     return img
 
 
-def rounded_mask(size, box, radius):
-    m = Image.new("L", size, 0)
-    ImageDraw.Draw(m).rounded_rectangle(box, radius=radius, fill=255)
+def shape_mask(draw_fn):
+    m = Image.new("L", (S, S), 0)
+    draw_fn(ImageDraw.Draw(m))
     return m
+
+
+def sparkle(d, cx, cy, r, fill):
+    k = r * 0.28
+    d.polygon([(cx, cy - r), (cx + k, cy - k), (cx + r, cy), (cx + k, cy + k),
+               (cx, cy + r), (cx - k, cy + k), (cx - r, cy), (cx - k, cy - k)], fill=fill)
 
 
 def draw():
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 
-    # やわらかい影
-    shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle((90, 240, 950, 930), radius=80, fill=(0, 0, 0, 90))
-    img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(22)))
+    # 地面のやわらかい影
+    sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse((130, 850, 894, 975), fill=(120, 80, 90, 80))
+    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(18)))
 
+    wood = vgrad((255, 196, 140), (240, 144, 96))      # 桃色がかった木
+    wood_lid = vgrad((255, 214, 160), (248, 164, 112))
+
+    # 外形をひとまわり大きく塗って輪郭にする
+    def body_shape(grow):
+        return lambda d: d.rounded_rectangle((150 - grow, 465 - grow, 874 + grow, 880 + grow), radius=110 + grow, fill=255)
+
+    def lid_shape(grow):
+        return lambda d: d.rounded_rectangle((140 - grow, 190 - grow, 884 + grow, 505), radius=250 + grow, fill=255, corners=(True, True, False, False))
+
+    for grow in (14,):
+        img.paste(Image.new("RGBA", (S, S), OUTLINE), (0, 0), shape_mask(body_shape(grow)))
+        img.paste(Image.new("RGBA", (S, S), OUTLINE), (0, 0), shape_mask(lid_shape(grow)))
+
+    img.paste(wood, (0, 0), shape_mask(body_shape(0)))
+    img.paste(wood_lid, (0, 0), shape_mask(lid_shape(0)))
     d = ImageDraw.Draw(img)
-    # フォルダの奥側(濃い橙)とタブ
-    d.rounded_rectangle((70, 170, 450, 360), radius=60, fill=(224, 140, 36, 255))
-    d.rounded_rectangle((70, 250, 954, 880), radius=70, fill=(224, 140, 36, 255))
 
-    # 手前の面(明るい黄色のグラデーション)
-    box = (70, 330, 954, 900)
-    front = vgrad((S, S), (255, 222, 120), (255, 178, 62))
-    img.paste(front, (0, 0), rounded_mask((S, S), box, 70))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((70, 330, 954, 360), radius=14, fill=(255, 238, 170, 255))  # 上の縁のハイライト
+    # 本体と、ふたの境目(ふたの下の影)
+    d.rounded_rectangle((150, 485, 874, 565), radius=40, fill=(222, 128, 88, 255))
 
-    # ジッパー: 暗い帯と、左右互い違いの歯
-    cx = 512
-    d.rectangle((cx - 40, 330, cx + 40, 900), fill=(96, 62, 22, 255))
-    y, left = 420, True
-    while y < 880:
-        if left:
-            d.rounded_rectangle((cx - 56, y, cx + 4, y + 30), radius=8, fill=(255, 246, 214, 255))
-        else:
-            d.rounded_rectangle((cx - 4, y, cx + 56, y + 30), radius=8, fill=(255, 246, 214, 255))
-        left = not left
-        y += 46
+    # ふたと本体の合わせ目に、金のバンド+ジッパーの歯
+    d.rounded_rectangle((104, 465, 920, 565), radius=50, fill=GOLD, outline=OUTLINE, width=14)
+    d.rounded_rectangle((130, 477, 894, 503), radius=13, fill=GOLD_HI)
+    x, up = 160, True
+    while x < 850:
+        y0 = 515 if up else 529
+        d.rounded_rectangle((x, y0, x + 34, y0 + 30), radius=10, fill=GOLD_LO)
+        up = not up
+        x += 44
 
-    # 引き手(青): 本体 + 輪っか
-    d.rounded_rectangle((cx - 78, 300, cx + 78, 470), radius=40, fill=(37, 99, 235, 255))
-    d.rounded_rectangle((cx - 78, 300, cx + 78, 360), radius=40, fill=(96, 150, 250, 255))
-    d.rounded_rectangle((cx - 44, 440, cx + 44, 640), radius=44, fill=(37, 99, 235, 255))
-    d.rounded_rectangle((cx - 20, 500, cx + 20, 600), radius=20, fill=(255, 238, 170, 255))
-    d.rounded_rectangle((cx - 20, 500, cx + 20, 600), radius=20, outline=(20, 60, 160, 255), width=6)
-    d.rounded_rectangle((cx - 78, 300, cx + 78, 470), radius=40, outline=(20, 60, 160, 255), width=8)
+    # たて向きの金のバンド(ふた・本体)
+    for bx in (250, 774):
+        d.rounded_rectangle((bx - 44, 265, bx + 44, 470), radius=30, fill=GOLD, outline=OUTLINE, width=12)
+        d.rounded_rectangle((bx - 44, 565, bx + 44, 868), radius=30, fill=GOLD, outline=OUTLINE, width=12)
+        d.rounded_rectangle((bx - 28, 285, bx - 10, 445), radius=9, fill=GOLD_HI)
+    # ふたのバンドが輪郭を越えないように、ふたの外形でもう一度縁取り(下は平らで、金のバンドの下に隠れる)
+    d.rounded_rectangle((140, 190, 884, 505), radius=250, outline=OUTLINE, width=14, corners=(True, True, False, False))
+
+    # まんなかの鍵まわり(丸い金のプレート+鍵穴)
+    cx, cy = 512, 537
+    d.ellipse((cx - 98, cy - 98, cx + 98, cy + 98), fill=GOLD, outline=OUTLINE, width=14)
+    d.ellipse((cx - 70, cy - 76, cx + 70, cy + 40), fill=GOLD_HI)
+    d.ellipse((cx - 34, cy - 50, cx + 34, cy + 18), fill=OUTLINE)
+    d.polygon([(cx - 18, cy), (cx + 18, cy), (cx + 28, cy + 62), (cx - 28, cy + 62)], fill=OUTLINE)
+
+    # ふたのツヤ(ふわっとした白いハイライト)
+    d.rounded_rectangle((340, 232, 690, 280), radius=25, fill=(255, 244, 232, 190))
+    d.ellipse((188, 310, 234, 380), fill=(255, 244, 232, 170))
+
+    # ほっぺ(ふんわり感)
+    for hx in (330, 694):
+        d.ellipse((hx - 56, 710, hx + 56, 780), fill=(255, 150, 160, 120))
+
+    # きらきら
+    sparkle(d, 880, 150, 62, (255, 236, 130, 255))
+    sparkle(d, 150, 130, 40, (255, 255, 255, 255))
+    sparkle(d, 935, 300, 30, (255, 255, 255, 255))
     return img
 
 
