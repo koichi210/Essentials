@@ -114,6 +114,41 @@ namespace LightLauncher.Tests
             Assert.IsFalse(LauncherView.Matches(item, "yahoo google"));
         }
 
+        [TestMethod]
+        public void Search_PullDown_ListsMatches_AndArrowKeysChooseWhatToLaunch()
+        {
+            using var view = new LauncherView { Size = new Size(420, 600), Font = new Font("Yu Gothic UI", 9.75F) };
+            view.SetContent(ViewData.Build(Messy(), _ => true), "📄 launcher.json", @"C:\x\launcher.json", null);
+            var launched = new List<(ItemView Item, bool Keep)>();
+            view.ItemActivated += (item, keep) => launched.Add((item, keep));
+
+            Assert.AreEqual(0, view.Suggestions.Count, "検索欄が空ならプルダウンは出さない");
+            Assert.IsFalse(view.ActivateSuggestion(false));
+
+            view.SetSearchText("o");
+            IReadOnlyList<ItemView> all = view.Suggestions;
+            Assert.IsTrue(all.Count >= 2, "「o」に合う項目が複数ある");
+            Assert.IsTrue(all.All(i => LauncherView.Matches(i, "o")));
+            Assert.AreSame(all[0], view.SelectedSuggestion, "出した直後は先頭が選ばれている");
+
+            view.MoveSuggestion(1);
+            Assert.AreSame(all[1], view.SelectedSuggestion);
+            view.MoveSuggestion(-5);
+            Assert.AreSame(all[0], view.SelectedSuggestion, "上の端で止まる");
+            view.MoveSuggestion(1000);
+            Assert.AreSame(all[all.Count - 1], view.SelectedSuggestion, "下の端で止まる");
+
+            view.MoveSuggestion(-(all.Count - 2));
+            Assert.IsTrue(view.ActivateSuggestion(true));
+            Assert.AreSame(all[1], launched[0].Item);
+            Assert.IsTrue(launched[0].Keep);
+
+            view.SetSearchText("zzzzzz-no-match");
+            Assert.AreEqual(0, view.Suggestions.Count);
+            view.SetSearchText("");
+            Assert.AreEqual(0, view.Suggestions.Count);
+        }
+
         // ---------------------------------------------------------------- ホットキー
 
         [TestMethod]

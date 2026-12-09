@@ -95,6 +95,11 @@ namespace LightLauncher
         private Rectangle _searchBounds;
         private string _filter = "";
 
+        // 検索欄の下に出す候補のプルダウン(MagicLauncher の検索と同じ。↑↓で選んで Enter で起動)
+        private const int MaxSuggestRows = 8;
+        private const int MaxSuggestions = 100;
+        private readonly SuggestList _drop = new SuggestList { BorderStyle = BorderStyle.FixedSingle, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Visible = false };
+
         private Element _hover;
         private Element _press;
         private Point _pressPoint;
@@ -111,6 +116,20 @@ namespace LightLauncher
             _search.TextChanged += (s, e) => ApplyFilter();
             _search.KeyDown += OnSearchKeyDown;
             Controls.Add(_search);
+            _drop.DrawItem += DrawSuggestion;
+            _drop.MouseMove += OnSuggestMouseMove;
+            _drop.MouseUp += OnSuggestMouseUp;
+            Controls.Add(_drop);
+        }
+
+        /// <summary>候補を出すだけで、フォーカスは取らない(クリックしても検索欄に打ち続けられる)</summary>
+        private sealed class SuggestList : ListBox
+        {
+            public SuggestList()
+            {
+                SetStyle(ControlStyles.Selectable, false);
+                DoubleBuffered = true;
+            }
         }
 
         /// <summary>チップをクリックした(2つ目は Ctrl を押していたか=起動しても隠さない)</summary>
@@ -184,15 +203,175 @@ namespace LightLauncher
 
         private void OnSearchKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Enter)
+            switch (e.KeyCode)
             {
-                e.SuppressKeyPress = true;
-                ItemView first = _elements.FirstOrDefault(x => x.Kind == ElementKind.Item)?.Item;
-                if (first != null)
+                case Keys.Down:
+                    e.SuppressKeyPress = true;
+                    MoveSuggestion(1);
+                    break;
+                case Keys.Up:
+                    e.SuppressKeyPress = true;
+                    MoveSuggestion(-1);
+                    break;
+                case Keys.PageDown:
+                    e.SuppressKeyPress = true;
+                    MoveSuggestion(MaxSuggestRows);
+                    break;
+                case Keys.PageUp:
+                    e.SuppressKeyPress = true;
+                    MoveSuggestion(-MaxSuggestRows);
+                    break;
+                case Keys.Enter:
+                    e.SuppressKeyPress = true;
+                    ActivateSuggestion(e.Control);
+                    break;
+            }
+        }
+
+        /// <summary>プルダウンに出ている候補(検索欄が空なら無い)</summary>
+        public IReadOnlyList<ItemView> Suggestions => _drop.Items.Cast<ItemView>().ToList();
+
+        /// <summary>プルダウンで選ばれている候補(無ければ null)</summary>
+        public ItemView SelectedSuggestion => _drop.SelectedItem as ItemView;
+
+        /// <summary>検索欄の言葉を入れる(テスト・ツール用)</summary>
+        public void SetSearchText(string text) => _search.Text = text;
+
+        /// <summary>候補の選択を delta 個ぶん動かす(端で止まる)</summary>
+        public void MoveSuggestion(int delta)
+        {
+            int count = _drop.Items.Count;
+            if (count == 0)
+            {
+                return;
+            }
+            _drop.SelectedIndex = Math.Max(0, Math.Min(count - 1, Math.Max(0, _drop.SelectedIndex) + delta));
+        }
+
+        /// <summary>選ばれている候補を起動する(keepOpen=Ctrl を押していた)。候補が無ければ false</summary>
+        public bool ActivateSuggestion(bool keepOpen)
+        {
+            ItemView item = SelectedSuggestion;
+            if (item == null)
+            {
+                return false;
+            }
+            ItemActivated?.Invoke(item, keepOpen);
+            return true;
+        }
+
+        // 絞り込みに合う項目を、画面の並び(魔法陣 → セクション → 項目)のままプルダウンへ入れ直す。選んでいた項目はできるだけ残す
+        private void RefreshSuggestions()
+        {
+            string keepId = SelectedSuggestion?.Id;
+            var found = new List<ItemView>();
+            if (_filter.Length > 0)
+            {
+                foreach (ItemView item in _circles.SelectMany(c => c.Sections).SelectMany(s => s.Items))
                 {
-                    ItemActivated?.Invoke(first, e.Control);
+                    if (Matches(item, _filter))
+                    {
+                        found.Add(item);
+                        if (found.Count >= MaxSuggestions)
+                        {
+                            break;
+                        }
+                    }
                 }
             }
+
+            bool same = found.Count == _drop.Items.Count && found.Select((x, i) => ReferenceEquals(x, _drop.Items[i])).All(b => b);
+            if (!same)
+            {
+                _drop.BeginUpdate();
+                _drop.Items.Clear();
+                foreach (ItemView item in found)
+                {
+                    _drop.Items.Add(item);
+                }
+                int index = keepId == null ? -1 : found.FindIndex(i => i.Id == keepId);
+                _drop.SelectedIndex = found.Count == 0 ? -1 : Math.Max(0, index);
+                _drop.EndUpdate();
+            }
+
+            _drop.ItemHeight = S(4) + Font.Height + S(2) + _smallFont.Height + S(5);
+            _drop.Visible = found.Count > 0;
+        }
+
+        private void OnSuggestMouseMove(object sender, MouseEventArgs e)
+        {
+            int index = _drop.IndexFromPoint(e.Location);
+            if (index >= 0 && index != _drop.SelectedIndex)
+            {
+                _drop.SelectedIndex = index;
+            }
+        }
+
+        private void OnSuggestMouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+            int index = _drop.IndexFromPoint(e.Location);
+            if (index >= 0)
+            {
+                _drop.SelectedIndex = index;
+                ActivateSuggestion((ModifierKeys & Keys.Control) != 0);
+            }
+        }
+
+        private void DrawSuggestion(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= _drop.Items.Count)
+            {
+                return;
+            }
+            var item = (ItemView)_drop.Items[e.Index];
+            Graphics g = e.Graphics;
+            Rectangle r = e.Bounds;
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            using (var back = new SolidBrush(selected ? _chipHoverBack : BackColor))
+            {
+                g.FillRectangle(back, r);
+            }
+            using (var bar = new SolidBrush(item.Section.Color))
+            {
+                g.FillRectangle(bar, r.X + S(5), r.Y + S(6), S(3), r.Height - S(12));
+            }
+
+            int x = r.X + S(14);
+            int right = r.Right - S(8);
+            string title = ChipText(item);
+            var line1 = new Rectangle(x, r.Y + S(4), Math.Max(0, right - x), Font.Height);
+            int titleWidth = Math.Min(Measure(title, _boldFont).Width + 1, line1.Width);
+            TextRenderer.DrawText(g, title, _boldFont, new Rectangle(line1.X, line1.Y, titleWidth, line1.Height), Color.Black, DrawFlags);
+            int tagX = line1.X + titleWidth + S(8);
+            if (tagX < right)
+            {
+                TextRenderer.DrawText(g, "#" + item.Section.Name, _smallFont, new Rectangle(tagX, line1.Y, right - tagX, line1.Height), item.Section.IsUntagged ? _grayText : _circleColor, DrawFlags);
+            }
+            var line2 = new Rectangle(x, line1.Bottom + S(2), Math.Max(0, right - x), _smallFont.Height);
+            TextRenderer.DrawText(g, item.Path, _smallFont, line2, _grayText, DrawFlags);
+        }
+
+        // プルダウンを検索欄の真下へ(検索欄と一緒にスクロールする)。残りの高さに収まる行数だけ出す
+        private void PlaceSuggestions(int offsetY)
+        {
+            if (!_drop.Visible || _drop.Items.Count == 0)
+            {
+                return;
+            }
+            int rowHeight = Math.Max(1, _drop.ItemHeight);
+            int top = _searchBounds.Bottom + S(2) + offsetY;
+            int rows = Math.Min(Math.Min(_drop.Items.Count, MaxSuggestRows), Math.Max(1, (ClientSize.Height - top - S(6)) / rowHeight));
+            int width = Math.Max(S(120), ClientSize.Width - S(16));
+            var bounds = new Rectangle(S(8), top, width, rows * rowHeight + 2);
+            if (_drop.Bounds != bounds)
+            {
+                _drop.Bounds = bounds;
+            }
+            _drop.BringToFront();
         }
 
         /// <summary>空白で区切った言葉が、すべて 名前・メモ・セクション名 のどこかに入っていれば合う(大文字小文字は区別しない)</summary>
@@ -220,6 +399,7 @@ namespace LightLauncher
             {
                 _search.Bounds = r;
             }
+            PlaceSuggestions(AutoScrollPosition.Y);
         }
 
         public void CancelDrag()
@@ -264,6 +444,7 @@ namespace LightLauncher
             {
                 _toolTip.Dispose();
                 _search.Dispose();
+                _drop.Dispose();
                 _boldFont?.Dispose();
                 _circleFont?.Dispose();
                 _smallFont?.Dispose();
@@ -313,6 +494,7 @@ namespace LightLauncher
                 _layoutWidth = ClientSize.Width;
                 _elements = BuildElements(width, out int height);
                 AutoScrollMinSize = new Size(0, height);
+                RefreshSuggestions();
                 PlaceSearch();
             }
             finally
