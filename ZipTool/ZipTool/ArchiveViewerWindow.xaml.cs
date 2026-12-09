@@ -61,7 +61,23 @@ namespace ZipTool
             PreviewToggle.IsChecked = AppSettings.Load(SettingsPath).ShowPreview;
             ApplyPreviewVisibility();
             _loadingSettings = false;
-            Loaded += (s, e) => LoadArchive("");
+            Loaded += (s, e) =>
+            {
+                LoadArchive("");
+                // 開いたときはフォルダツリーにフォーカスを置く(矢印キーですぐ階層をたどれる)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    TreeViewItem selected = FolderTree.SelectedItem as TreeViewItem;
+                    if (selected != null)
+                    {
+                        selected.Focus();
+                    }
+                    else
+                    {
+                        FolderTree.Focus();
+                    }
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            };
         }
 
         // *******************************************************************************
