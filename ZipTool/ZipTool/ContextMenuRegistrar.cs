@@ -21,7 +21,7 @@ namespace ZipTool
         // どのツールのメニューか分かるように、名前に ZipTool を入れる
         internal const string CompressText = "ZipToolを使って圧縮";
         internal const string ExtractText = "ZipToolを使って解凍";
-        internal const string ExtractHereText = "ZipToolを使ってここに解凍";
+        internal const string ExtractHereText = "ここに解凍";
 
         public static string ExePath
         {

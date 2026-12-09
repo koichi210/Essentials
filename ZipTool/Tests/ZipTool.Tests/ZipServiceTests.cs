@@ -382,7 +382,7 @@ namespace ZipTool.Tests
         {
             StringAssert.Contains(ContextMenuRegistrar.CompressText, "ZipTool");
             StringAssert.Contains(ContextMenuRegistrar.ExtractText, "ZipTool");
-            StringAssert.Contains(ContextMenuRegistrar.ExtractHereText, "ZipTool");
+            Assert.AreEqual("ここに解凍", ContextMenuRegistrar.ExtractHereText);
             // 「ここに解凍」は「解凍」の下に出したい(メニューはキー名の順)
             Assert.IsTrue(string.CompareOrdinal(ContextMenuRegistrar.ExtractZipKey, ContextMenuRegistrar.ExtractHereZipKey) < 0);
             Assert.IsTrue(ContextMenuRegistrar.BuildCommand("extracthere", "C:\a.exe").Contains("extracthere"));
