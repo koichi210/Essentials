@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -39,26 +40,56 @@ namespace ZipTool
             return RegisteredCommand(CompressKey) != null && RegisteredCommand(ExtractZipKey) != null;
         }
 
-        /// <summary>登録しなおしが要るか(exeの場所が変わった、メニューの名前が変わった、または後から増えた項目(rar)が足りない)</summary>
+        /// <summary>登録されているexe(右クリックで起動するもの)。登録が無ければ null</summary>
+        public static string RegisteredExe()
+        {
+            string command = RegisteredCommand(CompressKey);
+            if (string.IsNullOrEmpty(command) || command[0] != '"')
+            {
+                return null;
+            }
+            int end = command.IndexOf('"', 1);
+            return end < 0 ? null : command.Substring(1, end - 1);
+        }
+
+        /// <summary>
+        /// 登録しなおしが要るか。登録先のexeが無くなった(移動・削除した)、メニューの名前が古い、後から増えた項目(rar)が足りない、のとき。
+        /// 別の場所にある同じツールのexeを起動しただけでは、登録先を奪わない(登録先を変えたいときはチェックを入れ直す)。
+        /// </summary>
         public static bool NeedsRefresh()
         {
-            if (!IsRegistered())
+            string exe = RegisteredExe();
+            if (exe == null)
             {
                 return false;
             }
-            return !string.Equals(RegisteredCommand(CompressKey), BuildCommand("compress", ExePath), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(ExtractZipKey), BuildCommand("extract", ExePath), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(ExtractRarKey), BuildCommand("extract", ExePath), StringComparison.OrdinalIgnoreCase)
+            return !File.Exists(exe)
+                || !string.Equals(RegisteredCommand(CompressKey), BuildCommand("compress", exe), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(RegisteredCommand(ExtractZipKey), BuildCommand("extract", exe), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(RegisteredCommand(ExtractRarKey), BuildCommand("extract", exe), StringComparison.OrdinalIgnoreCase)
                 || RegisteredText(CompressKey) != CompressText
                 || RegisteredText(ExtractZipKey) != ExtractText
                 || RegisteredText(ExtractRarKey) != ExtractText;
         }
 
+        /// <summary>NeedsRefresh のときの登録しなおし。登録先のexeがまだあればそのまま、無ければいま動いているexeへ</summary>
+        public static void Refresh()
+        {
+            string exe = RegisteredExe();
+            Register(exe != null && File.Exists(exe) ? exe : ExePath);
+        }
+
+        /// <summary>いま動いているexeを右クリックメニューに登録する</summary>
         public static void Register()
         {
-            Write(CompressKey, CompressText, BuildCommand("compress", ExePath));
-            Write(ExtractZipKey, ExtractText, BuildCommand("extract", ExePath));
-            Write(ExtractRarKey, ExtractText, BuildCommand("extract", ExePath));
+            Register(ExePath);
+        }
+
+        private static void Register(string exePath)
+        {
+            Write(CompressKey, CompressText, BuildCommand("compress", exePath), exePath);
+            Write(ExtractZipKey, ExtractText, BuildCommand("extract", exePath), exePath);
+            Write(ExtractRarKey, ExtractText, BuildCommand("extract", exePath), exePath);
         }
 
         public static void Unregister()
@@ -73,12 +104,12 @@ namespace ZipTool
             return "\"" + exePath + "\" " + verb + " \"%1\"";
         }
 
-        private static void Write(string keyPath, string menuText, string command)
+        private static void Write(string keyPath, string menuText, string command, string exePath)
         {
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(keyPath))
             {
                 key.SetValue(null, menuText);
-                key.SetValue("Icon", ExePath + ",0");
+                key.SetValue("Icon", exePath + ",0");
             }
             using (RegistryKey cmd = Registry.CurrentUser.CreateSubKey(keyPath + @"\command"))
             {
@@ -114,10 +145,22 @@ namespace ZipTool
             return AssociationCommand() != null;
         }
 
+        /// <summary>関連付けの登録先exeが無くなったときだけ、登録しなおす(右クリックと同じ考え方)</summary>
         public static bool AssociationNeedsRefresh()
         {
+            string exe = AssociationExe();
+            return exe != null && !File.Exists(exe);
+        }
+
+        private static string AssociationExe()
+        {
             string command = AssociationCommand();
-            return command != null && !string.Equals(command, BuildOpenCommand(ExePath), StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(command) || command[0] != '"')
+            {
+                return null;
+            }
+            int end = command.IndexOf('"', 1);
+            return end < 0 ? null : command.Substring(1, end - 1);
         }
 
         public static void RegisterAssociation()

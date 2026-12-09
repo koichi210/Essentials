@@ -43,7 +43,7 @@ namespace ZipTool
             {
                 if (ContextMenuRegistrar.NeedsRefresh())
                 {
-                    ContextMenuRegistrar.Register();
+                    ContextMenuRegistrar.Refresh();
                 }
                 if (ContextMenuRegistrar.AssociationNeedsRefresh())
                 {
