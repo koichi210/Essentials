@@ -18,6 +18,13 @@ namespace ZipTool
         internal const string ExtractHereZipKey = @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.ExtractHere";
         internal const string ExtractHereRarKey = @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.ExtractHere";
 
+        // 「個別に圧縮」「まとめて1ファイルに圧縮」。設定画面を挟まず、保存済みの圧縮率・場所で、すぐ圧縮する。
+        // 項目名の順に並ぶので、MiraiZip.Compress の次(下)に、個別→まとめての順で出る
+        internal const string CompressEachKey = @"Software\Classes\Directory\shell\MiraiZip.Compress1Each";
+        internal const string CompressBundleKey = @"Software\Classes\Directory\shell\MiraiZip.Compress2Bundle";
+        internal const string CompressEachText = "個別に圧縮";
+        internal const string CompressBundleText = "まとめて1ファイルに圧縮";
+
         // どのツールのメニューか分かるように、名前に ZipTool を入れる
         internal const string CompressText = "ZipToolを使って圧縮";
         internal const string ExtractText = "ZipToolを使って解凍";
@@ -69,7 +76,11 @@ namespace ZipTool
                 || !string.Equals(RegisteredCommand(ExtractHereZipKey), BuildCommand("extracthere", exe), StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(RegisteredCommand(ExtractHereRarKey), BuildCommand("extracthere", exe), StringComparison.OrdinalIgnoreCase)
                 || RegisteredText(ExtractHereZipKey) != ExtractHereText
-                || RegisteredText(ExtractHereRarKey) != ExtractHereText;
+                || RegisteredText(ExtractHereRarKey) != ExtractHereText
+                || !string.Equals(RegisteredCommand(CompressEachKey), BuildCommand("compresseach", exe), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(RegisteredCommand(CompressBundleKey), BuildCommand("compressbundle", exe), StringComparison.OrdinalIgnoreCase)
+                || RegisteredText(CompressEachKey) != CompressEachText
+                || RegisteredText(CompressBundleKey) != CompressBundleText;
         }
 
         /// <summary>NeedsRefresh のときの登録しなおし。登録先のexeがまだあればそのまま、無ければいま動いているexeへ</summary>
@@ -92,6 +103,8 @@ namespace ZipTool
             Write(ExtractRarKey, ExtractText, BuildCommand("extract", exePath), exePath);
             Write(ExtractHereZipKey, ExtractHereText, BuildCommand("extracthere", exePath), exePath);
             Write(ExtractHereRarKey, ExtractHereText, BuildCommand("extracthere", exePath), exePath);
+            Write(CompressEachKey, CompressEachText, BuildCommand("compresseach", exePath), exePath);
+            Write(CompressBundleKey, CompressBundleText, BuildCommand("compressbundle", exePath), exePath);
         }
 
         public static void Unregister()
@@ -101,6 +114,8 @@ namespace ZipTool
             Registry.CurrentUser.DeleteSubKeyTree(ExtractRarKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(ExtractHereZipKey, false);
             Registry.CurrentUser.DeleteSubKeyTree(ExtractHereRarKey, false);
+            Registry.CurrentUser.DeleteSubKeyTree(CompressEachKey, false);
+            Registry.CurrentUser.DeleteSubKeyTree(CompressBundleKey, false);
         }
 
         internal static string BuildCommand(string verb, string exePath)

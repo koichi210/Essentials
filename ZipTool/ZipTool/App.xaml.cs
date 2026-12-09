@@ -15,10 +15,12 @@ namespace ZipTool
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             base.OnStartup(e);
 
-            // 右クリックから: ZipTool.exe compress|extract|extracthere "パス"。引数なしは設定画面。extracthere は画面で確認せず、すぐ解凍を始める
+            // 右クリックから: ZipTool.exe compress|extract|extracthere|compresseach|compressbundle "パス"。引数なしは設定画面。
+            // extracthere・compresseach・compressbundle は画面で確認せず、すぐ処理を始める
             string verb = null;
             List<string> paths = new List<string>();
-            if (e.Args.Length > 0 && (e.Args[0] == "compress" || e.Args[0] == "extract" || e.Args[0] == "extracthere"))
+            if (e.Args.Length > 0 && (e.Args[0] == "compress" || e.Args[0] == "extract" || e.Args[0] == "extracthere"
+                || e.Args[0] == "compresseach" || e.Args[0] == "compressbundle"))
             {
                 verb = e.Args[0];
                 paths = e.Args.Skip(1).ToList();

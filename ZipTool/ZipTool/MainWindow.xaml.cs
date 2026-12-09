@@ -35,6 +35,16 @@ namespace ZipTool
             InitializeComponent();
             TargetList.ItemsSource = _targets;
 
+            // Esc で画面を閉じる(圧縮・解凍の実行中は、うっかり閉じないよう何もしない)
+            PreviewKeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Escape && !_running)
+                {
+                    args.Handled = true;
+                    Close();
+                }
+            };
+
             ApplySettings(AppSettings.Load(SettingsPath));
             AddTargets(paths);
 
@@ -59,6 +69,12 @@ namespace ZipTool
             {
                 // 「ここに解凍」: 設定を確認する画面は挟まず、開いたらすぐ、zip・rarと同じ場所へ解凍を始める
                 Loaded += (sender, args) => ExtractTargets(true);
+            }
+            else if (_verb == "compresseach" || _verb == "compressbundle")
+            {
+                // 「個別に圧縮」「まとめて1ファイルに圧縮」: 設定の まとめる/個別 に関わらず、選んだ方で、すぐ圧縮を始める
+                bool bundle = _verb == "compressbundle";
+                Loaded += (sender, args) => CompressTargets(bundle);
             }
             UpdateControlState();
             _loading = false;
@@ -275,7 +291,13 @@ namespace ZipTool
         // *******************************************************************************
         // 実行
 
-        private async void CompressButton_Click(object sender, RoutedEventArgs e)
+        private void CompressButton_Click(object sender, RoutedEventArgs e)
+        {
+            CompressTargets(null);
+        }
+
+        /// <param name="bundleOverride">null なら画面の「まとめる/個別」の選択どおり。true・false なら、それに関わらず、まとめる・個別にする(右クリックの専用メニュー)</param>
+        private async void CompressTargets(bool? bundleOverride)
         {
             List<string> items = _targets.Where(p => Directory.Exists(p) || File.Exists(p)).ToList();
             if (items.Count == 0)
@@ -294,7 +316,7 @@ namespace ZipTool
                     return;
                 }
             }
-            bool bundle = s.Bundle && items.Count > 1;
+            bool bundle = (bundleOverride ?? s.Bundle) && items.Count > 1;
             string bundleName = BundleNameBox.Text;
             await RunAsync((svc, ct) => svc.Compress(items, bundle, bundleName, outDir, s.Level, ct), "圧縮");
         }
