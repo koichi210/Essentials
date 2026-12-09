@@ -19,19 +19,10 @@ namespace ZipTool
     /// <summary>圧縮・解凍の本体(画面に依存しない)</summary>
     internal sealed class ZipService
     {
-        // 日本語のzip(Windows標準・古いツールで作ったもの)はUTF-8の印が無く、ファイル名がShift_JISで入っている
-        private const int ShiftJisCodePage = 932;
-
         /// <summary>ログ1行ぶん(背景スレッドから呼ばれる)</summary>
         public Action<string> Log = s => { };
         /// <summary>(処理済み, 全体)(背景スレッドから呼ばれる)</summary>
         public Action<int, int> Progress = (a, b) => { };
-
-        static ZipService()
-        {
-            // .NET(Framework以外)でShift_JISを使うための登録
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        }
 
         private int _done;
         private int _total;
@@ -227,7 +218,7 @@ namespace ZipTool
         // 解凍
 
         /// <summary>
-        /// zips を解凍する。outputDir が null なら各zipと同じ場所。
+        /// アーカイブ(zip・rar)を解凍する。outputDir が null なら各zipと同じ場所。
         /// intoNamedFolder=true なら「zip名のフォルダ」を作って展開する(zipの中身が最初から1つのフォルダだけなら、二重にならないようそのまま展開)。
         /// 既にあるフォルダには上書きせず「 (2)」を付ける。
         /// </summary>
@@ -240,12 +231,12 @@ namespace ZipTool
             {
                 try
                 {
-                    using (ZipArchive archive = OpenForRead(zip))
+                    using (ArchiveFile archive = ArchiveFile.Open(zip))
                     {
-                        _total += archive.Entries.Count;
+                        _total += archive.Items.Count;
                     }
                 }
-                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is SharpCompress.Common.SharpCompressException)
                 {
                     // 開けないzipは、あとで失敗として報告する
                 }
@@ -265,7 +256,7 @@ namespace ZipTool
                 {
                     throw;
                 }
-                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException)
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is SharpCompress.Common.SharpCompressException)
                 {
                     result.Failed++;
                     Log("失敗: " + zip + " … " + ex.Message);
@@ -274,83 +265,71 @@ namespace ZipTool
             return result;
         }
 
-        private static ZipArchive OpenForRead(string zipPath)
+        private string ExtractOne(string archivePath, bool intoNamedFolder, string outputDir, CancellationToken ct)
         {
-            return ZipFile.Open(zipPath, ZipArchiveMode.Read, Encoding.GetEncoding(ShiftJisCodePage));
-        }
-
-        private string ExtractOne(string zipPath, bool intoNamedFolder, string outputDir, CancellationToken ct)
-        {
-            using (ZipArchive archive = OpenForRead(zipPath))
+            using (ArchiveFile archive = ArchiveFile.Open(archivePath))
             {
                 string dest = outputDir;
+                string singleTop = ArchiveFile.SingleTopFolder(archive.Items);
                 if (intoNamedFolder)
                 {
-                    string name = Path.GetFileNameWithoutExtension(zipPath);
-                    string top = SingleTopFolder(archive);
-                    if (top != null && !Directory.Exists(Path.Combine(outputDir, top)) && !File.Exists(Path.Combine(outputDir, top)))
+                    if (singleTop != null && !Directory.Exists(Path.Combine(outputDir, singleTop)) && !File.Exists(Path.Combine(outputDir, singleTop)))
                     {
-                        dest = outputDir; // zipの中のフォルダがそのまま「zip名のフォルダ」の役をする
+                        dest = outputDir; // アーカイブの中のフォルダがそのまま「アーカイブ名のフォルダ」の役をする
                     }
                     else
                     {
-                        dest = UniquePath(Path.Combine(outputDir, SanitizeFileName(name)));
+                        dest = UniquePath(Path.Combine(outputDir, SanitizeFileName(Path.GetFileNameWithoutExtension(archivePath))));
                     }
                 }
                 Directory.CreateDirectory(dest);
-                string destRoot = Path.GetFullPath(dest).TrimEnd('\\') + "\\";
 
-                foreach (ZipArchiveEntry entry in archive.Entries)
+                foreach (ArchiveItem item in archive.Items)
                 {
                     ct.ThrowIfCancellationRequested();
-                    string relative = entry.FullName.Replace('/', '\\');
-                    string full = Path.GetFullPath(Path.Combine(dest, relative));
-                    // 「..\」で展開先の外に書かせない(zip slip対策)
-                    if (!full.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Log("展開先の外を指すため飛ばしました: " + entry.FullName);
-                    }
-                    else if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
-                    {
-                        Directory.CreateDirectory(full);
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(full));
-                        entry.ExtractToFile(full, true);
-                    }
+                    ExtractItem(archive, item, dest, ct);
                     _done++;
                     Progress(_done, _total);
                 }
-                return intoNamedFolder && dest == outputDir && SingleTopFolder(archive) != null
-                    ? Path.Combine(outputDir, SingleTopFolder(archive))
-                    : dest;
+                return intoNamedFolder && dest == outputDir && singleTop != null ? Path.Combine(outputDir, singleTop) : dest;
             }
         }
 
-        /// <summary>zipの全項目が1つのフォルダの中だけにあるとき、そのフォルダ名。そうでなければnull</summary>
-        internal static string SingleTopFolder(ZipArchive archive)
+        /// <summary>1項目を destRoot の下へ書き出す(ビューアの「取り出し」からも使う)。書き出したパスを返す(飛ばしたらnull)</summary>
+        internal string ExtractItem(ArchiveFile archive, ArchiveItem item, string destRoot, CancellationToken ct)
         {
-            string top = null;
-            foreach (ZipArchiveEntry entry in archive.Entries)
+            string root = Path.GetFullPath(destRoot).TrimEnd('\\') + "\\";
+            string full = Path.GetFullPath(Path.Combine(destRoot, item.Path.Replace('/', '\\')));
+            // 「..\」で展開先の外に書かせない(zip slip対策)
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             {
-                string name = entry.FullName.Replace('\\', '/');
-                int slash = name.IndexOf('/');
-                if (slash <= 0)
+                Log("展開先の外を指すため飛ばしました: " + item.Path);
+                return null;
+            }
+            if (item.IsDirectory)
+            {
+                Directory.CreateDirectory(full);
+                return full;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            using (Stream src = archive.OpenItem(item))
+            using (var dst = new FileStream(full, FileMode.Create, FileAccess.Write))
+            {
+                CopyWithCancel(src, dst, ct);
+            }
+            if (item.LastWriteTime.HasValue)
+            {
+                try
                 {
-                    return null; // ルート直下にファイルがある
+                    File.SetLastWriteTime(full, item.LastWriteTime.Value);
                 }
-                string first = name.Substring(0, slash);
-                if (top == null)
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentOutOfRangeException)
                 {
-                    top = first;
-                }
-                else if (!string.Equals(top, first, StringComparison.Ordinal))
-                {
-                    return null;
+                    // 日時が入れられなくても中身は出せている
                 }
             }
-            return top;
+            return full;
         }
 
         // *******************************************************************************

@@ -6,7 +6,7 @@
         PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop" Closing="Window_Closing">
     <StackPanel Margin="10">
 
-        <GroupBox Header="対象(フォルダ・ファイル・zip。ドラッグ＆ドロップでも追加できます)">
+        <GroupBox Header="対象(フォルダ・ファイル・zip・rar。ドラッグ＆ドロップでも追加できます)">
             <Grid Margin="6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -58,7 +58,7 @@
             </StackPanel>
         </GroupBox>
 
-        <GroupBox Header="解凍" Margin="0,8,0,0">
+        <GroupBox Header="解凍(zip・rar)" Margin="0,8,0,0">
             <StackPanel Margin="6">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="解凍先" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -78,7 +78,13 @@
             <StackPanel Margin="6">
                 <CheckBox x:Name="ContextMenuCheck" Content="エクスプローラの右クリックメニューに追加する"
                           Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
-                          ToolTip="フォルダに「zipに圧縮…」、zipに「zipを解凍…」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
+                          ToolTip="フォルダに「zipに圧縮…」、zip・rarに「解凍…」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <CheckBox x:Name="AssociationCheck" Content="zip・rarをダブルクリックしたら、中身を見る画面で開く" VerticalAlignment="Center"
+                              Checked="AssociationCheck_Changed" Unchecked="AssociationCheck_Changed"
+                              ToolTip="ZipToolを「zip・rarを開くアプリ」の候補に登録します。Windowsの仕様で、既定にする操作だけは設定画面で本人が行う必要があります" />
+                    <Button x:Name="DefaultAppsButton" Content="既定のアプリを開く" Padding="8,0" Margin="8,0,0,0" Click="DefaultAppsButton_Click" />
+                </StackPanel>
                 <CheckBox x:Name="CloseWhenDoneCheck" Content="右クリックから開いたときは、成功したら自動で閉じる" Margin="0,6,0,0" />
             </StackPanel>
         </GroupBox>

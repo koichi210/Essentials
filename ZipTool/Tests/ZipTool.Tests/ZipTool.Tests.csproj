@@ -19,4 +19,9 @@
     <ProjectReference Include="..\..\ZipTool\ZipTool.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- WinRAR(Rar.exe)で作った小さなrar。フォルダ「サンプル」に a.txt と sub\b.txt が入っている(RAR5とRAR4) -->
+    <None Include="TestData\*.rar" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

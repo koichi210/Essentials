@@ -41,15 +41,21 @@ namespace ZipTool
             // 登録済みなのにexeの場所が変わっていたら、新しい場所で登録し直す(右クリックが古い場所を指したままにしない)
             try
             {
-                if (ContextMenuRegistrar.IsRegisteredForOtherPath())
+                if (ContextMenuRegistrar.NeedsRefresh())
                 {
                     ContextMenuRegistrar.Register();
                 }
+                if (ContextMenuRegistrar.AssociationNeedsRefresh())
+                {
+                    ContextMenuRegistrar.RegisterAssociation();
+                }
                 ContextMenuCheck.IsChecked = ContextMenuRegistrar.IsRegistered();
+                AssociationCheck.IsChecked = ContextMenuRegistrar.IsAssociationRegistered();
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
             {
                 ContextMenuCheck.IsChecked = false;
+                AssociationCheck.IsChecked = false;
                 ShowStatus("右クリックメニューの状態を確認できませんでした: " + ex.Message);
             }
 
@@ -129,9 +135,10 @@ namespace ZipTool
 
         private string _lastDefaultBundleName = "";
 
+        // 解凍できるのは zip と rar
         private static bool IsZip(string path)
         {
-            return File.Exists(path) && string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase);
+            return ArchiveFile.IsSupported(path);
         }
 
         private void UpdateControlState()
@@ -270,6 +277,44 @@ namespace ZipTool
             }
         }
 
+        // zip・rar のダブルクリック(ビューアで開く)の候補登録。既定にする操作は、Windowsの仕様でここからはできない
+        private void AssociationCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+            {
+                return;
+            }
+            try
+            {
+                if (AssociationCheck.IsChecked == true)
+                {
+                    ContextMenuRegistrar.RegisterAssociation();
+                    ShowStatus("候補に登録しました。右の「既定のアプリを開く」で、.zip と .rar を ZipTool にしてください。");
+                }
+                else
+                {
+                    ContextMenuRegistrar.UnregisterAssociation();
+                    ShowStatus("ダブルクリックの候補から外しました。");
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
+            {
+                ShowStatus("登録を変更できませんでした: " + ex.Message);
+            }
+        }
+
+        private void DefaultAppsButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ContextMenuRegistrar.OpenDefaultAppsSettings();
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                ShowStatus("設定画面を開けませんでした: " + ex.Message);
+            }
+        }
+
         // *******************************************************************************
         // 実行
 
@@ -302,7 +347,7 @@ namespace ZipTool
             List<string> zips = _targets.Where(IsZip).ToList();
             if (zips.Count == 0)
             {
-                ShowStatus("解凍するzipがありません。");
+                ShowStatus("解凍するzip・rarがありません。");
                 return;
             }
             AppSettings s = CollectSettings();

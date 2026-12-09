@@ -30,6 +30,17 @@ namespace ZipTool
                 }
             }
 
+            // zip・rar をダブルクリックして(ZipTool.exe "パス" で)起動されたら、中身を見る画面を開く
+            List<string> archives = verb == null ? e.Args.Where(ArchiveFile.IsSupported).ToList() : new List<string>();
+            if (archives.Count > 0)
+            {
+                foreach (string archive in archives)
+                {
+                    new ArchiveViewerWindow(archive).Show();
+                }
+                return;
+            }
+
             new MainWindow(verb, paths).Show();
         }
     }

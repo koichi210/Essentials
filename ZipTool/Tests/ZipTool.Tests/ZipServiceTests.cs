@@ -255,5 +255,132 @@ namespace ZipTool.Tests
             Assert.AreEqual("\"C:\\Program Files\\ZipTool.exe\" compress \"%1\"",
                 ContextMenuRegistrar.BuildCommand("compress", "C:\\Program Files\\ZipTool.exe"));
         }
+
+        // ---- rar(解凍・読み取り) ----
+
+        private string Fixture(string name)
+        {
+            string dest = Path.Combine(_root, name);
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "TestData", name), dest);
+            return dest;
+        }
+
+        [TestMethod]
+        public void RAR5とRAR4を解凍できる()
+        {
+            foreach (string name in new[] { "sample5.rar", "sample4.rar" })
+            {
+                string rar = Fixture(name);
+                string outDir = Path.Combine(_root, "out_" + name);
+
+                ZipResult r = _service.Extract(new[] { rar }, true, outDir, CancellationToken.None);
+
+                Assert.AreEqual(1, r.Succeeded, name);
+                // 中身が「サンプル」1フォルダだけなので、二重にならない
+                Assert.IsTrue(File.ReadAllText(Path.Combine(outDir, "サンプル", "a.txt")).Contains("rar test あいう"), name);
+                Assert.IsTrue(File.Exists(Path.Combine(outDir, "サンプル", "sub", "b.txt")), name);
+            }
+        }
+
+        [TestMethod]
+        public void RARの中身を一覧できる()
+        {
+            using (ArchiveFile archive = ArchiveFile.Open(Fixture("sample5.rar")))
+            {
+                var files = archive.Items.Where(i => !i.IsDirectory).Select(i => i.Path).OrderBy(p => p).ToList();
+                CollectionAssert.AreEqual(new[] { "サンプル/a.txt", "サンプル/sub/b.txt" }, files);
+                Assert.AreEqual("サンプル", ArchiveFile.SingleTopFolder(archive.Items));
+            }
+        }
+
+        // ---- zipの名前変更・削除 ----
+
+        private string MakeZip(string name, params string[] entries)
+        {
+            string zip = Path.Combine(_root, name);
+            using (ZipArchive za = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                foreach (string e in entries)
+                {
+                    ZipArchiveEntry entry = za.CreateEntry(e);
+                    if (!e.EndsWith("/"))
+                    {
+                        using (var w = new StreamWriter(entry.Open())) { w.Write("中身:" + e); }
+                    }
+                }
+            }
+            return zip;
+        }
+
+        private static List<string> Paths(string zip)
+        {
+            using (ArchiveFile a = ArchiveFile.Open(zip))
+            {
+                return a.Items.Select(i => i.Path).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            }
+        }
+
+        [TestMethod]
+        public void zipのファイル名を変えると中身はそのまま残る()
+        {
+            string zip = MakeZip("e.zip", "d/a.txt", "d/b.txt");
+
+            ZipEditor.Rename(zip, "d/a.txt", "新.txt");
+
+            CollectionAssert.AreEqual(new[] { "d/b.txt", "d/新.txt" }, Paths(zip));
+            using (ArchiveFile a = ArchiveFile.Open(zip))
+            using (var r = new StreamReader(a.OpenItem(a.Items.First(i => i.Path == "d/新.txt"))))
+            {
+                Assert.AreEqual("中身:d/a.txt", r.ReadToEnd());
+            }
+        }
+
+        [TestMethod]
+        public void zipのフォルダ名を変えると中身の位置も変わる()
+        {
+            string zip = MakeZip("e.zip", "d/", "d/a.txt", "d/s/b.txt", "other.txt");
+
+            ZipEditor.Rename(zip, "d", "D2");
+
+            CollectionAssert.AreEqual(new[] { "D2", "D2/a.txt", "D2/s/b.txt", "other.txt" }, Paths(zip));
+        }
+
+        [TestMethod]
+        public void 同じ名前があるときの変更は断り_zipは変わらない()
+        {
+            string zip = MakeZip("e.zip", "a.txt", "b.txt");
+            byte[] before = File.ReadAllBytes(zip);
+
+            Assert.ThrowsException<InvalidOperationException>(() => ZipEditor.Rename(zip, "a.txt", "b.txt"));
+            Assert.ThrowsException<InvalidOperationException>(() => ZipEditor.Rename(zip, "a.txt", "x/y"));
+
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(zip));
+            Assert.AreEqual(1, Directory.GetFiles(_root).Length, "一時ファイルが残っていない");
+        }
+
+        [TestMethod]
+        public void zipから削除できる_フォルダは中身ごと()
+        {
+            string zip = MakeZip("e.zip", "d/a.txt", "d/s/b.txt", "keep.txt");
+
+            ZipEditor.Delete(zip, new[] { "d" });
+
+            CollectionAssert.AreEqual(new[] { "keep.txt" }, Paths(zip));
+        }
+
+        [TestMethod]
+        public void 名前に使えない文字は断る()
+        {
+            Assert.IsNotNull(ZipEditor.ValidateName(""));
+            Assert.IsNotNull(ZipEditor.ValidateName("a/b"));
+            Assert.IsNotNull(ZipEditor.ValidateName("a:b"));
+            Assert.IsNull(ZipEditor.ValidateName("日本語 name.txt"));
+        }
+
+        [TestMethod]
+        public void ダブルクリック用の登録コマンドはパスを引用符で囲む()
+        {
+            Assert.AreEqual("\"C:\\a b\\ZipTool.exe\" \"%1\"", ContextMenuRegistrar.BuildOpenCommand("C:\\a b\\ZipTool.exe"));
+        }
     }
 }
