@@ -78,7 +78,7 @@
             <StackPanel Margin="6">
                 <CheckBox x:Name="ContextMenuCheck" Content="エクスプローラの右クリックメニューに追加する"
                           Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
-                          ToolTip="フォルダに「zipに圧縮…」、zip・rarに「解凍…」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
+                          ToolTip="フォルダに「ZipToolを使って圧縮」、zip・rarに「ZipToolを使って解凍」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                     <CheckBox x:Name="AssociationCheck" Content="zip・rarをダブルクリックしたら、中身を見る画面で開く" VerticalAlignment="Center"
                               Checked="AssociationCheck_Changed" Unchecked="AssociationCheck_Changed"

@@ -16,6 +16,10 @@ namespace ZipTool
         internal const string ExtractZipKey = @"Software\Classes\SystemFileAssociations\.zip\shell\MiraiZip.Extract";
         internal const string ExtractRarKey = @"Software\Classes\SystemFileAssociations\.rar\shell\MiraiZip.Extract";
 
+        // どのツールのメニューか分かるように、名前に ZipTool を入れる
+        internal const string CompressText = "ZipToolを使って圧縮";
+        internal const string ExtractText = "ZipToolを使って解凍";
+
         internal const string ProgId = "ZipTool.Archive";
         private const string ProgIdKey = @"Software\Classes\" + ProgId;
         private const string CapabilitiesKey = @"Software\ZipTool\Capabilities";
@@ -35,7 +39,7 @@ namespace ZipTool
             return RegisteredCommand(CompressKey) != null && RegisteredCommand(ExtractZipKey) != null;
         }
 
-        /// <summary>登録しなおしが要るか(exeの場所が変わった、または後から増えた項目(rar)が足りない)</summary>
+        /// <summary>登録しなおしが要るか(exeの場所が変わった、メニューの名前が変わった、または後から増えた項目(rar)が足りない)</summary>
         public static bool NeedsRefresh()
         {
             if (!IsRegistered())
@@ -44,14 +48,17 @@ namespace ZipTool
             }
             return !string.Equals(RegisteredCommand(CompressKey), BuildCommand("compress", ExePath), StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(RegisteredCommand(ExtractZipKey), BuildCommand("extract", ExePath), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(RegisteredCommand(ExtractRarKey), BuildCommand("extract", ExePath), StringComparison.OrdinalIgnoreCase);
+                || !string.Equals(RegisteredCommand(ExtractRarKey), BuildCommand("extract", ExePath), StringComparison.OrdinalIgnoreCase)
+                || RegisteredText(CompressKey) != CompressText
+                || RegisteredText(ExtractZipKey) != ExtractText
+                || RegisteredText(ExtractRarKey) != ExtractText;
         }
 
         public static void Register()
         {
-            Write(CompressKey, "zipに圧縮…", BuildCommand("compress", ExePath));
-            Write(ExtractZipKey, "zipを解凍…", BuildCommand("extract", ExePath));
-            Write(ExtractRarKey, "rarを解凍…", BuildCommand("extract", ExePath));
+            Write(CompressKey, CompressText, BuildCommand("compress", ExePath));
+            Write(ExtractZipKey, ExtractText, BuildCommand("extract", ExePath));
+            Write(ExtractRarKey, ExtractText, BuildCommand("extract", ExePath));
         }
 
         public static void Unregister()
@@ -76,6 +83,14 @@ namespace ZipTool
             using (RegistryKey cmd = Registry.CurrentUser.CreateSubKey(keyPath + @"\command"))
             {
                 cmd.SetValue(null, command);
+            }
+        }
+
+        private static string RegisteredText(string keyPath)
+        {
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(keyPath))
+            {
+                return key == null ? null : key.GetValue(null) as string;
             }
         }
 

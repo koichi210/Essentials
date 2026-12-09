@@ -382,5 +382,12 @@ namespace ZipTool.Tests
         {
             Assert.AreEqual("\"C:\\a b\\ZipTool.exe\" \"%1\"", ContextMenuRegistrar.BuildOpenCommand("C:\\a b\\ZipTool.exe"));
         }
+
+        [TestMethod]
+        public void 右クリックのメニュー名にはツール名が入る()
+        {
+            StringAssert.Contains(ContextMenuRegistrar.CompressText, "ZipTool");
+            StringAssert.Contains(ContextMenuRegistrar.ExtractText, "ZipTool");
+        }
     }
 }
