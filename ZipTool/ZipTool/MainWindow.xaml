@@ -91,7 +91,8 @@
             <ProgressBar x:Name="WorkProgressBar" Height="14" Maximum="1000" />
             <Button x:Name="CancelButton" Grid.Column="1" Content="中止" Padding="14,1" Margin="8,0,0,0" Click="CancelButton_Click" />
         </Grid>
-        <TextBlock x:Name="StatusText" Margin="0,6,0,0" TextWrapping="Wrap" />
         <TextBox x:Name="LogBox" Height="64" Margin="0,6,0,0" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
+        <!-- 一番下の1行: 完了数 / 全体数、各操作の結果。空のときも1行ぶんの高さを確保して、窓の高さが変わらないようにする -->
+        <TextBlock x:Name="StatusText" Margin="0,6,0,0" MinHeight="18" TextWrapping="Wrap" />
     </StackPanel>
 </Window>

@@ -291,7 +291,7 @@ namespace ZipTool
             }
             bool bundle = s.Bundle && items.Count > 1;
             string bundleName = BundleNameBox.Text;
-            await RunAsync((svc, ct) => svc.Compress(items, bundle, bundleName, outDir, s.Level, ct), "圧縮", "zipを作りました");
+            await RunAsync((svc, ct) => svc.Compress(items, bundle, bundleName, outDir, s.Level, ct), "圧縮");
         }
 
         private async void ExtractButton_Click(object sender, RoutedEventArgs e)
@@ -313,10 +313,10 @@ namespace ZipTool
                     return;
                 }
             }
-            await RunAsync((svc, ct) => svc.Extract(zips, s.ExtractIntoNamedFolder, outDir, ct), "解凍", "解凍しました");
+            await RunAsync((svc, ct) => svc.Extract(zips, s.ExtractIntoNamedFolder, outDir, ct), "解凍");
         }
 
-        private async Task RunAsync(Func<ZipService, CancellationToken, ZipResult> work, string label, string doneText)
+        private async Task RunAsync(Func<ZipService, CancellationToken, ZipResult> work, string label)
         {
             SaveSettings();
             LogBox.Clear();
@@ -324,10 +324,18 @@ namespace ZipTool
             _running = true;
             UpdateControlState();
             WorkProgressBar.Value = 0;
-            ShowStatus(label + "しています…");
+            int jobsDone = 0, jobsTotal = 0;
+            ShowStatus("完了 0 / ?");
 
             var service = new ZipService
             {
+                // 完了数 / 全体数(複数のフォルダ・zipを処理するとき、いくつ終わったか)
+                JobProgress = (done, total) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    jobsDone = done;
+                    jobsTotal = total;
+                    ShowStatus("完了 " + done + " / " + total);
+                })),
                 Log = line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
                 Progress = (done, total) => Dispatcher.BeginInvoke(new Action(() =>
                     WorkProgressBar.Value = total == 0 ? 0 : 1000.0 * done / total)),
@@ -359,7 +367,7 @@ namespace ZipTool
             UpdateControlState();
             if (cancelled)
             {
-                ShowStatus(label + "を中止しました。");
+                ShowStatus(label + "を中止しました(完了 " + jobsDone + " / " + jobsTotal + ")");
                 return;
             }
 
@@ -368,8 +376,8 @@ namespace ZipTool
             {
                 AppendLog("→ " + output);
             }
-            string text = doneText + ": " + result.Succeeded + "件" + (result.Failed > 0 ? " / 失敗: " + result.Failed + "件" : "");
-            ShowStatus(text);
+            int total = result.Succeeded + result.Failed;
+            ShowStatus("完了 " + result.Succeeded + " / " + total + (result.Failed > 0 ? "(失敗 " + result.Failed + ")" : ""));
 
             if (result.Failed == 0 && _verb != null && CloseWhenDoneCheck.IsChecked == true)
             {

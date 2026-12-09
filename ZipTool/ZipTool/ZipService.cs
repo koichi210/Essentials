@@ -21,8 +21,10 @@ namespace ZipTool
     {
         /// <summary>ログ1行ぶん(背景スレッドから呼ばれる)</summary>
         public Action<string> Log = s => { };
-        /// <summary>(処理済み, 全体)(背景スレッドから呼ばれる)</summary>
+        /// <summary>(処理済みのファイル数, 全体)(背景スレッドから呼ばれる。進捗バー用)</summary>
         public Action<int, int> Progress = (a, b) => { };
+        /// <summary>(完了した項目数, 全体の項目数)(背景スレッドから呼ばれる)。圧縮はzip1つ、解凍はアーカイブ1つが1項目</summary>
+        public Action<int, int> JobProgress = (a, b) => { };
 
         private int _done;
         private int _total;
@@ -68,6 +70,7 @@ namespace ZipTool
             _total = jobs.Sum(j => j.Value.Sum(CountFiles));
             Progress(0, _total);
 
+            JobProgress(0, jobs.Count);
             foreach (var job in jobs)
             {
                 ct.ThrowIfCancellationRequested();
@@ -88,6 +91,7 @@ namespace ZipTool
                     result.Failed++;
                     Log("失敗: " + job.Key + " … " + ex.Message);
                 }
+                JobProgress(result.Succeeded, jobs.Count);
             }
             return result;
         }
@@ -243,6 +247,7 @@ namespace ZipTool
             }
             Progress(0, _total);
 
+            JobProgress(0, zips.Count);
             foreach (string zip in zips)
             {
                 ct.ThrowIfCancellationRequested();
@@ -261,6 +266,7 @@ namespace ZipTool
                     result.Failed++;
                     Log("失敗: " + zip + " … " + ex.Message);
                 }
+                JobProgress(result.Succeeded, zips.Count);
             }
             return result;
         }
