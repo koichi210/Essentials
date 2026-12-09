@@ -104,6 +104,16 @@ namespace LightLauncher.Tests
             Assert.AreEqual(ElementKind.MenuButton, menu?.Kind);
         }
 
+        [TestMethod]
+        public void Search_MatchesAllWords_IgnoringCase()
+        {
+            var item = new ItemView { Title = "Yahoo ニュース", Name = "Yahoo ニュース", Note = "相模原", Path = "https://example.com" };
+            Assert.IsTrue(LauncherView.Matches(item, ""));
+            Assert.IsTrue(LauncherView.Matches(item, "yahoo"));
+            Assert.IsTrue(LauncherView.Matches(item, "yahoo 相模原"), "空白で区切った言葉はすべて入っていれば合う");
+            Assert.IsFalse(LauncherView.Matches(item, "yahoo google"));
+        }
+
         // ---------------------------------------------------------------- ホットキー
 
         [TestMethod]

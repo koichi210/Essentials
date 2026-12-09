@@ -92,7 +92,9 @@ namespace LightLauncher
                 Show();
             }
             BringToForeground();
-            _view.Focus();
+            // 出したらすぐ打てるように検索欄へ(前回の言葉は消して全部見せる)
+            _view.ClearSearch();
+            _view.FocusSearch();
             _pollTimer.Start();
         }
 
@@ -222,11 +224,20 @@ namespace LightLauncher
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (keyData == (Keys.Control | Keys.F))
+            {
+                _view.FocusSearch();
+                return true;
+            }
             if (keyData == Keys.Escape)
             {
                 if (_view.IsDragging)
                 {
                     _view.CancelDrag();
+                }
+                else if (_view.ClearSearch())
+                {
+                    // 検索の言葉を消しただけ(もう一度 Esc で隠れる)
                 }
                 else
                 {

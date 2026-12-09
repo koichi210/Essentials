@@ -10,7 +10,6 @@ namespace LightLauncher
     /// <summary>画面に描くものの種類</summary>
     internal enum ElementKind
     {
-        HeaderLabel,
         MenuButton,
         Error,
         Circle,
@@ -92,6 +91,10 @@ namespace LightLauncher
         private Font _circleFont;
         private Font _smallFont;
 
+        private readonly TextBox _search = new TextBox { BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "🔍 ツール名で検索（Ctrl+F）" };
+        private Rectangle _searchBounds;
+        private string _filter = "";
+
         private Element _hover;
         private Element _press;
         private Point _pressPoint;
@@ -105,6 +108,9 @@ namespace LightLauncher
             AutoScroll = true;
             BackColor = Color.White;
             CreateFonts();
+            _search.TextChanged += (s, e) => ApplyFilter();
+            _search.KeyDown += OnSearchKeyDown;
+            Controls.Add(_search);
         }
 
         /// <summary>チップをクリックした(2つ目は Ctrl を押していたか=起動しても隠さない)</summary>
@@ -138,7 +144,82 @@ namespace LightLauncher
             _press = null;
             _configToolTip = configToolTip ?? "";
             _toolTip.SetToolTip(this, null);
+            _toolTip.SetToolTip(_search, (_configLabel + "\n設定ファイル: " + _configToolTip).Trim());
             Relayout();
+        }
+
+        // ---------------------------------------------------------------- 検索
+
+        /// <summary>検索欄に今入っている言葉(空なら絞り込みなし)</summary>
+        public string SearchText => _search.Text;
+
+        /// <summary>検索欄へカーソルを移す(上までスクロールして全部選ぶ)</summary>
+        public void FocusSearch()
+        {
+            AutoScrollPosition = Point.Empty;
+            PlaceSearch();
+            _search.Focus();
+            _search.SelectAll();
+        }
+
+        /// <summary>検索欄に言葉が入っていれば消す。消したら true(Esc は先にこちらを使う)</summary>
+        public bool ClearSearch()
+        {
+            if (_search.Text.Length == 0)
+            {
+                return false;
+            }
+            _search.Clear();
+            return true;
+        }
+
+        private void ApplyFilter()
+        {
+            _filter = _search.Text.Trim();
+            CancelDrag();
+            _hover = null;
+            AutoScrollPosition = Point.Empty;
+            Relayout();
+        }
+
+        private void OnSearchKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                ItemView first = _elements.FirstOrDefault(x => x.Kind == ElementKind.Item)?.Item;
+                if (first != null)
+                {
+                    ItemActivated?.Invoke(first, e.Control);
+                }
+            }
+        }
+
+        /// <summary>空白で区切った言葉が、すべて 名前・メモ・セクション名 のどこかに入っていれば合う(大文字小文字は区別しない)</summary>
+        public static bool Matches(ItemView item, string filter)
+        {
+            if (string.IsNullOrWhiteSpace(filter))
+            {
+                return true;
+            }
+            string hay = item.Title + " " + item.Name + " " + item.Note + " " + item.Section?.Name;
+            return filter.Split(new[] { ' ', '\u3000' }, StringSplitOptions.RemoveEmptyEntries)
+                .All(t => hay.IndexOf(t, StringComparison.CurrentCultureIgnoreCase) >= 0);
+        }
+
+        // 検索欄は中身と一緒にスクロールする子コントロール。並べ直したあと・スクロール後に位置を合わせる
+        private void PlaceSearch()
+        {
+            if (_searchBounds.Width <= 0)
+            {
+                return;
+            }
+            Rectangle r = _searchBounds;
+            r.Offset(0, AutoScrollPosition.Y);
+            if (_search.Bounds != r)
+            {
+                _search.Bounds = r;
+            }
         }
 
         public void CancelDrag()
@@ -182,6 +263,7 @@ namespace LightLauncher
             if (disposing)
             {
                 _toolTip.Dispose();
+                _search.Dispose();
                 _boldFont?.Dispose();
                 _circleFont?.Dispose();
                 _smallFont?.Dispose();
@@ -201,12 +283,14 @@ namespace LightLauncher
         protected override void OnScroll(ScrollEventArgs se)
         {
             base.OnScroll(se);
+            PlaceSearch();
             Invalidate();
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
+            PlaceSearch();
             Invalidate();
         }
 
@@ -229,6 +313,7 @@ namespace LightLauncher
                 _layoutWidth = ClientSize.Width;
                 _elements = BuildElements(width, out int height);
                 AutoScrollMinSize = new Size(0, height);
+                PlaceSearch();
             }
             finally
             {
@@ -244,10 +329,11 @@ namespace LightLauncher
             int fh = Font.Height;
             int y = S(4);
 
-            // 一番上: 設定ファイルの名前と ≡(メニュー)
-            var menuSize = new Size(fh + S(14), fh + S(6));
+            // 一番上: 検索欄と ≡(メニュー)
+            int rowHeight = Math.Max(fh + S(6), _search.PreferredHeight);
+            var menuSize = new Size(fh + S(14), rowHeight);
             list.Add(new Element { Kind = ElementKind.MenuButton, Bounds = new Rectangle(width - pad - menuSize.Width, y, menuSize.Width, menuSize.Height), Text = "≡" });
-            list.Add(new Element { Kind = ElementKind.HeaderLabel, Bounds = new Rectangle(pad, y, Math.Max(0, width - pad * 2 - menuSize.Width - S(4)), menuSize.Height), Text = _configLabel });
+            _searchBounds = new Rectangle(pad, y, Math.Max(S(40), width - pad * 2 - menuSize.Width - S(4)), rowHeight);
             y += menuSize.Height + S(4);
 
             if (!string.IsNullOrEmpty(_error))
@@ -262,8 +348,15 @@ namespace LightLauncher
             int sectionHeight = fh + S(8);
             int chipHeight = fh + S(8);
             int gap = S(6);
+            bool filtering = _filter.Length > 0;
+            bool anyMatch = false;
             foreach (CircleView circle in _circles)
             {
+                if (filtering && !circle.Sections.Any(sec => sec.Items.Any(i => Matches(i, _filter))))
+                {
+                    continue;
+                }
+                anyMatch = true;
                 y += S(4);
                 int circleWidth = Measure(CircleText(circle), _circleFont).Width + S(12);
                 list.Add(new Element { Kind = ElementKind.Circle, Bounds = new Rectangle(pad, y, Math.Min(circleWidth, width - pad * 2), circleHeight), Circle = circle });
@@ -271,17 +364,22 @@ namespace LightLauncher
 
                 foreach (SectionView section in circle.Sections)
                 {
+                    List<ItemView> shown = filtering ? section.Items.Where(i => Matches(i, _filter)).ToList() : section.Items;
+                    if (filtering && shown.Count == 0)
+                    {
+                        continue;
+                    }
                     int x0 = pad + S(6);
                     int headerWidth = fh + S(4) + S(10) + S(6) + Measure(section.Name, _boldFont).Width + S(8) + Measure(section.Items.Count.ToString(), _smallFont).Width + S(10);
                     list.Add(new Element { Kind = ElementKind.Section, Bounds = new Rectangle(x0, y, Math.Min(headerWidth, width - x0 - pad), sectionHeight), Circle = circle, Section = section });
                     y += sectionHeight;
-                    if (!section.IsExpanded)
+                    if (!filtering && !section.IsExpanded)
                     {
                         continue;
                     }
 
                     int xStart = x0 + S(18);
-                    if (section.Items.Count == 0)
+                    if (shown.Count == 0)
                     {
                         list.Add(new Element { Kind = ElementKind.EmptyNote, Bounds = new Rectangle(xStart, y, Math.Max(0, width - xStart - pad), fh + S(4)), Text = "（項目なし。見出しを右クリック →「項目を追加」）" });
                         y += fh + S(4) + gap;
@@ -289,7 +387,7 @@ namespace LightLauncher
                     }
                     int maxWidth = Math.Max(S(40), width - pad - xStart);
                     int x = xStart;
-                    foreach (ItemView item in section.Items)
+                    foreach (ItemView item in shown)
                     {
                         int chipWidth = Math.Min(maxWidth, Math.Max(S(48), Measure(ChipText(item), Font).Width + S(22)));
                         if (x > xStart && x + chipWidth > width - pad)
@@ -303,6 +401,11 @@ namespace LightLauncher
                     y += chipHeight + gap + S(2);
                 }
                 y += S(6);
+            }
+            if (filtering && !anyMatch)
+            {
+                list.Add(new Element { Kind = ElementKind.EmptyNote, Bounds = new Rectangle(pad + S(6), y + S(8), Math.Max(0, width - pad * 2), fh + S(4)), Text = "「" + _filter + "」に合う項目はありません" });
+                y += fh + S(16);
             }
             // 下にも余白を残す(何もない所を右クリックして隠せるように)
             height = y + fh * 2;
@@ -332,9 +435,6 @@ namespace LightLauncher
                 }
                 switch (el.Kind)
                 {
-                    case ElementKind.HeaderLabel:
-                        TextRenderer.DrawText(g, el.Text, _smallFont, r, _grayText, DrawFlags);
-                        break;
                     case ElementKind.MenuButton:
                         if (hover)
                         {
