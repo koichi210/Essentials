@@ -127,17 +127,16 @@
 
 ```
 LightLauncher.exe          常駐して窓を出す
-LightLauncher.exe --tray   窓を出さずに常駐だけする（PC 起動時に自動で起こす用）
+LightLauncher.exe --tray   窓を出さずに常駐だけする（PC 起動時の自動起動はこれで登録される）
 LightLauncher.exe --exit   動いている LightLauncher を終了させる
 ```
 
-PC 起動時に動かすときは、Windows のスタートアップに直接登録せず、[SecretaryGadget](../SecretaryGadget)（秘書さん）の `StartupLaunch` に `--tray` を付けて書く（PC 起動 → 秘書さん → 各ツール、の1本にするため）。
+### PC 起動時の自動起動
 
-```jsonc
-"StartupLaunch": [
-  { "Label": "LightLauncher", "Path": "<このフォルダ>\\LightLauncher\\bin\\Release\\net10.0-windows\\LightLauncher.exe", "Arguments": "--tray" }
-]
-```
+`≡` かトレイのメニューの「**PC 起動時に自動で起動する**」にチェックを入れると、Windows のスタートアップ（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` の `LightLauncher`）に `"<exe のパス>" --tray` を登録する。外せば解除。LightLauncher 単体で決められるので、秘書さん（[SecretaryGadget](../SecretaryGadget)）の `StartupLaunch` には書かない（ほかのツールのような「秘書さんが起こす」形ではなく、HTTP を使わない単独の常駐ツールのため）。
+
+- チェックの状態はレジストリが正（設定ファイルには持たない）
+- 登録したあとで exe の場所が変わっても、次に起動したときに今の場所へ書き直す
 
 ## ビルド・テスト
 

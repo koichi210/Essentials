@@ -26,6 +26,7 @@ namespace LightLauncher
         {
             _settings = new LocalSettings();
             _settings.WriteDefaultsIfMissing();
+            StartupRegistration.RefreshIfRegistered(StartupRegistration.CurrentExePath); // exe の場所が変わっていたら登録を書き直す
 
             _icon = CreateIcon(SystemInformation.SmallIconSize.Width);
             _form = new LauncherForm(_settings) { Icon = _icon };

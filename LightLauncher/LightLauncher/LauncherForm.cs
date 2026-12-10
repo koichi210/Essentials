@@ -598,6 +598,8 @@ namespace LightLauncher
             var hideOnDeactivate = new ToolStripMenuItem("ほかの窓をクリックしたら隠す");
             var hideAfterLaunch = new ToolStripMenuItem("起動したら隠す（Ctrl+クリックなら隠さない）");
             var hotkey = Item(HotkeyMenuText(), ChangeHotkey);
+            var startup = new ToolStripMenuItem("PC 起動時に自動で起動する");
+            startup.Click += (s, e) => ToggleStartup();
             gesture.Click += (s, e) =>
             {
                 _settings.Gesture = !_settings.Gesture;
@@ -612,12 +614,14 @@ namespace LightLauncher
                 hideOnDeactivate.Checked = _settings.HideOnDeactivate;
                 hideAfterLaunch.Checked = _settings.HideAfterLaunch;
                 hotkey.Text = HotkeyMenuText();
+                startup.Checked = StartupRegistration.IsRegistered();
             };
             menu.Items.Add(gesture);
             menu.Items.Add(recordGesture);
             menu.Items.Add(hideOnDeactivate);
             menu.Items.Add(hideAfterLaunch);
             menu.Items.Add(hotkey);
+            menu.Items.Add(startup);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("再読み込み", LoadConfig));
             menu.Items.Add(Item("設定ファイルを開く", OpenConfigFile));
@@ -626,6 +630,17 @@ namespace LightLauncher
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("終了", () => ExitRequested?.Invoke()));
             return menu;
+        }
+
+        // PC 起動時の自動起動(Windows のスタートアップ)を入れる・外す
+        private void ToggleStartup()
+        {
+            bool enable = !StartupRegistration.IsRegistered();
+            bool ok = enable ? StartupRegistration.Register(StartupRegistration.CurrentExePath) : StartupRegistration.Unregister();
+            if (!ok)
+            {
+                WithModal(() => MessageBox.Show(this, "スタートアップへの登録を変えられませんでした。", "LightLauncher", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+            }
         }
 
         private string GestureMenuText()
