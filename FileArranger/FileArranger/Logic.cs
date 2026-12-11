@@ -30,6 +30,26 @@ namespace FileArranger
             return number.ToString().Length <= paddingMinDigits ? paddingMinDigits : 0;
         }
 
+        /// <summary>
+        /// 名前の後方にある数字の塊を、桁をそのまま(先頭のゼロも残して)取り出す。数字以外の文字が出てきたらそこで区切る
+        /// (例: hogehoge02のまるまる02の05です → 05、hogehoge02のまるまるです → 02、hogehogeのまるまるの0203です → 0203)。
+        /// 全角数字は半角にそろえてから探す。数字が1桁なら2桁にそろえ、数字が無ければ「01」とする(手動の番号検索と同じ扱い)。
+        /// </summary>
+        public static String ExtractRearNumberString(String srcName)
+        {
+            String narrow = ChangeWide2Narrow(srcName ?? String.Empty);
+            Match last = null;
+            foreach (Match m in Regex.Matches(narrow, "[0-9]+"))
+            {
+                last = m;
+            }
+            if (last == null)
+            {
+                return ToPaddedNumberString(1);
+            }
+            return last.Value.PadLeft(2, '0');
+        }
+
         /// <summary>連番に加算数を足し、必要な桁数までゼロ埋めした文字列にする。</summary>
         public static String ToPaddedNumberString(long srcNumber, int addCount = 0)
         {

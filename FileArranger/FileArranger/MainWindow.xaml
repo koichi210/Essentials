@@ -189,6 +189,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Label Content="区切り文字：" />
@@ -200,7 +201,7 @@
                         <stc:TextBoxEx Grid.Row="0" Grid.Column="3" x:Name="rd_textBox_AddTitlePreWord" stc:Placeholder.Text="例: 第"
                                        TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown" />
                         <Label Grid.Row="0" Grid.Column="4" Content="番号検索の後部：" Margin="8,0,0,0" HorizontalAlignment="Right" />
-                        <stc:TextBoxEx Grid.Row="0" Grid.Column="5" x:Name="rd_textBox_SearchTitleLine" stc:Placeholder.Text="例: 3"
+                        <stc:TextBoxEx Grid.Row="0" Grid.Column="5" x:Name="rd_textBox_SearchTitleLine" IsEnabled="False" stc:Placeholder.Text="例: 3"
                                        TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
                                        ToolTip="元のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から(全角数字は半角とみなす)" />
 
@@ -213,9 +214,13 @@
                                         KeyDown="rd_RenameInput_KeyDown"
                                         ToolTip="番号の後ろに付ける文字列。設定値保存の時に、今の値がプルダウンの履歴に追加される" />
                         <Label Grid.Row="1" Grid.Column="4" Content="番号の検索長：" Margin="8,0,0,0" HorizontalAlignment="Right" />
-                        <stc:TextBoxEx Grid.Row="1" Grid.Column="5" x:Name="rd_textBox_SearchTitleLength" stc:Placeholder.Text="例: 2"
+                        <stc:TextBoxEx Grid.Row="1" Grid.Column="5" x:Name="rd_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2"
                                        TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
                                        ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ1になる" />
+                        <CheckBox Grid.Row="2" Grid.Column="3" Grid.ColumnSpan="3" x:Name="rd_checkBox_AutoSearchNumber" Content="番号を自動検索"
+                                  IsChecked="True" Margin="8,4,0,0" HorizontalAlignment="Right"
+                                  Checked="rd_checkBox_AutoSearchNumber_Changed" Unchecked="rd_checkBox_AutoSearchNumber_Changed"
+                                  ToolTip="オンの時、名前の後方にある数字の塊を番号にする(数字以外の文字が出てきたらそこで区切る。例: hogehoge02のまるまる02の05です → 05)。オフの時は「番号検索の後部」「番号の検索長」で指定する" />
                     </Grid>
 
                     <CheckBox Grid.Row="4" Grid.ColumnSpan="3" x:Name="rd_checkBox_FileOpen" Content="フォルダ内の先頭ファイルを開く"

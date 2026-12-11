@@ -318,5 +318,25 @@ namespace FileArranger.Tests
             Assert.AreEqual(1, Logic.GetAddCount(names, "movie_1.mp4", "_"), "一致が無ければ初期値1");
             Assert.AreEqual(1, Logic.GetAddCount(new[] { "a_b_photo", "x_y_photo" }, "a_b_photo_new", "_", true));
         }
+
+        [TestMethod]
+        public void ExtractRearNumberString_後方の数字の塊だけを取り出す()
+        {
+            Assert.AreEqual("03", Logic.ExtractRearNumberString("hogehoge02のまるまるの03です"));
+            Assert.AreEqual("103", Logic.ExtractRearNumberString("hogehogeのまるまるの103です"));
+            Assert.AreEqual("04", Logic.ExtractRearNumberString("hogehoge02のまるまるの04"));
+            Assert.AreEqual("02", Logic.ExtractRearNumberString("hogehoge02のまるまるです"));
+            Assert.AreEqual("01", Logic.ExtractRearNumberString("01のまるまるです"));
+            Assert.AreEqual("0203", Logic.ExtractRearNumberString("hogehogeのまるまるの0203です"));
+            Assert.AreEqual("05", Logic.ExtractRearNumberString("hogehogeのまるまる02の05です"));
+        }
+
+        [TestMethod]
+        public void ExtractRearNumberString_全角数字や1桁や数字なしの扱い()
+        {
+            Assert.AreEqual("12", Logic.ExtractRearNumberString("第１２話"));
+            Assert.AreEqual("05", Logic.ExtractRearNumberString("巻5"));
+            Assert.AreEqual("01", Logic.ExtractRearNumberString("数字なし"));
+        }
     }
 }
