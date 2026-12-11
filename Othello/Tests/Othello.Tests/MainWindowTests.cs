@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -64,8 +67,11 @@ namespace Othello.Tests
                 Assert.AreEqual("黒の番 (黒:2 白:2)", window.label_Status.Text);
                 Assert.IsFalse(window.menuItem_Undo.IsEnabled);
                 Assert.IsFalse(window.menuItem_Redo.IsEnabled);
-                Assert.IsTrue(window.menuItem_PP.IsChecked);
-                Assert.IsTrue(window.menuItem_ComLevel1.IsChecked);
+                Assert.IsTrue(window.menuItem_PC.IsChecked);
+                Assert.IsTrue(window.menuItem_ComLevel3.IsChecked);
+                Assert.IsTrue(window.menuItem_Start.IsEnabled);
+                Assert.IsFalse(window.menuItem_Stop.IsEnabled);
+                Assert.IsTrue(window.menuItem_TimeLimit.IsEnabled);
                 Assert.IsTrue(window.menuItem_TimeNone.IsChecked);
                 Assert.AreEqual(Visibility.Hidden, window.label_Time.Visibility);
                 window.Close();
@@ -257,8 +263,13 @@ namespace Othello.Tests
                 // 白(COM)の番: クリックは受け付けない
                 window.menuItem_ComLevel_Click(window.menuItem_ComLevel2, null);
                 Assert.IsTrue(window.menuItem_ComLevel2.IsChecked);
-                Assert.IsFalse(window.menuItem_ComLevel1.IsChecked);
+                Assert.IsFalse(window.menuItem_ComLevel3.IsChecked);
 
+                // 開始前はCOMも打たない。開始すると打つ
+                window.DoComMove();
+                Assert.AreEqual(1, window.GameMaster.History.Count);
+                window.menuItem_Start_Click(null, null);
+                Assert.IsTrue(window.IsComMovePending);
                 window.DoComMove();
                 Assert.AreEqual(StoneColor.Black, window.GameMaster.CurrentTurn);
                 Assert.AreEqual(2, window.GameMaster.History.Count);
@@ -278,15 +289,24 @@ namespace Othello.Tests
                 Assert.IsTrue(window.menuItem_Time30s.IsChecked);
                 Assert.IsFalse(window.menuItem_TimeNone.IsChecked);
                 Assert.AreEqual(Visibility.Visible, window.label_Time.Visibility);
-                Assert.AreEqual("残り時間 黒:30秒 白:30秒", window.label_Time.Text);
+                Assert.AreEqual("黒 00分30秒　白 00分30秒", window.label_Time.Text);
+                // 開始前は減らない。開始すると減り始める。対局が始まると持ち時間は変えられない
+                Assert.IsFalse(window.IsCountdownRunning);
+                window.menuItem_Start_Click(null, null);
                 Assert.IsTrue(window.IsCountdownRunning);
+                Assert.IsFalse(window.menuItem_TimeLimit.IsEnabled);
 
                 window.CountDown(1000);
-                Assert.AreEqual("残り時間 黒:29秒 白:30秒", window.label_Time.Text);
+                Assert.AreEqual("黒 00分29秒　白 00分30秒", window.label_Time.Text);
 
+                var messages = new List<string>();
+                window.Notify = messages.Add;
                 window.CountDown(29000);
                 Assert.IsFalse(window.IsCountdownRunning);
                 Assert.AreEqual("時間切れ(黒) 白の勝ち 黒:2 白:2", window.label_Status.Text);
+                Assert.AreEqual(1, messages.Count);
+                StringAssert.Contains(messages[0], "黒の負け");
+                Assert.IsTrue(window.menuItem_TimeLimit.IsEnabled);
 
                 window.menuItem_TimeLimit_Click(window.menuItem_TimeNone, null);
                 Assert.AreEqual(Visibility.Hidden, window.label_Time.Visibility);
@@ -314,6 +334,7 @@ namespace Othello.Tests
                 Assert.IsTrue(window.menuItem_Undo.IsEnabled);
 
                 // 読み込んだ後は「開始」を押してから時間が減る
+                window.Notify = _ => { };
                 window.menuItem_Start_Click(null, null);
                 window.CountDown(30000);
                 Assert.IsFalse(window.menuItem_Undo.IsEnabled);
@@ -372,7 +393,7 @@ namespace Othello.Tests
                     Assert.IsFalse(window.IsCountdownRunning);
                     window.DoComMove();
                     Assert.AreEqual(2, window.GameMaster.History.Count, "開始前はCOMが打たない");
-                    Assert.AreEqual("残り時間 黒:30秒 白:30秒", window.label_Time.Text);
+                    Assert.AreEqual("黒 00分30秒　白 00分30秒", window.label_Time.Text);
 
                     // 一手戻す/進めるで局面を見ても、開始待ちのまま
                     window.GameMaster.Undo();
@@ -393,7 +414,7 @@ namespace Othello.Tests
         }
 
         [TestMethod]
-        public void 棋譜を読み込んだ後は開始を押すまで人のクリックも受け付けない()
+        public void 棋譜を読み込んだ後は人が打つ側なら盤面のクリックで対局が始まる()
         {
             StaRunner.Run(() =>
             {
@@ -410,30 +431,342 @@ namespace Othello.Tests
                     Assert.IsTrue(window.LoadKifuText(text, false));
                     Assert.IsFalse(window.IsComMovePending);
 
-                    // 開始すると白(COM)が読み込んだ局面の続きを打ち、黒(人)の番になる
+                    // 開始するとCOMが読み込んだ局面の続きを打ち、黒(人)の番になる
                     window.menuItem_Start_Click(null, null);
                     Assert.IsTrue(window.IsComMovePending);
                     window.DoComMove();
                     Assert.AreEqual(2, window.GameMaster.History.Count);
                     Assert.AreEqual(StoneColor.Black, window.GameMaster.CurrentTurn);
 
-                    // もう一度読み込むとまた開始待ち。人(黒)の番でもクリックでは打てない
+                    // もう一度読み込むとまた開始前。COMの番なら盤面をクリックしても始まらない
                     original.TryPut(2, 2);
+                    Assert.IsTrue(window.LoadKifuText(text, false));
+                    Assert.AreEqual(StoneColor.White, window.GameMaster.CurrentTurn);
+                    Assert.IsFalse(window.HandleBoardClick(CellCenter(window, 2, 2)));
+                    Assert.AreEqual(1, window.GameMaster.History.Count);
+
+                    // 人(黒)の番の棋譜なら、盤面をクリックするだけで始まる(開始を押さなくてよい)
                     Assert.IsTrue(window.LoadKifuText(Kifu.ToText(original.History), false));
                     Assert.AreEqual(StoneColor.Black, window.GameMaster.CurrentTurn);
                     Point cell = FindValidCell(window);
-                    Assert.IsFalse(window.HandleBoardClick(cell));
-                    Assert.AreEqual(2, window.GameMaster.History.Count);
-
-                    window.menuItem_Start_Click(null, null);
                     Assert.IsTrue(window.HandleBoardClick(cell));
                     Assert.AreEqual(3, window.GameMaster.History.Count);
+                    Assert.IsTrue(window.menuItem_Stop.IsEnabled);
                 }
                 finally
                 {
                     window.Close();
                 }
             });
+        }
+
+        [TestMethod]
+        public void ストップ中は打てず持ち時間も減らず再開で続きから始まる()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = ShowWindow();
+                try
+                {
+                    window.menuItem_PlayMode_Click(window.menuItem_PP, null);
+                    window.menuItem_TimeLimit_Click(window.menuItem_Time30s, null);
+
+                    // 開始前はストップできない
+                    window.menuItem_Stop_Click(null, null);
+                    Assert.IsFalse(window.menuItem_Stop.IsEnabled);
+
+                    Point cell = FindValidCell(window);
+                    Assert.IsTrue(window.HandleBoardClick(cell));
+                    Assert.IsTrue(window.IsCountdownRunning);
+                    Assert.IsTrue(window.menuItem_Stop.IsEnabled);
+
+                    window.menuItem_Stop_Click(null, null);
+                    Assert.IsFalse(window.IsCountdownRunning);
+                    Assert.IsFalse(window.menuItem_Stop.IsEnabled);
+                    Assert.IsTrue(window.menuItem_Start.IsEnabled);
+                    Assert.AreEqual("再開(_S)", window.menuItem_Start.Header);
+                    StringAssert.Contains(window.label_Status.Text, "ストップ中");
+                    Assert.IsFalse(window.menuItem_TimeLimit.IsEnabled);
+
+                    // ストップ中は盤面をクリックしても打てない
+                    int count = window.GameMaster.History.Count;
+                    Assert.IsFalse(window.HandleBoardClick(FindValidCell(window)));
+                    Assert.AreEqual(count, window.GameMaster.History.Count);
+
+                    // 再開すると続きから(盤面は新しくならない)
+                    window.menuItem_Start_Click(null, null);
+                    Assert.AreEqual(count, window.GameMaster.History.Count);
+                    Assert.IsTrue(window.IsCountdownRunning);
+                    Assert.AreEqual("開始(_S)", window.menuItem_Start.Header);
+                    Assert.IsTrue(window.HandleBoardClick(FindValidCell(window)));
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [TestMethod]
+        public void 対局中に一手戻すと自動でストップになりCOMは打ち直さない()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = ShowWindow();
+                try
+                {
+                    window.menuItem_PlayMode_Click(window.menuItem_PC, null);
+                    Assert.IsTrue(window.HandleBoardClick(CellCenter(window, 2, 3)));
+                    Assert.IsTrue(window.IsComMovePending);
+                    window.DoComMove();
+                    Assert.AreEqual(2, window.GameMaster.History.Count);
+
+                    // COMの手を戻すと白(COM)の番になるが、ストップなのでCOMは打たない
+                    window.menuItem_Undo_Click(null, null);
+                    Assert.AreEqual(1, window.GameMaster.TurnCount);
+                    Assert.AreEqual(StoneColor.White, window.GameMaster.CurrentTurn);
+                    Assert.IsFalse(window.IsComMovePending);
+                    StringAssert.Contains(window.label_Status.Text, "ストップ中");
+
+                    // もう1手戻して人の手も取り消せる
+                    window.menuItem_Undo_Click(null, null);
+                    Assert.AreEqual(0, window.GameMaster.TurnCount);
+                    Assert.AreEqual(StoneColor.Black, window.GameMaster.CurrentTurn);
+
+                    // 進めても、ストップのまま
+                    window.menuItem_Redo_Click(null, null);
+                    Assert.AreEqual(1, window.GameMaster.TurnCount);
+                    Assert.IsFalse(window.IsComMovePending);
+
+                    // 再開すると白(COM)の番なので打つ
+                    window.menuItem_Start_Click(null, null);
+                    Assert.IsTrue(window.IsComMovePending);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [TestMethod]
+        public void リセットで開始前に戻り設定はそのまま()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow();
+                window.menuItem_ComLevel_Click(window.menuItem_ComLevel2, null);
+                window.GameMaster.TryPut(2, 3);
+                window.menuItem_Reset_Click(null, null);
+                Assert.AreEqual(0, window.GameMaster.History.Count);
+                Assert.IsTrue(window.menuItem_ComLevel2.IsChecked);
+                Assert.IsTrue(window.menuItem_PC.IsChecked);
+                Assert.IsFalse(window.menuItem_Stop.IsEnabled);
+                window.Close();
+            });
+        }
+
+        [TestMethod]
+        public void 持ち時間は対局中は変えられず終局後は変えると新しい対局になる()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = ShowWindow();
+                try
+                {
+                    window.menuItem_PlayMode_Click(window.menuItem_PP, null);
+                    window.menuItem_TimeLimit_Click(window.menuItem_Time1m, null);
+                    Assert.IsTrue(window.HandleBoardClick(FindValidCell(window)));
+
+                    // 対局中に呼ばれても設定は変わらず、チェックも元のまま
+                    window.menuItem_TimeLimit_Click(window.menuItem_Time5m, null);
+                    Assert.IsTrue(window.menuItem_Time1m.IsChecked);
+                    Assert.IsFalse(window.menuItem_Time5m.IsChecked);
+                    Assert.AreEqual("黒 01分00秒　白 01分00秒", window.label_Time.Text);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        /// <summary>
+        /// ランダムに最後まで打った対局のうち、途中でパスが出るものを探す(見つかった手順を返す)
+        /// </summary>
+        private static List<KifuMove> FindGameWithPass(out int passMoveIndex)
+        {
+            var random = new Random(12345);
+            for (int trial = 0; trial < 2000; trial++)
+            {
+                var gm = new GameMaster();
+                gm.Initialize();
+                while (!gm.IsGameEnd)
+                {
+                    bool[,] valid = gm.GetValidMoves(gm.CurrentTurn);
+                    var cells = new List<Point>();
+                    for (int y = 0; y < GameMaster.BoardSize; y++)
+                    {
+                        for (int x = 0; x < GameMaster.BoardSize; x++)
+                        {
+                            if (valid[y, x])
+                            {
+                                cells.Add(new Point(x, y));
+                            }
+                        }
+                    }
+
+                    StoneColor mover = gm.CurrentTurn;
+                    Point pick = cells[random.Next(cells.Count)];
+                    gm.TryPut((int)pick.X, (int)pick.Y);
+                    if (!gm.IsGameEnd && gm.CurrentTurn == mover)
+                    {
+                        passMoveIndex = gm.History.Count - 1;
+                        return new List<KifuMove>(gm.History);
+                    }
+                }
+            }
+
+            Assert.Fail("パスが出る対局が見つからない");
+            passMoveIndex = -1;
+            return null;
+        }
+
+        /// <summary>
+        /// historyのうち最後の1手を除いた分を読み込み、最後の1手を盤面クリックで打つ。表示されたポップアップを返す
+        /// </summary>
+        private static List<string> LoadAllButLastAndPlayLast(MainWindow window, List<KifuMove> history)
+        {
+            var messages = new List<string>();
+            window.Notify = messages.Add;
+            window.menuItem_PlayMode_Click(window.menuItem_PP, null);
+
+            var prefix = history.GetRange(0, history.Count - 1);
+            Assert.IsTrue(window.LoadKifuText(Kifu.ToText(prefix), false));
+            KifuMove last = history[history.Count - 1];
+            Assert.IsTrue(window.HandleBoardClick(CellCenter(window, last.X, last.Y)));
+            return messages;
+        }
+
+        [TestMethod]
+        public void 相手が置けずパスになるとポップアップで知らせる()
+        {
+            StaRunner.Run(() =>
+            {
+                int passIndex;
+                List<KifuMove> game = FindGameWithPass(out passIndex);
+                var history = game.GetRange(0, passIndex + 1);
+
+                var window = ShowWindow();
+                try
+                {
+                    List<string> messages = LoadAllButLastAndPlayLast(window, history);
+                    Assert.AreEqual(1, messages.Count);
+                    StringAssert.Contains(messages[0], "置くところがありません");
+                    Assert.IsFalse(window.GameMaster.IsGameEnd);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [TestMethod]
+        public void 終局すると最終結果をポップアップで知らせる()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = ShowWindow();
+                try
+                {
+                    List<string> messages = LoadAllButLastAndPlayLast(window, PlayToEnd().History);
+                    Assert.AreEqual(1, messages.Count);
+                    StringAssert.Contains(messages[0], "ゲーム終了");
+                    StringAssert.Contains(messages[0], "黒:");
+                    Assert.IsTrue(window.GameMaster.IsGameEnd);
+                    Assert.IsTrue(window.menuItem_Start.IsEnabled);
+                    Assert.IsFalse(window.menuItem_Stop.IsEnabled);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [TestMethod]
+        public void レベル4のCOMは別スレッドで考えて打つ()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = ShowWindow();
+                try
+                {
+                    window.menuItem_PlayMode_Click(window.menuItem_PC, null);
+                    window.menuItem_ComLevel_Click(window.menuItem_ComLevel4, null);
+                    Assert.IsTrue(window.HandleBoardClick(CellCenter(window, 2, 3)));
+                    // 3手目以降が先読みなので、人が打ってCOMが打ってもう一度人が打つところまで進める
+                    window.DoComMove();
+                    WaitUntil(() => window.GameMaster.History.Count >= 2);
+                    Assert.AreEqual(StoneColor.Black, window.GameMaster.CurrentTurn);
+                    Assert.IsTrue(window.HandleBoardClick(FindValidCell(window)));
+                    Assert.AreEqual(3, window.GameMaster.History.Count);
+
+                    window.DoComMove();
+                    Assert.IsTrue(window.IsThinking, "先読みは別スレッドで考え中になる");
+                    WaitUntil(() => window.GameMaster.History.Count >= 4);
+                    Assert.AreEqual(4, window.GameMaster.History.Count);
+                    Assert.IsFalse(window.IsThinking);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [TestMethod]
+        public void COMが考えている間にストップすると結果を使わず再開後に打ち直す()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = ShowWindow();
+                try
+                {
+                    window.menuItem_PlayMode_Click(window.menuItem_PC, null);
+                    window.menuItem_ComLevel_Click(window.menuItem_ComLevel5, null);
+                    Assert.IsTrue(window.HandleBoardClick(CellCenter(window, 2, 3)));
+                    window.DoComMove();
+                    WaitUntil(() => window.GameMaster.History.Count >= 2);
+                    Assert.IsTrue(window.HandleBoardClick(FindValidCell(window)));
+
+                    window.DoComMove();
+                    Assert.IsTrue(window.IsThinking);
+                    window.menuItem_Stop_Click(null, null);
+                    WaitUntil(() => !window.IsThinking);
+                    Assert.AreEqual(3, window.GameMaster.History.Count, "ストップ中に考え終わっても打たない");
+
+                    window.menuItem_Start_Click(null, null);
+                    WaitUntil(() => window.GameMaster.History.Count >= 4);
+                    Assert.AreEqual(4, window.GameMaster.History.Count);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        private static void WaitUntil(Func<bool> condition)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (!condition() && stopwatch.ElapsedMilliseconds < 15000)
+            {
+                DoEvents();
+                Thread.Sleep(10);
+            }
+            Assert.IsTrue(condition(), "時間内に条件を満たさなかった");
         }
 
         [TestMethod]

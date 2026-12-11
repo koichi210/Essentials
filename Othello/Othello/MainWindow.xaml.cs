@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -23,13 +24,26 @@ namespace Othello
             ComCom,
         }
 
+        /// <summary>
+        /// 対局の進み具合。C++版 GameState(kInit/kPlay/kStop)相当。終局・時間切れは別に判定する。
+        /// </summary>
+        private enum GamePhase
+        {
+            // 開始前(起動直後・リセット後・棋譜を読み込んだ後)。人が打つ側なら盤面をクリックすると始まる
+            Ready,
+            // 対局中
+            Playing,
+            // ストップ中(メニューのストップ・一手戻す・一手進めるで入る)。「再開」を押すまで打てず、持ち時間も減らない
+            Paused,
+        }
+
         private const int _countdownIntervalMs = 100;
         private const string _kifuFileFilter = "棋譜ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*";
 
         internal BoardRenderer BoardRenderer { get; } = new BoardRenderer();
         internal GameMaster GameMaster { get; } = new GameMaster();
-        private PlayMode _playMode = PlayMode.PlayerPlayer;
-        private int _comLevel = 1;
+        private PlayMode _playMode = PlayMode.PlayerCom;
+        private int _comLevel = 3;
 
         // 持ち時間(秒)。-1は「なし」。C++版 time_limit 相当。
         private int _timeLimitSeconds = -1;
@@ -37,9 +51,19 @@ namespace Othello
         private int _whiteTimeMs;
         // 時間切れで終局したかどうか(GameMaster.IsGameEndとは別に管理する)
         private bool _isTimedOut;
-        // 棋譜を読み込んで「開始」を待っている間はtrue。この間はCOMも打たず、人も打てず、持ち時間も減らない
-        // (以前は読み込んだ直後にCOMの番だとすぐ打ち始めていた。WinForms版のGameState.Init相当)
-        private bool _isWaitingForStart;
+        private GamePhase _phase = GamePhase.Ready;
+        // ポップアップ(パス・終局・時間切れ)を出している間はtrue。この間はCOMも打たず、持ち時間も減らない
+        private bool _isNotifying;
+        // COM(レベル4・5)が別スレッドで考えている間はtrue
+        private bool _isThinking;
+        // 考え始めた後に局面が変わった(ストップ・リセット・一手戻す等)ときに、古い結果を捨てるための番号
+        private int _thinkTicket;
+        private bool _isClosed;
+
+        /// <summary>
+        /// ポップアップの表示。既定はメッセージボックス。テストでは差し替えて、ダイアログで止まらないようにする。
+        /// </summary>
+        internal Action<string> Notify;
 
         // COMの手を少し間を置いてから打つためのタイマー(人間の手と同じ速さで即打つと
         // 何が起きたか分かりにくいため)。
@@ -58,6 +82,7 @@ namespace Othello
         {
             InitializeComponent();
 
+            Notify = message => MessageBox.Show(this, message, "オセロ", MessageBoxButton.OK, MessageBoxImage.Information);
             _comMoveTimer.Tick += ComMoveTimer_Tick;
             _countdownTimer.Tick += CountdownTimer_Tick;
 
@@ -72,6 +97,7 @@ namespace Othello
             SourceInitialized += MainWindow_SourceInitialized;
             Closed += (s, e) =>
             {
+                _isClosed = true;
                 _comMoveTimer.Stop();
                 _countdownTimer.Stop();
             };
@@ -214,7 +240,8 @@ namespace Othello
             _countdownTimer.Stop();
 
             GameMaster.Initialize();
-            _isWaitingForStart = false;
+            _phase = GamePhase.Ready;
+            _thinkTicket++;
             ResetTimeLimit();
         }
 
@@ -233,16 +260,17 @@ namespace Othello
         /// メニュー「ゲーム」→「一手戻す」。C++版 VersProc/OnMenuitemVers 相当
         /// (このプロジェクトではUndoに相当する側)。
         /// </summary>
-        private void menuItem_Undo_Click(object sender, RoutedEventArgs e)
+        internal void menuItem_Undo_Click(object sender, RoutedEventArgs e)
         {
             // 時間切れはゲーム終了なので、戻して続きを打つことはできない(メニューも無効にしてある)
             if (_isTimedOut)
             {
                 return;
             }
-            _comMoveTimer.Stop();
             if (GameMaster.Undo())
             {
+                // 戻したらCOMが勝手に打ち直さないよう、対局中ならストップにする(続けるときは「再開」)
+                PauseForEdit();
                 RedrawBoard();
             }
         }
@@ -251,15 +279,15 @@ namespace Othello
         /// メニュー「ゲーム」→「一手進める」。Undoで戻した手をやり直す(Redo)。
         /// C++版 ReVersProc/OnMenuitemRevers 相当。
         /// </summary>
-        private void menuItem_Redo_Click(object sender, RoutedEventArgs e)
+        internal void menuItem_Redo_Click(object sender, RoutedEventArgs e)
         {
             if (_isTimedOut)
             {
                 return;
             }
-            _comMoveTimer.Stop();
             if (GameMaster.Redo())
             {
+                PauseForEdit();
                 RedrawBoard();
             }
         }
@@ -280,19 +308,65 @@ namespace Othello
         }
 
         /// <summary>
-        /// メニュー「ゲーム」→「開始」。確認なしで新規対局を始める。
-        /// 棋譜を読み込んで開始待ちのときは、新しい対局で上書きせず、読み込んだ局面から対局を始める。
+        /// 一手戻す・進めるの後の状態。対局中ならストップにする(開始前はそのまま)。
+        /// 考え中のCOMの結果は、局面が変わったので捨てる。
+        /// </summary>
+        private void PauseForEdit()
+        {
+            _comMoveTimer.Stop();
+            _thinkTicket++;
+            if (_phase == GamePhase.Playing)
+            {
+                _phase = GamePhase.Paused;
+            }
+        }
+
+        /// <summary>
+        /// 終局(石が置けなくなった)または時間切れかどうか。
+        /// </summary>
+        private bool IsEnded => _isTimedOut || GameMaster.IsGameEnd;
+
+        /// <summary>
+        /// メニュー「ゲーム」→「開始」(ストップ中は「再開」)。
+        /// 開始前なら今の局面から対局を始め、ストップ中なら続きから再開する。
+        /// 終局した後は、確認なしで新しい対局を始める。対戦モード・COMレベル・持ち時間の設定はそのまま。
         /// </summary>
         internal void menuItem_Start_Click(object sender, RoutedEventArgs e)
         {
-            // 読み込んだ棋譜が終局していれば続きは無いので、いつもどおり新しい対局にする
-            if (_isWaitingForStart && !GameMaster.IsGameEnd)
+            if (IsEnded)
             {
-                _isWaitingForStart = false;
-                RedrawBoard();
+                ResetGame();
+            }
+            else if (_phase == GamePhase.Playing)
+            {
                 return;
             }
 
+            _phase = GamePhase.Playing;
+            RedrawBoard();
+        }
+
+        /// <summary>
+        /// メニュー「ゲーム」→「ストップ」。対局を一時停止する(持ち時間も止まる)。
+        /// </summary>
+        internal void menuItem_Stop_Click(object sender, RoutedEventArgs e)
+        {
+            if (_phase != GamePhase.Playing || IsEnded)
+            {
+                return;
+            }
+
+            _phase = GamePhase.Paused;
+            _comMoveTimer.Stop();
+            _thinkTicket++;
+            RedrawBoard();
+        }
+
+        /// <summary>
+        /// メニュー「ゲーム」→「リセット」。確認なしで初期局面に戻す(開始前の状態になる)。
+        /// </summary>
+        internal void menuItem_Reset_Click(object sender, RoutedEventArgs e)
+        {
             ResetGame();
             RedrawBoard();
         }
@@ -386,16 +460,32 @@ namespace Othello
             {
                 _comLevel = 3;
             }
+            else if (clicked == menuItem_ComLevel4)
+            {
+                _comLevel = 4;
+            }
+            else if (clicked == menuItem_ComLevel5)
+            {
+                _comLevel = 5;
+            }
 
-            CheckOnly(clicked, menuItem_ComLevel1, menuItem_ComLevel2, menuItem_ComLevel3);
+            CheckOnly(clicked, menuItem_ComLevel1, menuItem_ComLevel2, menuItem_ComLevel3, menuItem_ComLevel4, menuItem_ComLevel5);
         }
 
         /// <summary>
-        /// メニュー「持ち時間」。選び直したら新規対局から始める。
+        /// メニュー「持ち時間」。変えられるのは対局を始める前と終局後だけ(対局中・ストップ中はメニューがグレー)。
+        /// 開始前なら今の局面のまま残り時間だけ入れ直し、終局後なら新しい対局にする。
         /// </summary>
         internal void menuItem_TimeLimit_Click(object sender, RoutedEventArgs e)
         {
             var clicked = (MenuItem)sender;
+
+            if (_phase != GamePhase.Ready && !IsEnded)
+            {
+                // 対局中は変えられない(チェックの付き替えだけ元に戻す)
+                UpdateTimeLimitChecks();
+                return;
+            }
 
             if (clicked == menuItem_TimeNone)
             {
@@ -430,14 +520,42 @@ namespace Othello
                 _timeLimitSeconds = 900;
             }
 
-            CheckOnly(clicked, menuItem_TimeNone, menuItem_Time30s, menuItem_Time1m, menuItem_Time2m,
-                menuItem_Time3m, menuItem_Time5m, menuItem_Time10m, menuItem_Time15m);
+            UpdateTimeLimitChecks();
 
             // WinForms版のVisible=falseと同じく、非表示でも場所は空けておく(Hidden)
             label_Time.Visibility = _timeLimitSeconds >= 0 ? Visibility.Visible : Visibility.Hidden;
 
-            ResetGame();
+            if (IsEnded)
+            {
+                ResetGame();
+            }
+            else
+            {
+                ResetTimeLimit();
+            }
             RedrawBoard();
+        }
+
+        /// <summary>
+        /// 持ち時間メニューのチェックを、今の設定(_timeLimitSeconds)に合わせる。
+        /// </summary>
+        private void UpdateTimeLimitChecks()
+        {
+            MenuItem current;
+            switch (_timeLimitSeconds)
+            {
+                case 30: current = menuItem_Time30s; break;
+                case 60: current = menuItem_Time1m; break;
+                case 120: current = menuItem_Time2m; break;
+                case 180: current = menuItem_Time3m; break;
+                case 300: current = menuItem_Time5m; break;
+                case 600: current = menuItem_Time10m; break;
+                case 900: current = menuItem_Time15m; break;
+                default: current = menuItem_TimeNone; break;
+            }
+
+            CheckOnly(current, menuItem_TimeNone, menuItem_Time30s, menuItem_Time1m, menuItem_Time2m,
+                menuItem_Time3m, menuItem_Time5m, menuItem_Time10m, menuItem_Time15m);
         }
 
         /// <summary>
@@ -512,16 +630,17 @@ namespace Othello
         /// <summary>
         /// 棋譜テキストを最初から再生する(「棋譜」→「読込」のファイル読込以降の処理)。
         /// 失敗した場合や、途中の手で中断した場合(それまでの手は反映済み)はメッセージを表示する。
-        /// 読み込んだ後は「開始」を押すまで対局を始めない(開始待ち)。
+        /// 読み込んだ後は開始前の状態になる(「開始」か、人が打つ側なら盤面のクリックで、読み込んだ局面から始まる)。
         /// </summary>
         internal bool LoadKifuText(string text, bool showError = true)
         {
             _comMoveTimer.Stop();
             _countdownTimer.Stop();
+            _thinkTicket++;
 
             bool ok = Kifu.TryReplay(text, GameMaster, out string errorMessage);
             ResetTimeLimit();
-            _isWaitingForStart = true;
+            _phase = GamePhase.Ready;
 
             RedrawBoard();
 
@@ -555,7 +674,7 @@ namespace Othello
         /// </summary>
         private void MaybeTriggerComMove()
         {
-            if (!_isWaitingForStart && !GameMaster.IsGameEnd && IsComTurn(GameMaster.CurrentTurn))
+            if (_phase == GamePhase.Playing && !_isNotifying && !_isThinking && !IsEnded && IsComTurn(GameMaster.CurrentTurn))
             {
                 _comMoveTimer.Start();
             }
@@ -565,6 +684,8 @@ namespace Othello
 
         internal bool IsCountdownRunning => _countdownTimer.IsEnabled;
 
+        internal bool IsThinking => _isThinking;
+
         private void ComMoveTimer_Tick(object sender, EventArgs e)
         {
             DoComMove();
@@ -572,22 +693,137 @@ namespace Othello
 
         /// <summary>
         /// COMに一手打たせる(comMoveTimerのTick処理本体)。
+        /// レベル4・5は考えるのに時間がかかるので、別スレッドで考えさせて、決まったら打つ。
         /// </summary>
         internal void DoComMove()
         {
             _comMoveTimer.Stop();
 
-            if (_isWaitingForStart || _isTimedOut || GameMaster.IsGameEnd || !IsComTurn(GameMaster.CurrentTurn))
+            if (_phase != GamePhase.Playing || _isNotifying || _isThinking || IsEnded || !IsComTurn(GameMaster.CurrentTurn))
             {
                 return;
             }
 
-            if (ComPlayer.TryGetMove(GameMaster, GameMaster.CurrentTurn, _comLevel, out int x, out int y))
+            StoneColor color = GameMaster.CurrentTurn;
+
+            if (_comLevel >= ComPlayer.StrongMinLevel)
+            {
+                StartThinking(color);
+                return;
+            }
+
+            if (ComPlayer.TryGetMove(GameMaster, color, _comLevel, out int x, out int y))
             {
                 GameMaster.TryPut(x, y);
             }
 
+            AfterMove(color);
+        }
+
+        /// <summary>
+        /// COMの思考を別スレッドで始める(画面が固まらないように)。盤面は写しを渡すので、考えている間に
+        /// 一手戻す等で本物の盤面が変わっても影響しない。結果は局面が変わっていなければ打つ。
+        /// </summary>
+        private void StartThinking(StoneColor color)
+        {
+            _isThinking = true;
+            int ticket = _thinkTicket;
+            int level = _comLevel;
+            GameMaster snapshot = GameMaster.Clone();
+            UpdateStatusLabel();
+
+            Task.Factory.StartNew(() =>
+            {
+                int x;
+                int y;
+                bool found = ComPlayer.TryGetMove(snapshot, color, level, out x, out y);
+                Dispatcher.BeginInvoke(new Action(() => FinishThinking(ticket, color, found, x, y)));
+            });
+        }
+
+        private void FinishThinking(int ticket, StoneColor color, bool found, int x, int y)
+        {
+            _isThinking = false;
+            if (_isClosed)
+            {
+                return;
+            }
+
+            if (ticket != _thinkTicket || _phase != GamePhase.Playing || IsEnded || GameMaster.CurrentTurn != color)
+            {
+                // 考えている間に局面が変わった(ストップ・リセット・一手戻す等)ので、この結果は使わない。
+                // 再開したときにCOMがまた打てるように、改めて予約しておく
+                UpdateStatusLabel();
+                MaybeTriggerComMove();
+                return;
+            }
+
+            if (found)
+            {
+                GameMaster.TryPut(x, y);
+            }
+
+            AfterMove(color);
+        }
+
+        /// <summary>
+        /// 一手打った後の処理。盤面を描き直し、パスや終局ならポップアップで知らせる。
+        /// </summary>
+        private void AfterMove(StoneColor mover)
+        {
             RedrawBoard();
+
+            if (GameMaster.IsGameEnd)
+            {
+                GameMaster.CountStones(out int blackCount, out int whiteCount);
+                ShowPopup("ゲーム終了\n黒:" + blackCount + "　白:" + whiteCount + "\n" + GetWinnerText(blackCount, whiteCount));
+            }
+            else if (GameMaster.CurrentTurn == mover)
+            {
+                // 打った側の続けての番 = 相手は置ける場所が無くてパス
+                ShowPopup(ColorName(GameMaster.GetEnemyColor(mover)) + "は置くところがありません。\n" + ColorName(mover) + "の番が続きます。");
+            }
+        }
+
+        /// <summary>
+        /// ポップアップを出す。出している間はCOMの手も持ち時間も止め、閉じたら再開する。
+        /// </summary>
+        private void ShowPopup(string message)
+        {
+            _isNotifying = true;
+            _comMoveTimer.Stop();
+            _countdownTimer.Stop();
+            try
+            {
+                Notify(message);
+            }
+            finally
+            {
+                _isNotifying = false;
+            }
+
+            if (!_isClosed)
+            {
+                RedrawBoard();
+            }
+        }
+
+        private static string ColorName(StoneColor color)
+        {
+            return color == StoneColor.Black ? "黒" : "白";
+        }
+
+        private static string GetWinnerText(int blackCount, int whiteCount)
+        {
+            if (blackCount > whiteCount)
+            {
+                return "黒の勝ち";
+            }
+            if (whiteCount > blackCount)
+            {
+                return "白の勝ち";
+            }
+            return "引き分け";
         }
 
         /// <summary>
@@ -616,14 +852,33 @@ namespace Othello
             {
                 _countdownTimer.Stop();
                 _comMoveTimer.Stop();
+                _thinkTicket++;
                 _isTimedOut = true;
                 UpdateStatusLabel();
                 UpdateUndoRedoMenu();
+                UpdateGameMenus();
+
+                GameMaster.CountStones(out int blackCount, out int whiteCount);
+                string loser = _blackTimeMs <= 0 ? "黒" : "白";
+                ShowPopup("時間切れ\n" + loser + "の負けです。\n\nちなみに・・・黒:" + blackCount + "　白:" + whiteCount);
             }
         }
 
         // 時間切れはゲーム終了なので「一手戻す」「一手進める」は押せないようにする
         // (以前は戻せたが、残り時間が0のままなので次のカウントダウンですぐ時間切れに戻っていた)
+        /// <summary>
+        /// 開始・ストップ・持ち時間メニューの有効/無効と、開始メニューの見出し(開始/再開)を今の状態に合わせる。
+        /// </summary>
+        private void UpdateGameMenus()
+        {
+            bool ended = IsEnded;
+            menuItem_Start.IsEnabled = ended || _phase != GamePhase.Playing;
+            menuItem_Start.Header = !ended && _phase == GamePhase.Paused ? "再開(_S)" : "開始(_S)";
+            menuItem_Stop.IsEnabled = !ended && _phase == GamePhase.Playing;
+            // 持ち時間は対局を始める前(と終局後)だけ変えられる
+            menuItem_TimeLimit.IsEnabled = ended || _phase == GamePhase.Ready;
+        }
+
         private void UpdateUndoRedoMenu()
         {
             menuItem_Undo.IsEnabled = !_isTimedOut && GameMaster.CanUndo;
@@ -659,8 +914,8 @@ namespace Othello
         /// </summary>
         internal bool HandleBoardClick(Point position)
         {
-            // 棋譜を読み込んで開始待ちの間も打てない(「開始」で読み込んだ局面から始める)
-            if (_isWaitingForStart || _isTimedOut || GameMaster.IsGameEnd)
+            // ストップ中・ポップアップ表示中・終局後は打てない。開始前(Ready)は打てて、打つと対局が始まる
+            if (_phase == GamePhase.Paused || _isNotifying || IsEnded)
             {
                 return false;
             }
@@ -688,9 +943,11 @@ namespace Othello
                 return false;
             }
 
+            StoneColor mover = GameMaster.CurrentTurn;
             if (GameMaster.TryPut(x, y))
             {
-                RedrawBoard();
+                _phase = GamePhase.Playing;
+                AfterMove(mover);
                 return true;
             }
             return false;
@@ -721,22 +978,23 @@ namespace Othello
 
         /// <summary>
         /// 盤面・置ける場所のマーク・手番表示をまとめて再描画し、COMの手番なら次の一手を予約する。
-        /// 終局している場合や、これから打つのがCOMの場合は置ける場所のマークは出さない
-        /// (マークは「あなたがここに置けるよ」という案内なので)。開始待ちの間も打てないので出さない。
+        /// 置ける場所のマークは、打つ側の石の色(黒番は黒、白番は白)で出す。人でもCOMでも同じ。
+        /// 終局後とストップ中(打てない間)は出さない。
         /// </summary>
         private void RedrawBoard()
         {
-            bool showNotice = !_isWaitingForStart && !_isTimedOut && !GameMaster.IsGameEnd && !IsComTurn(GameMaster.CurrentTurn);
+            bool showNotice = _phase != GamePhase.Paused && !IsEnded;
             bool[,] validMoves = showNotice ? GameMaster.GetValidMoves(GameMaster.CurrentTurn) : null;
-            BoardRenderer.DrawField(GameMaster.Table, validMoves);
+            BoardRenderer.DrawField(GameMaster.Table, validMoves, GameMaster.CurrentTurn);
             GetDpiScale(out double scaleX, out double scaleY);
             pictureBoxField.Source = BoardImage.ToBitmapSource(BoardRenderer.Canvas, 96.0 * scaleX, 96.0 * scaleY);
             UpdateStatusLabel();
             UpdateTimeLabel();
 
             UpdateUndoRedoMenu();
+            UpdateGameMenus();
 
-            if (!_isWaitingForStart && !_isTimedOut && !GameMaster.IsGameEnd && _timeLimitSeconds >= 0)
+            if (_phase == GamePhase.Playing && !_isNotifying && !IsEnded && _timeLimitSeconds >= 0)
             {
                 _countdownTimer.Start();
             }
@@ -749,7 +1007,7 @@ namespace Othello
         }
 
         /// <summary>
-        /// 持ち時間の残りをlabel_Timeに表示する(持ち時間「なし」なら何も表示しない)。
+        /// 持ち時間の残りをlabel_Timeに1行で表示する(持ち時間「なし」なら何も表示しない)。
         /// </summary>
         private void UpdateTimeLabel()
         {
@@ -760,7 +1018,8 @@ namespace Othello
 
             int blackSec = Math.Max(0, _blackTimeMs) / 1000;
             int whiteSec = Math.Max(0, _whiteTimeMs) / 1000;
-            label_Time.Text = string.Format("残り時間 黒:{0}秒 白:{1}秒", blackSec, whiteSec);
+            label_Time.Text = string.Format("黒 {0:00}分{1:00}秒　白 {2:00}分{3:00}秒",
+                blackSec / 60, blackSec % 60, whiteSec / 60, whiteSec % 60);
         }
 
         /// <summary>
@@ -799,8 +1058,24 @@ namespace Othello
             else
             {
                 string turnName = GameMaster.CurrentTurn == StoneColor.Black ? "黒" : "白";
-                string waiting = _isWaitingForStart ? " [「開始」で続きから]" : "";
-                label_Status.Text = string.Format("{0}の番 (黒:{1} 白:{2}){3}", turnName, blackCount, whiteCount, waiting);
+                string note = "";
+                if (_phase == GamePhase.Paused)
+                {
+                    note = " [ストップ中 「再開」で続きから]";
+                }
+                else if (_phase == GamePhase.Ready && GameMaster.History.Count > 0)
+                {
+                    note = " [「開始」で続きから]";
+                }
+                else if (_phase == GamePhase.Ready && IsComTurn(GameMaster.CurrentTurn))
+                {
+                    note = " [「開始」で始める]";
+                }
+                else if (_isThinking)
+                {
+                    note = " [COM考え中…]";
+                }
+                label_Status.Text = string.Format("{0}の番 (黒:{1} 白:{2}){3}", turnName, blackCount, whiteCount, note);
             }
         }
     }

@@ -5,12 +5,15 @@
         SizeToContent="WidthAndHeight" UseLayoutRounding="True">
     <DockPanel x:Name="rootPanel">
         <!-- WPFのMenuは横幅が足りないと折り返す(WinForms版MenuStripははみ出た項目が隠れる)。
-             Menuの幅がウィンドウの初期幅(盤面200+余白24)を押し広げないよう、初期幅を224に固定する(Loaded後に解除) -->
-        <Menu x:Name="menuStrip1" DockPanel.Dock="Top" Width="224">
+             Menuの幅がウィンドウの初期幅(盤面200+座標の列14+余白24)を押し広げないよう、初期幅を238に固定する(Loaded後に解除) -->
+        <Menu x:Name="menuStrip1" DockPanel.Dock="Top" Width="238">
             <MenuItem x:Name="menuItem_Game" Header="ゲーム(_G)">
-                <MenuItem x:Name="menuItem_Start" ToolTip="確認なしで初期局面から新しい対局を始める。棋譜を読み込んだ後は、読み込んだ局面から対局を始める。対戦モード・COMレベル・持ち時間の設定はそのまま" Header="開始(_S)" Click="menuItem_Start_Click" />
-                <MenuItem x:Name="menuItem_Undo" ToolTip="直前の1手を取り消す。戻した結果がCOMの手番なら、COMがすぐに打ち直す" Header="一手戻す(_U)" Click="menuItem_Undo_Click" />
-                <MenuItem x:Name="menuItem_Redo" ToolTip="「一手戻す」で取り消した手を1手やり直す" Header="一手進める(_R)" Click="menuItem_Redo_Click" />
+                <MenuItem x:Name="menuItem_Start" ToolTip="開始前は対局を始める。ストップ中は続きから再開する(持ち時間も再び減り始める)。終局した後は新しい対局を始める。盤面をクリックして始めることもできる" Header="開始(_S)" Click="menuItem_Start_Click" />
+                <MenuItem x:Name="menuItem_Stop" ToolTip="対局を一時停止する。ストップ中は打てず、持ち時間も減らない。「再開」で続きから始める" Header="ストップ(_P)" Click="menuItem_Stop_Click" />
+                <MenuItem x:Name="menuItem_Reset" ToolTip="確認なしで初期局面に戻す。対戦モード・COMレベル・持ち時間の設定はそのまま" Header="リセット(_N)" Click="menuItem_Reset_Click" />
+                <Separator x:Name="toolStripSeparator0" />
+                <MenuItem x:Name="menuItem_Undo" ToolTip="直前の1手を取り消す。取り消すと自動でストップになるので、続けるときは「再開」を押す" Header="一手戻す(_U)" Click="menuItem_Undo_Click" />
+                <MenuItem x:Name="menuItem_Redo" ToolTip="「一手戻す」で取り消した手を1手やり直す。やり直すと自動でストップになる" Header="一手進める(_R)" Click="menuItem_Redo_Click" />
                 <Separator x:Name="toolStripSeparator1" />
                 <MenuItem x:Name="menuItem_Exit" Header="終了(_X)" Click="menuItem_Exit_Click" />
                 <Separator x:Name="toolStripSeparator2" />
@@ -18,17 +21,19 @@
                 <MenuItem x:Name="menuItem_Version" Header="バージョン情報(_A)" Click="menuItem_Version_Click" />
             </MenuItem>
             <MenuItem x:Name="menuItem_PlayMode" Header="対戦モード(_P)">
-                <MenuItem x:Name="menuItem_PP" ToolTip="選ぶと新しい対局になる" Header="人 vs 人" IsCheckable="True" IsChecked="True" Click="menuItem_PlayMode_Click" />
-                <MenuItem x:Name="menuItem_PC" ToolTip="人が黒(先手)、COMが白。選ぶと新しい対局になる" Header="人 vs COM" IsCheckable="True" Click="menuItem_PlayMode_Click" />
+                <MenuItem x:Name="menuItem_PP" ToolTip="選ぶと新しい対局になる" Header="人 vs 人" IsCheckable="True" Click="menuItem_PlayMode_Click" />
+                <MenuItem x:Name="menuItem_PC" ToolTip="人が黒(先手)、COMが白。選ぶと新しい対局になる" Header="人 vs COM" IsCheckable="True" IsChecked="True" Click="menuItem_PlayMode_Click" />
                 <MenuItem x:Name="menuItem_CP" ToolTip="COMが黒(先手)、人が白。選ぶと新しい対局になる" Header="COM vs 人" IsCheckable="True" Click="menuItem_PlayMode_Click" />
                 <MenuItem x:Name="menuItem_CC" ToolTip="選ぶと新しい対局になる" Header="COM vs COM" IsCheckable="True" Click="menuItem_PlayMode_Click" />
             </MenuItem>
             <MenuItem x:Name="menuItem_ComLevel" Header="COMレベル(_L)">
-                <MenuItem x:Name="menuItem_ComLevel1" ToolTip="盤の中心に近い手を優先する" Header="レベル1" IsCheckable="True" IsChecked="True" Click="menuItem_ComLevel_Click" />
+                <MenuItem x:Name="menuItem_ComLevel1" ToolTip="盤の中心に近い手を優先する" Header="レベル1" IsCheckable="True" Click="menuItem_ComLevel_Click" />
                 <MenuItem x:Name="menuItem_ComLevel2" ToolTip="序盤は中心寄り、中盤は返す石が少ない手、終盤は多い手を優先する" Header="レベル2" IsCheckable="True" Click="menuItem_ComLevel_Click" />
-                <MenuItem x:Name="menuItem_ComLevel3" ToolTip="打った後に周りの空きマスが少ない(開放度が低い)手を優先する" Header="レベル3" IsCheckable="True" Click="menuItem_ComLevel_Click" />
+                <MenuItem x:Name="menuItem_ComLevel3" ToolTip="打った後に周りの空きマスが少ない(開放度が低い)手を優先する" Header="レベル3" IsCheckable="True" IsChecked="True" Click="menuItem_ComLevel_Click" />
+                <MenuItem x:Name="menuItem_ComLevel4" ToolTip="数手先まで読んで、角を取り、相手の置ける場所を減らす手を選ぶ。終盤(残り8マス)は最後まで読み切る" Header="レベル4" IsCheckable="True" Click="menuItem_ComLevel_Click" />
+                <MenuItem x:Name="menuItem_ComLevel5" ToolTip="レベル4より深く読む(考えるのに1〜3秒かかることがある)。終盤(残り12マス)は最後まで読み切るので、終盤は間違えない" Header="レベル5" IsCheckable="True" Click="menuItem_ComLevel_Click" />
             </MenuItem>
-            <MenuItem x:Name="menuItem_TimeLimit" ToolTip="黒白それぞれの1局全体の持ち時間。先に0になった側の負け。選ぶと新しい対局になる" Header="持ち時間(_T)">
+            <MenuItem x:Name="menuItem_TimeLimit" ToolTip="黒白それぞれの1局全体の持ち時間。先に0になった側の負け。対局を始める前(と終局後)だけ変えられる" Header="持ち時間(_T)">
                 <MenuItem x:Name="menuItem_TimeNone" Header="なし" IsCheckable="True" IsChecked="True" Click="menuItem_TimeLimit_Click" />
                 <MenuItem x:Name="menuItem_Time30s" Header="30秒" IsCheckable="True" Click="menuItem_TimeLimit_Click" />
                 <MenuItem x:Name="menuItem_Time1m" Header="1分" IsCheckable="True" Click="menuItem_TimeLimit_Click" />
@@ -55,17 +60,59 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 盤面。初期サイズ200x200(Loaded後に固定サイズを外してウィンドウに追従させる) -->
-                <Border x:Name="boardHost" Grid.Row="0" Width="200" Height="200" Background="Transparent"
-                        MouseDown="boardHost_MouseDown" MouseUp="boardHost_MouseUp" SizeChanged="boardHost_SizeChanged">
-                    <Image x:Name="pictureBoxField" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                </Border>
+                <!-- 盤面と座標(A〜H / 1〜8)。座標の列(左)と行(上)は盤面の幅・高さに合わせて8等分するので、リサイズしてもマスとずれない -->
+                <Grid x:Name="boardArea" Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                <TextBlock x:Name="label_Status" Grid.Row="1" Width="200" Height="18" Margin="0,4,0,0"
-                           HorizontalAlignment="Left" Text="label_Status" />
+                    <Grid x:Name="columnLabels" Grid.Row="0" Grid.Column="1" Height="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
+                            <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="A" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="1" Text="B" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="2" Text="C" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="3" Text="D" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="4" Text="E" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="5" Text="F" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="6" Text="G" HorizontalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="7" Text="H" HorizontalAlignment="Center" FontSize="11" />
+                    </Grid>
+
+                    <Grid x:Name="rowLabels" Grid.Row="1" Grid.Column="0" Width="14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="1" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="1" Text="2" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="2" Text="3" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="3" Text="4" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="4" Text="5" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="5" Text="6" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="6" Text="7" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Row="7" Text="8" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="11" />
+                    </Grid>
+
+                    <!-- 盤面。初期サイズ200x200(Loaded後に固定サイズを外してウィンドウに追従させる) -->
+                    <Border x:Name="boardHost" Grid.Row="1" Grid.Column="1" Width="200" Height="200" Background="Transparent"
+                            MouseDown="boardHost_MouseDown" MouseUp="boardHost_MouseUp" SizeChanged="boardHost_SizeChanged">
+                        <Image x:Name="pictureBoxField" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                    </Border>
+                </Grid>
+
+                <TextBlock x:Name="label_Status" Grid.Row="1" Height="18" Margin="0,4,0,0"
+                           HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" Text="label_Status" />
                 <!-- 持ち時間「なし」の間は非表示(WinForms版と同じく場所は空けたまま) -->
-                <TextBlock x:Name="label_Time" Grid.Row="2" Width="200" Height="18"
-                           HorizontalAlignment="Left" Text="" Visibility="Hidden" />
+                <TextBlock x:Name="label_Time" Grid.Row="2" Height="18"
+                           HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" Text="" Visibility="Hidden" />
                 <Button x:Name="button_ReStart" ToolTip="確認のうえ初期局面に戻す。対戦モード・COMレベル・持ち時間の設定はそのまま" Grid.Row="3" Content="ReStart" Width="75" Height="23" Margin="125,6,0,0"
                         HorizontalAlignment="Left" Click="button_ReStart_Click" />
             </Grid>

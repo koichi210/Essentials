@@ -17,6 +17,11 @@ namespace Othello
         private static readonly Random _random = new Random();
 
         /// <summary>
+        /// この値以上のレベルは先読み(StrongPlayer)で打つ。考える時間が長いので、画面を止めないよう別スレッドで呼ぶ。
+        /// </summary>
+        public const int StrongMinLevel = 4;
+
+        /// <summary>
         /// colorの次の一手を決める。置ける場所が無ければfalseを返す。
         /// </summary>
         public static bool TryGetMove(GameMaster gm, StoneColor color, int level, out int x, out int y)
@@ -33,10 +38,21 @@ namespace Othello
             // 序盤2手はランダム(C++版準拠: turn_cnt <= 2)
             if (gm.TurnCount <= 2)
             {
-                Point picked = candidates[_random.Next(candidates.Count)];
+                // レベル4・5は別スレッドから呼ばれるので、Randomを同時に使わないようにする
+                Point picked;
+                lock (_random)
+                {
+                    picked = candidates[_random.Next(candidates.Count)];
+                }
                 x = picked.X;
                 y = picked.Y;
                 return true;
+            }
+
+            // レベル4・5は先読みで決める(時間がかかることがあるので、画面を止めないよう呼ぶ側で別スレッドにする)
+            if (level >= StrongMinLevel)
+            {
+                return StrongPlayer.TryGetMove(gm, color, level, out x, out y);
             }
 
             List<Point> sorted;

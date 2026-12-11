@@ -22,6 +22,9 @@ namespace Othello
         // 同時に使えないので、staticにはせずBoardRendererごとに持つ)
         private readonly Pen _gridPen = new Pen(_lineColor, _lineWidth);
         private readonly Brush _noticeBrush = new SolidBrush(Color.FromArgb(140, Color.DarkGray));
+        // 置ける場所のマークは、打つ側の石の色に合わせる(黒番は黒、白番は白)
+        private readonly Brush _blackNoticeBrush = new SolidBrush(Color.FromArgb(170, Color.Black));
+        private readonly Brush _whiteNoticeBrush = new SolidBrush(Color.FromArgb(210, Color.White));
 
         /// <summary>
         /// 現在描画中のBitmap。WinForms版のpictureBox.Image相当。
@@ -169,9 +172,10 @@ namespace Othello
         /// <summary>
         /// 盤面(格子線)と全マスの石をまとめて描画する。
         /// validMovesを渡すと、石が無く置ける(true)マスに置ける場所のマークも描画する。
+        /// noticeColorにはマークを打つ側の石の色を渡す(黒番なら黒、白番なら白のマークになる)。省略するとグレー。
         /// C++版 DrawNotice 相当。
         /// </summary>
-        public void DrawField(StoneColor[,] table, bool[,] validMoves = null)
+        public void DrawField(StoneColor[,] table, bool[,] validMoves = null, StoneColor noticeColor = StoneColor.Unknown)
         {
             if (Canvas == null)
             {
@@ -191,7 +195,7 @@ namespace Othello
 
                         if (validMoves != null && validMoves[y, x])
                         {
-                            DrawNotice(g, x, y);
+                            DrawNotice(g, x, y, noticeColor);
                         }
                     }
                 }
@@ -214,7 +218,7 @@ namespace Othello
             }
         }
 
-        private void DrawNotice(Graphics g, int cellX, int cellY)
+        private void DrawNotice(Graphics g, int cellX, int cellY, StoneColor noticeColor = StoneColor.Unknown)
         {
             GetCellRangeX(cellX, out int left, out int right);
             GetCellRangeY(cellY, out int top, out int bottom);
@@ -230,7 +234,17 @@ namespace Othello
                 noticeWidth,
                 noticeHeight);
 
-            g.FillEllipse(_noticeBrush, rect);
+            Brush brush = _noticeBrush;
+            if (noticeColor == StoneColor.Black)
+            {
+                brush = _blackNoticeBrush;
+            }
+            else if (noticeColor == StoneColor.White)
+            {
+                brush = _whiteNoticeBrush;
+            }
+
+            g.FillEllipse(brush, rect);
         }
 
         /// <summary>

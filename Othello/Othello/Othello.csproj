@@ -65,6 +65,7 @@
     </Compile>
     <Compile Include="BoardImage.cs" />
     <Compile Include="ComPlayer.cs" />
+    <Compile Include="StrongPlayer.cs" />
     <Compile Include="BoardRenderer.cs" />
     <Compile Include="GameMaster.cs" />
     <Compile Include="Kifu.cs" />
