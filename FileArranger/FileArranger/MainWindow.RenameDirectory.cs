@@ -92,7 +92,7 @@ namespace FileArranger
         // scrollToIdx: リストアップ後に表示位置を合わせる項目のインデックス
         private void ListupRenameTargetDirectory(int scrollToIdx = 0)
         {
-            String[] folders = ListupInto(rd_listView_Target, rd_label_TotalNum, "フォルダ数", rd_comboBox_RenameDir.Text,
+            String[] folders = ListupInto(rd_listView_Target, rd_label_TotalNum, rd_comboBox_RenameDir.Text,
                 Directory.GetDirectories, name => new ListViewRow(name, ""));
             if (folders == null)
             {
@@ -143,12 +143,12 @@ namespace FileArranger
         private void UpdateRenameDestNames()
         {
             List<ListViewRow> selectedRows = WpfControlHelper.GetSelectedRows(rd_listView_Target);
-            rd_label_SelectNum.Text = FormatSelectedCount(selectedRows.Count);
+            UpdateSelectedCountLabel(rd_label_TotalNum, selectedRows.Count);
 
             // 番号以外の部分は全行共通なので、ループの外で1回だけ組み立てる
             String prefix = rd_comboBox_MergeWord.Text + rd_textBox_AddTitlePreWord.Text;
             String postfix = rd_comboBox_AddTitlePostWord.Text;
-            bool autoSearch = rd_checkBox_AutoSearchNumber.IsChecked == true;
+            bool autoSearch = rd_checkBox_ManualSearchNumber.IsChecked != true;
 
             foreach (ListViewRow row in selectedRows)
             {
@@ -164,15 +164,15 @@ namespace FileArranger
             }
         }
 
-        // 「番号を自動検索」の切り替え。自動のときは手動用の後部・検索長を使えなくする
-        private void rd_checkBox_AutoSearchNumber_Changed(object sender, RoutedEventArgs e)
+        // 「番号を手動検索」の切り替え。手動のときだけ後方・検索長を使えるようにする
+        private void rd_checkBox_ManualSearchNumber_Changed(object sender, RoutedEventArgs e)
         {
-            // XAMLの読み込み中(IsChecked="True"の反映時)は他の部品がまだ無いので何もしない
+            // XAMLの読み込み中(チェックの反映時)は他の部品がまだ無いので何もしない
             if (!IsInitialized)
             {
                 return;
             }
-            bool manual = rd_checkBox_AutoSearchNumber.IsChecked != true;
+            bool manual = rd_checkBox_ManualSearchNumber.IsChecked == true;
             rd_textBox_SearchTitleLine.IsEnabled = manual;
             rd_textBox_SearchTitleLength.IsEnabled = manual;
             UpdateRenameDestNames();

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:stc="clr-namespace:StandardTemplate.Wpf"
         Title="FileArranger" Icon="FileArranger.ico"
-        Width="685" Height="675" MinWidth="516" MinHeight="388"
+        Width="800" Height="675" MinWidth="800" MinHeight="388"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style TargetType="Label">
@@ -122,11 +122,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="md_label_TotalNum" Text="フォルダ数：" />
-                            <TextBlock x:Name="md_label_SelectNum" Text="選択数：" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="md_label_TotalNum" Text="0 / 0 選択中" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="md_button_MoveTopDir" Content="トップディレクトリを移動" Width="137"
                                     Click="md_button_MoveTopDir_Click"
                                     ToolTip="選択したフォルダを、格納元直下の最上位フォルダごと格納先へ移動する。格納先に同名フォルダがあれば、名前の末尾に「_Cnt番号_日時」を付ける" />
@@ -181,51 +180,55 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="98" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="70" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="36" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Label Content="区切り文字：" />
-                            <stc:TextBoxEx x:Name="rd_textBox_SplitWord3" stc:Placeholder.Text="例: _" Width="62"
+                        <Label Grid.Row="0" Grid.Column="0" Content="区切り：" HorizontalAlignment="Right" />
+                        <Grid Grid.Row="0" Grid.Column="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" MinWidth="80" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <stc:TextBoxEx Grid.Column="0" x:Name="rd_textBox_SplitWord3" stc:Placeholder.Text="例: _" Width="44"
                                            TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
                                            ToolTip="結合文字の候補を作る時、リファレンスのフォルダ名をこの文字の最後の出現位置で切る" />
-                        </StackPanel>
-                        <Label Grid.Row="0" Grid.Column="2" Content="番号前に追加：" Margin="8,0,0,0" />
-                        <stc:TextBoxEx Grid.Row="0" Grid.Column="3" x:Name="rd_textBox_AddTitlePreWord" stc:Placeholder.Text="例: 第"
-                                       TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown" />
-                        <Label Grid.Row="0" Grid.Column="4" Content="番号検索の後部：" Margin="8,0,0,0" HorizontalAlignment="Right" />
-                        <stc:TextBoxEx Grid.Row="0" Grid.Column="5" x:Name="rd_textBox_SearchTitleLine" IsEnabled="False" stc:Placeholder.Text="例: 3"
-                                       TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
-                                       ToolTip="元のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から(全角数字は半角とみなす)" />
+                            <Label Grid.Column="1" Content="プレフィックス：" Margin="8,0,0,0" />
+                            <stc:TextBoxEx Grid.Column="2" x:Name="rd_textBox_AddTitlePreWord" stc:Placeholder.Text="例: 第" Width="44"
+                                           TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
+                                           ToolTip="番号の前に付ける文字列" />
+                            <Label Grid.Column="3" Content="サフィックス：" Margin="8,0,0,0" />
+                            <stc:ComboBoxEx Grid.Column="4" x:Name="rd_comboBox_AddTitlePostWord" HorizontalAlignment="Stretch"
+                                            KeyDown="rd_RenameInput_KeyDown"
+                                            ToolTip="番号の後ろに付ける文字列。設定値保存の時に、今の値がプルダウンの履歴に追加される" />
+                            <CheckBox Grid.Column="5" x:Name="rd_checkBox_ManualSearchNumber" Content="番号を手動検索"
+                                      IsChecked="False" Margin="12,0,0,0" VerticalAlignment="Center"
+                                      Checked="rd_checkBox_ManualSearchNumber_Changed" Unchecked="rd_checkBox_ManualSearchNumber_Changed"
+                                      ToolTip="オフの時は、名前の後方にある数字の塊を自動で番号にする(数字以外の文字が出てきたらそこで区切る。例: hogehoge02のまるまる02の05です → 05)。オンの時は「後方」「検索長」で指定する" />
+                            <Label Grid.Column="6" Content="後方：" Margin="8,0,0,0" />
+                            <stc:TextBoxEx Grid.Column="7" x:Name="rd_textBox_SearchTitleLine" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="36"
+                                           TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
+                                           ToolTip="元のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から(全角数字は半角とみなす)" />
+                            <Label Grid.Column="8" Content="検索長：" Margin="8,0,0,0" />
+                            <stc:TextBoxEx Grid.Column="9" x:Name="rd_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="44"
+                                           TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
+                                           ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ1になる" />
+                        </Grid>
 
                         <Label Grid.Row="1" Grid.Column="0" Content="結合文字：" HorizontalAlignment="Right" />
                         <stc:ComboBoxEx Grid.Row="1" Grid.Column="1" x:Name="rd_comboBox_MergeWord"
                                         DropDownOpened="rd_comboBox_MergeWord_DropDown" KeyDown="rd_RenameInput_KeyDown"
                                         ToolTip="変更後の名前の先頭部分。プルダウンには、リファレンスのフォルダ名(最後の区切り文字より前)のうち入力中の文字を含むものが出る" />
-                        <Label Grid.Row="1" Grid.Column="2" Content="番号後に追加：" Margin="8,0,0,0" />
-                        <stc:ComboBoxEx Grid.Row="1" Grid.Column="3" x:Name="rd_comboBox_AddTitlePostWord"
-                                        KeyDown="rd_RenameInput_KeyDown"
-                                        ToolTip="番号の後ろに付ける文字列。設定値保存の時に、今の値がプルダウンの履歴に追加される" />
-                        <Label Grid.Row="1" Grid.Column="4" Content="番号の検索長：" Margin="8,0,0,0" HorizontalAlignment="Right" />
-                        <stc:TextBoxEx Grid.Row="1" Grid.Column="5" x:Name="rd_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2"
-                                       TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
-                                       ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ1になる" />
-                        <CheckBox Grid.Row="2" Grid.Column="3" Grid.ColumnSpan="3" x:Name="rd_checkBox_AutoSearchNumber" Content="番号を自動検索"
-                                  IsChecked="True" Margin="8,4,0,0" HorizontalAlignment="Right"
-                                  Checked="rd_checkBox_AutoSearchNumber_Changed" Unchecked="rd_checkBox_AutoSearchNumber_Changed"
-                                  ToolTip="オンの時、名前の後方にある数字の塊を番号にする(数字以外の文字が出てきたらそこで区切る。例: hogehoge02のまるまる02の05です → 05)。オフの時は「番号検索の後部」「番号の検索長」で指定する" />
                     </Grid>
-
-                    <CheckBox Grid.Row="4" Grid.ColumnSpan="3" x:Name="rd_checkBox_FileOpen" Content="フォルダ内の先頭ファイルを開く"
-                              Margin="2,6,0,4" HorizontalAlignment="Left"
-                              ToolTip="オンの時、一覧をダブルクリックするとフォルダではなく、中の先頭ファイル(サブフォルダも含めて最初に見つかったもの)を開く" />
 
                     <stc:ListViewEx Grid.Row="5" Grid.ColumnSpan="3" x:Name="rd_listView_Target" Margin="0,0,0,4"
                               SelectionMode="Extended"
@@ -251,11 +254,13 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="rd_label_TotalNum" Text="フォルダ数：" />
-                            <TextBlock x:Name="rd_label_SelectNum" Text="選択数：" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="rd_label_TotalNum" Text="0 / 0 選択中" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="rd_checkBox_FileOpen" Content="フォルダ内の先頭ファイルを開く"
+                                      Margin="0,0,8,0" VerticalAlignment="Center"
+                                      ToolTip="オンの時、一覧をダブルクリックするとフォルダではなく、中の先頭ファイル(サブフォルダも含めて最初に見つかったもの)を開く" />
                             <Button x:Name="rd_button_RenameDirRestore" Content="復元" Width="100"
                                     Click="rd_button_RenameFolderRestore_Click"
                                     ToolTip="直前のリネームを元に戻す。押すたびに1回分さかのぼる(アプリを閉じると戻せない)" />
@@ -301,11 +306,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="sf_label_TotalNum" Text="フォルダ数：" />
-                            <TextBlock x:Name="sf_label_SelectNum" Text="選択数：" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="sf_label_TotalNum" Text="0 / 0 選択中" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="sf_button_SortRestore" Content="復元" Width="100"
                                     Click="sf_button_Sort_Restore_Click"
                                     ToolTip="直前のソートを元の名前に戻す。押すたびに1回分さかのぼる(アプリを閉じると戻せない)" />
@@ -355,11 +359,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="mf_label_TotalNum" Text="フォルダ数：" />
-                            <TextBlock x:Name="mf_label_SelectNum" Text="選択数：" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="mf_label_TotalNum" Text="0 / 0 選択中" />
                         </StackPanel>
-                        <Button Grid.Column="1" x:Name="mf_button_MoveFile" Content="ファイル移動" Width="100" VerticalAlignment="Bottom"
+                        <Button Grid.Column="1" x:Name="mf_button_MoveFile" Content="ファイル移動" Width="100" VerticalAlignment="Center"
                                 Click="mf_button_MoveFile_Click" />
                     </Grid>
                 </Grid>
@@ -410,10 +413,18 @@
                                     KeyUp="pf_comboBox_MoveDestDirName_KeyUp"
                                     ToolTip="キー入力すると、選択中の全行の移動後名称をこの値にする。Ctrl+Enterでファイル移動" />
                     <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Label Content="番号検索の後部：" />
-                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLine" stc:Placeholder.Text="例: 3" Width="46"
+                        <CheckBox x:Name="pf_checkBox_ManualSearchNumber" Content="番号を手動検索"
+                                  IsChecked="False" Margin="8,0,0,0" VerticalAlignment="Center"
+                                  Checked="pf_checkBox_ManualSearchNumber_Changed" Unchecked="pf_checkBox_ManualSearchNumber_Changed"
+                                  ToolTip="オフの時は、振り分け先のフォルダ名の後方にある数字の塊を自動で番号にする。オンの時は「後方」「検索長」で指定する" />
+                        <Label Content="後方：" Margin="8,0,0,0" />
+                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLine" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="46"
                                        KeyDown="pf_PartitionInput_KeyDown"
                                        ToolTip="振り分け先のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から。Ctrl+Enterでファイル移動" />
+                        <Label Content="検索長：" Margin="8,0,0,0" />
+                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="46"
+                                       KeyDown="pf_PartitionInput_KeyDown"
+                                       ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -425,12 +436,6 @@
                                   VerticalAlignment="Center"
                                   Checked="pf_checkBox_KeepFolderName_CheckedChanged" Unchecked="pf_checkBox_KeepFolderName_CheckedChanged"
                                   ToolTip="オンの時、移動前名称(候補に一致した既存フォルダ)がある行は、番号を付け替えずにそのフォルダ名のまま移動後名称にする(フォルダをリネームしない)。移動前名称が無い行(新規作成)は今までどおり番号付きの名前にする" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Label Content="番号の検索長：" />
-                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLength" stc:Placeholder.Text="例: 2" Width="46"
-                                       KeyDown="pf_PartitionInput_KeyDown"
-                                       ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動" />
                     </StackPanel>
 
                     <stc:ListViewEx Grid.Row="5" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"
@@ -458,11 +463,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="pf_label_TotalNum" Text="ファイル数：" />
-                            <TextBlock x:Name="pf_label_SelectNum" Text="選択数：" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="pf_label_TotalNum" Text="0 / 0 選択中" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="pf_button_ClearSelect" Content="選択クリア" Width="100"
                                     Click="pf_button_ClearSelect_Click"
                                     ToolTip="全行の移動前/移動後名称を空にする(一覧の選択状態はそのまま)" />

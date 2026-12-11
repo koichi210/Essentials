@@ -153,7 +153,7 @@ namespace FileArranger
             SaveRestore.RegisterCtrl("RenameDir", "rd_checkBox_FileOpen", rd_checkBox_FileOpen);
             SaveRestore.RegisterCtrl("RenameDir", "rd_textBox_SplitWord3", rd_textBox_SplitWord3);
             SaveRestore.RegisterCtrl("RenameDir", "rd_textBox_AddTitlePreWord", rd_textBox_AddTitlePreWord);
-            SaveRestore.RegisterCtrl("RenameDir", "rd_checkBox_AutoSearchNumber", rd_checkBox_AutoSearchNumber);
+            SaveRestore.RegisterCtrl("RenameDir", "rd_checkBox_ManualSearchNumber", rd_checkBox_ManualSearchNumber);
             SaveRestore.RegisterCtrl("RenameDir", "rd_textBox_SearchTitleLine", rd_textBox_SearchTitleLine);
             SaveRestore.RegisterCtrl("RenameDir", "rd_textBox_SearchTitleLength", rd_textBox_SearchTitleLength);
             RegisterComboHistory("RenameDir", "rd_comboBox_AddTitlePostWord", rd_comboBox_AddTitlePostWord);
@@ -167,6 +167,7 @@ namespace FileArranger
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_TargetFile", pf_textBox_TargetFile);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_ReferenceFile", pf_textBox_ReferenceFile, legacyAttrValue: "pf_textBox_RefrenceFile");
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_TargetSeparator", pf_textBox_TargetSeparator, legacyAttrValue: "pf_textBox_TargetSeprator");
+            SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_ManualSearchNumber", pf_checkBox_ManualSearchNumber);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_SearchTitleLine", pf_textBox_SearchTitleLine);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_SearchTitleLength", pf_textBox_SearchTitleLength);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_CreateNewDir", pf_checkBox_CreateNewDir);
@@ -366,9 +367,11 @@ namespace FileArranger
             return false;
         }
 
-        private static String FormatSelectedCount(int selectedCount)
+        // 「選択数 / 全体数 選択中」の表示。全体数はラベルのTagに持たせる(リストアップ時にListupIntoが更新する)
+        private static void UpdateSelectedCountLabel(TextBlock countLabel, int selectedCount)
         {
-            return "選択数：" + selectedCount.ToString();
+            int total = countLabel.Tag is int ? (int)countLabel.Tag : 0;
+            countLabel.Text = selectedCount.ToString() + " / " + total.ToString() + " 選択中";
         }
 
         // リストアップ前のフォルダ確認(showErrorPopup=falseなら、無効でもメッセージを出さずに中断する)
@@ -411,7 +414,7 @@ namespace FileArranger
 
         // リストアップ処理の共通部分。フォルダを確認し、getPathsで集めたパスを表示用の名前にして昇順で一覧に並べ、
         // 件数を表示する。makeItemで一覧に入れる項目を作る(省略時は名前そのもの)。フォルダが無効ならnullを返す
-        private static String[] ListupInto(ItemsControl listCtrl, TextBlock totalLabel, String countName,
+        private static String[] ListupInto(ItemsControl listCtrl, TextBlock totalLabel,
             String folderPath, Func<String, IEnumerable<String>> getPaths,
             Func<String, Object> makeItem = null, Boolean showErrorPopup = true)
         {
@@ -422,7 +425,8 @@ namespace FileArranger
 
             String[] names = GetSortedDisplayNames(getPaths(folderPath), folderPath);
             WpfControlUtils.SetListItems(listCtrl, names.Select(makeItem ?? (name => name)));
-            totalLabel.Text = countName + "：" + names.Length;
+            totalLabel.Tag = names.Length;
+            UpdateSelectedCountLabel(totalLabel, 0);
             return names;
         }
 

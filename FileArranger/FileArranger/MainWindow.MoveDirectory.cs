@@ -44,7 +44,7 @@ namespace FileArranger
 
         private void md_listBox_Listup_SelectedIndexChanged(object sender, SelectionChangedEventArgs e)
         {
-            md_label_SelectNum.Text = FormatSelectedCount(md_listBox_Listup.SelectedItems.Count);
+            UpdateSelectedCountLabel(md_label_TotalNum, md_listBox_Listup.SelectedItems.Count);
         }
 
         // 削除/移動の前提チェック(格納先フォルダの確保と選択有無)
@@ -129,7 +129,7 @@ namespace FileArranger
 
             // フォルダ直下にファイルが1つでもあればリストアップ。
             // EnumerateFilesは遅延列挙なので、最初の1件が見つかった時点でAny()が打ち切ってくれる
-            String[] names = ListupInto(md_listBox_Listup, md_label_TotalNum, "フォルダ数", md_textBox_SourceDir.Text,
+            String[] names = ListupInto(md_listBox_Listup, md_label_TotalNum, md_textBox_SourceDir.Text,
                 folder => Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories)
                     .Where(dir => Directory.EnumerateFiles(dir).Any()));
             if (names != null)

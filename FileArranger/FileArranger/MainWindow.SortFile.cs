@@ -13,7 +13,7 @@ namespace FileArranger
     {
         private void sf_button_Listup_TargetFile_Click(object sender, RoutedEventArgs e)
         {
-            if (ListupInto(sf_listBox_Target, sf_label_TotalNum, "フォルダ数", sf_textBox_TargetFile.Text, Directory.GetDirectories) != null)
+            if (ListupInto(sf_listBox_Target, sf_label_TotalNum, sf_textBox_TargetFile.Text, Directory.GetDirectories) != null)
             {
                 _sfListedDir = sf_textBox_TargetFile.Text;
             }
@@ -45,7 +45,7 @@ namespace FileArranger
 
         private void sf_listBox_Target_SelectedIndexChanged(object sender, SelectionChangedEventArgs e)
         {
-            sf_label_SelectNum.Text = FormatSelectedCount(sf_listBox_Target.SelectedItems.Count);
+            UpdateSelectedCountLabel(sf_label_TotalNum, sf_listBox_Target.SelectedItems.Count);
         }
 
         private void sf_listBox_Target_KeyDown(object sender, KeyEventArgs e)

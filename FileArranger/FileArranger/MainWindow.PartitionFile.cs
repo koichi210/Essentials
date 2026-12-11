@@ -41,7 +41,7 @@ namespace FileArranger
 
         private void ListupPartitionTargetFiles(bool showErrorPopup = true)
         {
-            String[] files = ListupInto(pf_listView_Target, pf_label_TotalNum, "ファイル数", pf_textBox_TargetFile.Text,
+            String[] files = ListupInto(pf_listView_Target, pf_label_TotalNum, pf_textBox_TargetFile.Text,
                 Directory.GetFiles, name => new ListViewRow(name, "", ""), showErrorPopup);
             if (files == null)
             {
@@ -56,7 +56,7 @@ namespace FileArranger
         {
             ClearPartitionMoveNames();
             List<ListViewRow> selectedRows = UpdatePartitionFileList();
-            pf_label_SelectNum.Text = FormatSelectedCount(selectedRows.Count);
+            UpdateSelectedCountLabel(pf_label_TotalNum, selectedRows.Count);
 
             // 単独ファイル選択時はコンボボックスに表示する
             if (selectedRows.Count != 0)
@@ -135,7 +135,10 @@ namespace FileArranger
 
         private String GetPartitionTargetNameWithNumber(List<String> selectedNames, String srcFolderName, String srcFileName)
         {
-            long srcNumber = _util.GetNumberFromRear(srcFolderName, pf_textBox_SearchTitleLine.Text, pf_textBox_SearchTitleLength.Text, "0");
+            // 自動なら後方の数字の塊、手動なら後方・検索長の指定どおりに番号を取る(どちらも数字が無ければ0)
+            long srcNumber = pf_checkBox_ManualSearchNumber.IsChecked == true
+                ? _util.GetNumberFromRear(srcFolderName, pf_textBox_SearchTitleLine.Text, pf_textBox_SearchTitleLength.Text, "0")
+                : Logic.ExtractRearNumber(srcFolderName, 0);
             int addCount = Logic.GetAddCount(selectedNames, srcFileName, pf_textBox_TargetSeparator.Text, true);
 
             return Logic.ReplaceRearNumber(srcFolderName, srcNumber, addCount);
@@ -353,6 +356,20 @@ namespace FileArranger
                 return;
             }
             ListupPartitionTargetFiles(false);
+        }
+
+        // 「番号を手動検索」の切り替え。手動のときだけ後方・検索長を使えるようにし、選択中の行の[移動後名称]を作り直す
+        private void pf_checkBox_ManualSearchNumber_Changed(object sender, RoutedEventArgs e)
+        {
+            // XAMLの読み込み中は他の部品がまだ無いので何もしない
+            if (!IsInitialized)
+            {
+                return;
+            }
+            bool manual = pf_checkBox_ManualSearchNumber.IsChecked == true;
+            pf_textBox_SearchTitleLine.IsEnabled = manual;
+            pf_textBox_SearchTitleLength.IsEnabled = manual;
+            pf_listView_Target_SelectedIndexChanged(sender, null);
         }
 
         // 「フォルダ名を変更しない」を切り替えたら、選択中の行の[移動後名称]を作り直す(一覧の選択はそのまま)

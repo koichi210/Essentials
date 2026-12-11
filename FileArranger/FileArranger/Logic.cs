@@ -50,6 +50,23 @@ namespace FileArranger
             return last.Value.PadLeft(2, '0');
         }
 
+        /// <summary>名前の後方にある数字の塊を数値で返す(全角数字は半角とみなす)。数字が無ければdefaultNumberを返す。</summary>
+        public static long ExtractRearNumber(String srcName, long defaultNumber)
+        {
+            String narrow = ChangeWide2Narrow(srcName ?? String.Empty);
+            Match last = null;
+            foreach (Match m in Regex.Matches(narrow, "[0-9]+"))
+            {
+                last = m;
+            }
+            long number;
+            if (last == null || !long.TryParse(last.Value, out number))
+            {
+                return defaultNumber;
+            }
+            return number;
+        }
+
         /// <summary>連番に加算数を足し、必要な桁数までゼロ埋めした文字列にする。</summary>
         public static String ToPaddedNumberString(long srcNumber, int addCount = 0)
         {

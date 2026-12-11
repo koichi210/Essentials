@@ -17,7 +17,7 @@ namespace FileArranger
 
         private void ListupMoveFileTargets()
         {
-            if (ListupInto(mf_listBox_Target, mf_label_TotalNum, "ファイル数", mf_textBox_SourceDir.Text, Directory.GetFiles) != null)
+            if (ListupInto(mf_listBox_Target, mf_label_TotalNum, mf_textBox_SourceDir.Text, Directory.GetFiles) != null)
             {
                 _mfListedDir = mf_textBox_SourceDir.Text;
             }
@@ -25,7 +25,7 @@ namespace FileArranger
 
         private void mf_listBox_Target_SelectedIndexChanged(object sender, SelectionChangedEventArgs e)
         {
-            mf_label_SelectNum.Text = FormatSelectedCount(mf_listBox_Target.SelectedItems.Count);
+            UpdateSelectedCountLabel(mf_label_TotalNum, mf_listBox_Target.SelectedItems.Count);
         }
 
         private void mf_button_MoveFile_Click(object sender, RoutedEventArgs e)

@@ -332,6 +332,16 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
+        public void ExtractRearNumber_後方の数字の塊を数値で返す_数字なしは既定値()
+        {
+            Assert.AreEqual(5L, Logic.ExtractRearNumber("hogehogeのまるまる02の05です", 0));
+            Assert.AreEqual(12L, Logic.ExtractRearNumber("第１２話", 0));
+            Assert.AreEqual(3L, Logic.ExtractRearNumber("作品_03", 0));
+            Assert.AreEqual(0L, Logic.ExtractRearNumber("数字なし", 0));
+            Assert.AreEqual(0L, Logic.ExtractRearNumber(null, 0));
+        }
+
+        [TestMethod]
         public void ExtractRearNumberString_全角数字や1桁や数字なしの扱い()
         {
             Assert.AreEqual("12", Logic.ExtractRearNumberString("第１２話"));
