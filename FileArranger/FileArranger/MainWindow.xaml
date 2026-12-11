@@ -109,7 +109,7 @@
                                     KeyDown="PathInput_KeyDown"
                                     ToolTip="移動先のフォルダ。設定値保存の時に、今の値がプルダウンの履歴に追加される。Enterでフォルダを開く" />
 
-                    <ListBox Grid.Row="3" Grid.ColumnSpan="3" x:Name="md_listBox_Listup" Margin="0,4,0,4"
+                    <stc:ListBoxEx Grid.Row="3" Grid.ColumnSpan="3" x:Name="md_listBox_Listup" Margin="0,4,0,4"
                              SelectionMode="Extended"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                              SelectionChanged="md_listBox_Listup_SelectedIndexChanged"
@@ -222,7 +222,7 @@
                               Margin="2,6,0,4" HorizontalAlignment="Left"
                               ToolTip="オンの時、一覧をダブルクリックするとフォルダではなく、中の先頭ファイル(サブフォルダも含めて最初に見つかったもの)を開く" />
 
-                    <ListView Grid.Row="5" Grid.ColumnSpan="3" x:Name="rd_listView_Target" Margin="0,0,0,4"
+                    <stc:ListViewEx Grid.Row="5" Grid.ColumnSpan="3" x:Name="rd_listView_Target" Margin="0,0,0,4"
                               SelectionMode="Extended"
                               SelectionChanged="rd_listView_Rename_SelectedIndexChanged"
                               KeyDown="rd_listView_Target_KeyDown"
@@ -239,7 +239,7 @@
                                 <GridViewColumn x:Name="rd_column_Dest" Header="変更後" DisplayMemberBinding="{Binding [1]}" />
                             </GridView>
                         </ListView.View>
-                    </ListView>
+                    </stc:ListViewEx>
 
                     <Grid Grid.Row="6" Grid.ColumnSpan="3">
                         <Grid.ColumnDefinitions>
@@ -284,7 +284,7 @@
                     <Button Grid.Row="1" Grid.Column="2" x:Name="sf_button_Listup" Content="リストアップ" Margin="6,0,0,0"
                             Click="sf_button_Listup_TargetFile_Click" />
 
-                    <ListBox Grid.Row="2" Grid.ColumnSpan="3" x:Name="sf_listBox_Target" Margin="0,4,0,4"
+                    <stc:ListBoxEx Grid.Row="2" Grid.ColumnSpan="3" x:Name="sf_listBox_Target" Margin="0,4,0,4"
                              SelectionMode="Extended"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                              SelectionChanged="sf_listBox_Target_SelectedIndexChanged"
@@ -339,7 +339,7 @@
                     <stc:TextBoxEx Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="mf_textBox_TargetDir" stc:Placeholder.Text="例: C:\Work\To"
                                    KeyDown="PathInput_KeyDown" />
 
-                    <ListBox Grid.Row="3" Grid.ColumnSpan="3" x:Name="mf_listBox_Target" Margin="0,4,0,4"
+                    <stc:ListBoxEx Grid.Row="3" Grid.ColumnSpan="3" x:Name="mf_listBox_Target" Margin="0,4,0,4"
                              SelectionMode="Extended"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                              SelectionChanged="mf_listBox_Target_SelectedIndexChanged"
@@ -428,7 +428,7 @@
                                        ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動" />
                     </StackPanel>
 
-                    <ListView Grid.Row="5" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"
+                    <stc:ListViewEx Grid.Row="5" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"
                               SelectionMode="Extended"
                               SelectionChanged="pf_listView_Target_SelectedIndexChanged"
                               KeyDown="pf_listView_Target_KeyDown"
@@ -446,7 +446,7 @@
                                 <GridViewColumn x:Name="pf_column_MoveDest" Header="移動後名称" DisplayMemberBinding="{Binding [2]}" />
                             </GridView>
                         </ListView.View>
-                    </ListView>
+                    </stc:ListViewEx>
 
                     <Grid Grid.Row="6" Grid.ColumnSpan="5">
                         <Grid.ColumnDefinitions>

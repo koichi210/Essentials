@@ -193,7 +193,7 @@
         </Grid>
 
         <!-- 2段目右: 一覧(上下左右に伸びる) -->
-        <ListBox Grid.Row="1" Grid.Column="1" x:Name="listBox" Margin="4,6,0,0" SelectionMode="Extended"
+        <stc:ListBoxEx Grid.Row="1" Grid.Column="1" x:Name="listBox" Margin="4,6,0,0" SelectionMode="Extended"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                  ToolTip="Ctrl+A: 全選択、Ctrl+C: 表示名をコピー、Ctrl+Shift+C: フルパスでコピー、Delete: 選択項目を削除(ごみ箱を経由せず元に戻せない)"
                  SelectionChanged="listBox_SelectionChanged" PreviewKeyDown="listBox_PreviewKeyDown" />

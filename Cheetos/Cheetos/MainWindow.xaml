@@ -224,7 +224,7 @@
                                        ToolTip="「座標で指定」なら下端のY座標、「サイズで指定」なら高さ(px)" />
                     </Grid>
 
-                    <ListBox Grid.Row="1" Grid.Column="1" x:Name="pt_ListBox_ListUp" Style="{StaticResource ListUp}"
+                    <stc:ListBoxEx Grid.Row="1" Grid.Column="1" x:Name="pt_ListBox_ListUp" Style="{StaticResource ListUp}"
                              SelectionChanged="pt_ListBox_ListUp_SelectedIndexChanged" MouseDoubleClick="pt_ListBox_ListUp_DoubleClick"
                              ToolTip="選択したファイルだけが処理対象(Ctrl+Aで全選択)。ダブルクリックで選択中のファイルを開く" />
 
@@ -285,7 +285,7 @@
                                 ToolTip="一覧の先頭の画像を読み込んで原点・角度を試せるプレビューを開く。OKで閉じるとその値をこの画面に反映する" />
                     </Grid>
 
-                    <ListBox Grid.Row="1" Grid.Column="1" x:Name="pr_ListBox_ListUp" Style="{StaticResource ListUp}"
+                    <stc:ListBoxEx Grid.Row="1" Grid.Column="1" x:Name="pr_ListBox_ListUp" Style="{StaticResource ListUp}"
                              ToolTip="選択したファイルだけが処理対象(Ctrl+Aで全選択)" />
 
                     <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,4,0,0">
@@ -445,7 +445,7 @@
                                        ToolTip="範囲: マージ元から結合先の同じ位置へ写す縦の範囲(px)を、1行に1つ「開始,終了」で書く。「-」は開始なら0、終了なら画像の下端の意味。開始位置: 開始位置だけを改行かカンマ区切りで並べる" />
                     </Grid>
 
-                    <ListBox Grid.Row="1" Grid.Column="1" x:Name="pm_ListBox_ListUp" Style="{StaticResource ListUp}"
+                    <stc:ListBoxEx Grid.Row="1" Grid.Column="1" x:Name="pm_ListBox_ListUp" Style="{StaticResource ListUp}"
                              SelectionChanged="pm_ListBox_ListUp_SelectedIndexChanged" MouseDoubleClick="pm_ListBox_ListUp_DoubleClick"
                              ToolTip="選択したファイルのうち、マージ先の識別子を含むものだけ処理する(Ctrl+Aで全選択)。ダブルクリックで選択中のファイルを開く" />
 

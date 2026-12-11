@@ -1,6 +1,7 @@
 <Window x:Class="EpubToPng.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:stc="clr-namespace:StandardTemplate.Wpf"
         Title="EPUB→PNG 一括変換" Height="640" Width="1040"
         Language="ja-JP" AllowDrop="True"
         Loaded="Window_Loaded"
@@ -40,7 +41,7 @@
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" Grid.Column="0" Text="変換元" VerticalAlignment="Top" Margin="0,3,6,0" />
-            <ListBox x:Name="SourceList" Grid.Row="0" Grid.Column="1" Height="120" SelectionMode="Extended"
+            <stc:ListBoxEx x:Name="SourceList" Grid.Row="0" Grid.Column="1" Height="120" SelectionMode="Extended"
                      KeyDown="SourceList_KeyDown" TabIndex="0"
                      ToolTip="ここに登録したEPUBと、フォルダ(とそのサブフォルダ)の中のEPUBを変換します。ドラッグ＆ドロップでも追加できます" />
             <StackPanel Grid.Row="0" Grid.Column="2" Margin="6,0,0,0">
@@ -85,7 +86,7 @@
         </Grid>
 
         <GroupBox Header="ログ" Margin="8,0,8,8">
-            <ListBox x:Name="LogList" BorderThickness="0" VirtualizingPanel.IsVirtualizing="True"
+            <stc:ListBoxEx x:Name="LogList" BorderThickness="0" VirtualizingPanel.IsVirtualizing="True"
                      SelectionMode="Extended" KeyDown="LogList_KeyDown" TabIndex="15">
                 <ListBox.ContextMenu>
                     <ContextMenu>
@@ -93,7 +94,7 @@
                         <MenuItem Header="ログを消去" Click="ClearLogMenu_Click" />
                     </ContextMenu>
                 </ListBox.ContextMenu>
-            </ListBox>
+            </stc:ListBoxEx>
         </GroupBox>
     </DockPanel>
 </Window>
