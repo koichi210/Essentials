@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -124,6 +125,151 @@ namespace FileArranger.Tests
 
                 Assert.IsFalse(Directory.Exists(Path.Combine(source, "A")), "一覧に出ていたフォルダを消す");
                 Assert.IsTrue(Directory.Exists(Path.Combine(other, "A")), "書き換えた欄のフォルダには触らない");
+            });
+        }
+
+        private static string[] ListedNames(MainWindow window)
+        {
+            return window.md_listBox_Listup.Items.Cast<object>().Select(item => item.ToString()).ToArray();
+        }
+
+        [TestMethod]
+        public void リストアップはファイルがあるフォルダだけで_空のフォルダは出さない()
+        {
+            string source = Path.Combine(tempDirectory, "source");
+            Directory.CreateDirectory(Path.Combine(source, @"Src\hoge\fuga"));
+            Directory.CreateDirectory(Path.Combine(source, @"Empty\Child"));
+            File.WriteAllText(Path.Combine(source, @"Src\hoge\fuga\a.txt"), "dummy");
+            File.WriteAllText(Path.Combine(source, @"root.txt"), "dummy");
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.md_textBox_SourceDir.Text = source;
+                Click(window.md_button_Listup);
+
+                CollectionAssert.AreEqual(new[] { @"Src\hoge\fuga" }, ListedNames(window));
+                Assert.AreEqual("0 / 1 選択中", window.md_label_TotalNum.Text);
+            });
+        }
+
+        [TestMethod]
+        public void 最下層からN番目を変えると上の階層を表示し_格納元直下より上には行かない()
+        {
+            string source = Path.Combine(tempDirectory, "source");
+            Directory.CreateDirectory(Path.Combine(source, @"Src\hoge\fuga"));
+            Directory.CreateDirectory(Path.Combine(source, @"Src\hoge\piyo"));
+            File.WriteAllText(Path.Combine(source, @"Src\hoge\fuga\a.txt"), "dummy");
+            File.WriteAllText(Path.Combine(source, @"Src\hoge\piyo\b.txt"), "dummy");
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.md_textBox_SourceDir.Text = source;
+                Click(window.md_button_Listup);
+                CollectionAssert.AreEqual(new[] { @"Src\hoge\fuga", @"Src\hoge\piyo" }, ListedNames(window));
+
+                window.md_textBox_LevelFromBottom.Text = "1";
+                CollectionAssert.AreEqual(new[] { @"Src\hoge" }, ListedNames(window), "同じ親はまとめて1つ");
+
+                window.md_textBox_LevelFromBottom.Text = "5";
+                CollectionAssert.AreEqual(new[] { "Src" }, ListedNames(window));
+
+                window.md_textBox_LevelFromBottom.Text = "abc";
+                CollectionAssert.AreEqual(new[] { "Src" }, ListedNames(window), "数字でなければ表示を変えない");
+
+                window.md_textBox_LevelFromBottom.Text = "0";
+                CollectionAssert.AreEqual(new[] { @"Src\hoge\fuga", @"Src\hoge\piyo" }, ListedNames(window));
+            });
+        }
+
+        [TestMethod]
+        public void 上キーと下キーでNを増減し_0より下にはしない()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                var box = window.md_textBox_LevelFromBottom;
+                Assert.AreEqual("0", box.Text, "初期値は0");
+
+                PressKey(box, System.Windows.Input.Key.Up);
+                PressKey(box, System.Windows.Input.Key.Up);
+                Assert.AreEqual("2", box.Text);
+                PressKey(box, System.Windows.Input.Key.Down);
+                PressKey(box, System.Windows.Input.Key.Down);
+                PressKey(box, System.Windows.Input.Key.Down);
+                Assert.AreEqual("0", box.Text);
+            });
+        }
+
+        [TestMethod]
+        public void 移動したフォルダとその中だけが一覧から消え_ほかは残る()
+        {
+            string source = Path.Combine(tempDirectory, "source");
+            string target = Path.Combine(tempDirectory, "target");
+            Directory.CreateDirectory(Path.Combine(source, @"A\Sub"));
+            Directory.CreateDirectory(Path.Combine(source, "AB"));
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(source, @"A\a.txt"), "dummy");
+            File.WriteAllText(Path.Combine(source, @"A\Sub\s.txt"), "dummy");
+            File.WriteAllText(Path.Combine(source, @"AB\b.txt"), "dummy");
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.md_textBox_SourceDir.Text = source;
+                window.md_comboBox_TargetDir.Text = target;
+                Click(window.md_button_Listup);
+                CollectionAssert.AreEquivalent(new[] { "A", @"A\Sub", "AB" }, ListedNames(window));
+
+                window.md_listBox_Listup.SelectedItems.Add("A");
+                Click(window.md_button_MoveSubDir);
+
+                Assert.IsTrue(File.Exists(Path.Combine(target, @"A\Sub\s.txt")));
+                CollectionAssert.AreEqual(new[] { "AB" }, ListedNames(window));
+                Assert.AreEqual("0 / 1 選択中", window.md_label_TotalNum.Text);
+            });
+        }
+
+        private static void PressKey(UIElement target, System.Windows.Input.Key key)
+        {
+            var source = new System.Windows.Interop.HwndSource(0, 0, 0, 0, 0, "test", IntPtr.Zero);
+            try
+            {
+                var args = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, key)
+                {
+                    RoutedEvent = UIElement.PreviewKeyDownEvent
+                };
+                target.RaiseEvent(args);
+            }
+            finally
+            {
+                source.Dispose();
+            }
+        }
+
+        [TestMethod]
+        public void N番目で表示した階層のフォルダをサブディレクトリ移動で格納先へ移す()
+        {
+            string source = Path.Combine(tempDirectory, "source");
+            string target = Path.Combine(tempDirectory, "target");
+            Directory.CreateDirectory(Path.Combine(source, @"Src\hoge\fuga"));
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(source, @"Src\hoge\fuga\a.txt"), "dummy");
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.md_textBox_SourceDir.Text = source;
+                window.md_comboBox_TargetDir.Text = target;
+                Click(window.md_button_Listup);
+                window.md_textBox_LevelFromBottom.Text = "1";
+                window.md_listBox_Listup.SelectAll();
+                Click(window.md_button_MoveSubDir);
+
+                Assert.IsTrue(File.Exists(Path.Combine(target, @"hoge\fuga\a.txt")), "表示していた hoge ごと移動する");
+                Assert.IsTrue(Directory.Exists(Path.Combine(source, "Src")), "表示より上の階層は残る");
+                Assert.AreEqual(0, window.md_listBox_Listup.Items.Count, "移動後に空になったフォルダは一覧に残らない");
             });
         }
     }

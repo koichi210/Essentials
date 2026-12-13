@@ -348,5 +348,55 @@ namespace FileArranger.Tests
             Assert.AreEqual("05", Logic.ExtractRearNumberString("巻5"));
             Assert.AreEqual("01", Logic.ExtractRearNumberString("数字なし"));
         }
+
+        // ------------------------------------------------------------------
+        // MatchesAnyWord（結合文字プルダウンのOR検索）
+        // ------------------------------------------------------------------
+
+        [TestMethod]
+        public void MatchesAnyWord_どれか1語でも含めばtrue()
+        {
+            Assert.IsTrue(Logic.MatchesAnyWord("photo", "music photo"));
+            Assert.IsTrue(Logic.MatchesAnyWord("photo", "xyz　PHO"), "全角スペース区切り・大文字小文字の違いも可");
+            Assert.IsFalse(Logic.MatchesAnyWord("photo", "music movie"));
+        }
+
+        [TestMethod]
+        public void MatchesAnyWord_空やスペースだけならすべてtrue()
+        {
+            Assert.IsTrue(Logic.MatchesAnyWord("photo", ""));
+            Assert.IsTrue(Logic.MatchesAnyWord("photo", "  　 "));
+            Assert.IsTrue(Logic.MatchesAnyWord("photo", null));
+        }
+
+        // ------------------------------------------------------------------
+        // GetAncestorName / GetNamesAtLevel（最下層からN番目を表示）
+        // ------------------------------------------------------------------
+
+        [TestMethod]
+        public void GetAncestorName_N個上の階層にし_格納元直下で止まる()
+        {
+            Assert.AreEqual(@"Src\hoge\fuga", Logic.GetAncestorName(@"Src\hoge\fuga", 0));
+            Assert.AreEqual(@"Src\hoge", Logic.GetAncestorName(@"Src\hoge\fuga", 1));
+            Assert.AreEqual("Src", Logic.GetAncestorName(@"Src\hoge\fuga", 2));
+            Assert.AreEqual("Src", Logic.GetAncestorName(@"Src\hoge\fuga", 10));
+            Assert.AreEqual("Src", Logic.GetAncestorName("Src", 1));
+        }
+
+        [TestMethod]
+        public void IsSameOrUnder_同じフォルダかその中ならtrue()
+        {
+            Assert.IsTrue(Logic.IsSameOrUnder(@"A\B", "A"));
+            Assert.IsTrue(Logic.IsSameOrUnder("a", "A"));
+            Assert.IsFalse(Logic.IsSameOrUnder("AB", "A"), "名前の先頭が同じだけの別フォルダは対象外");
+            Assert.IsFalse(Logic.IsSameOrUnder("A", @"A\B"));
+        }
+
+        [TestMethod]
+        public void GetNamesAtLevel_重複をまとめて昇順に並べる()
+        {
+            CollectionAssert.AreEqual(new[] { @"A\x", @"B\y" },
+                Logic.GetNamesAtLevel(new[] { @"B\y\2", @"A\x\1", @"a\X\2" }, 1)); // 大文字小文字だけの違いも同じフォルダ
+        }
     }
 }

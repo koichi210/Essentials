@@ -98,6 +98,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -114,15 +115,26 @@
                                     KeyDown="PathInput_KeyDown"
                                     ToolTip="移動先のフォルダ。設定値保存の時に、今の値がプルダウンの履歴に追加される。Enterでフォルダを開く" />
 
-                    <stc:ListBoxEx Grid.Row="3" Grid.ColumnSpan="3" x:Name="md_listBox_Listup" Margin="0,4,0,4"
+                    <Label Grid.Row="3" Grid.Column="0" Content="表示階層：" />
+                    <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="最下層から" VerticalAlignment="Center" />
+                        <stc:TextBoxEx x:Name="md_textBox_LevelFromBottom" Text="0" Width="40" Margin="6,0,6,0"
+                                       HorizontalContentAlignment="Right"
+                                       PreviewKeyDown="md_textBox_LevelFromBottom_PreviewKeyDown"
+                                       TextChanged="md_textBox_LevelFromBottom_TextChanged"
+                                       ToolTip="0で最下層(ファイルがあるフォルダそのもの)、1でその1つ上の階層を一覧に出す。↑↓キーで増減、変えるとすぐ一覧が切り替わる。格納元直下より上には行かない" />
+                        <TextBlock Text="番目を表示" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <stc:ListBoxEx Grid.Row="4" Grid.ColumnSpan="3" x:Name="md_listBox_Listup" Margin="0,4,0,4"
                              SelectionMode="Extended"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                              SelectionChanged="md_listBox_Listup_SelectedIndexChanged"
                              KeyDown="md_listBox_Listup_KeyDown"
                              MouseDoubleClick="md_listBox_Listup_MouseDoubleClick"
-                             ToolTip="格納元以下(サブフォルダも含む)で、直下にファイルがあるフォルダの一覧。Ctrl+Aで全選択、Enterでサブディレクトリを移動、ダブルクリックでフォルダを開く" />
+                             ToolTip="格納元以下(サブフォルダも含む)で、直下にファイルがあるフォルダ(表示階層が1以上ならその上の階層)の一覧。Ctrl+Aで全選択、Enterでサブディレクトリを移動、ダブルクリックでフォルダを開く" />
 
-                    <Grid Grid.Row="4" Grid.ColumnSpan="3">
+                    <Grid Grid.Row="5" Grid.ColumnSpan="3">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -131,12 +143,9 @@
                             <TextBlock x:Name="md_label_TotalNum" Text="0 / 0 選択中" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="md_button_MoveTopDir" Content="トップディレクトリを移動" Width="137"
-                                    Click="md_button_MoveTopDir_Click"
-                                    ToolTip="選択したフォルダを、格納元直下の最上位フォルダごと格納先へ移動する。格納先に同名フォルダがあれば、名前の末尾に「_Cnt番号_日時」を付ける" />
-                            <Button x:Name="md_button_MoveSubDir" Content="サブディレクトリを移動" Width="137" Margin="6,0,0,0"
+                            <Button x:Name="md_button_MoveSubDir" Content="サブディレクトリを移動" Width="137"
                                     Click="md_button_MoveSubDir_Click"
-                                    ToolTip="選択したフォルダそのものを格納先の直下へ移動する(途中の階層は持っていかない)。格納先に同名フォルダがあれば、名前の末尾に「_Cnt番号_日時」を付ける" />
+                                    ToolTip="一覧で選択したフォルダ(表示されているパス)を格納先の直下へ移動する(途中の階層は持っていかない)。格納先に同名フォルダがあれば、名前の末尾に「_Cnt番号_日時」を付ける" />
                             <Button x:Name="md_button_Delete" Content="削除" Width="100" Margin="6,0,0,0"
                                     Click="md_button_Delete_Click"
                                     ToolTip="選択したフォルダを中身ごと削除する(実行前に確認が出る)。ごみ箱には入らない" />

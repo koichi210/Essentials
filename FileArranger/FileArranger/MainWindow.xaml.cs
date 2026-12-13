@@ -53,6 +53,9 @@ namespace FileArranger
         private String _sfListedDir = "";
         private String _mfListedDir = "";
         private String _pfListedDir = "";
+        // フォルダ移動タブでリストアップした「ファイルがあるフォルダ」(格納元からの相対パス)。
+        // 「最下層から N 番目を表示」を変えたときは、ディスクを読み直さずにここから表示を作り直す
+        private String[] _mdFolderNames = new String[0];
 
         // 削除前の確認(はい/いいえ)。テストでは差し替えて、確認の文言と答えを確かめる
         internal Func<String, Boolean> ConfirmDelete { get; set; } = text =>
@@ -253,6 +256,7 @@ namespace FileArranger
             // (フォルダ移動/ファイル移動タブの一覧も、読み込んだ格納元とは別のフォルダの中身になってしまうので消す。
             //  残したままだと、一覧の名前を新しい格納元に付け足したパスを削除・移動してしまう)
             md_listBox_Listup.Items.Clear();
+            _mdFolderNames = new String[0];
             mf_listBox_Target.Items.Clear();
             sf_listBox_Target.Items.Clear();
             rd_listView_Target.Items.Clear();

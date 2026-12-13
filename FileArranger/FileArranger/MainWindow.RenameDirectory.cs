@@ -111,13 +111,18 @@ namespace FileArranger
 
         public void UpdateRenameComboBox()
         {
+            // いったん絞り込みなしで候補を入れ、入力中の文字をスペースで区切ってOR検索で絞り込む
+            // (どれか1語でも含む候補は全部出す。共通部品の絞り込みは入力全体の部分一致なので使わない)
+            String query = rd_comboBox_MergeWord.Text;
             WpfControlUtils.SetComboBoxFromArraySubString(
                 rd_comboBox_MergeWord,
                 ReferenceCandidateFolders,
                 rd_textBox_ExistItemDir.Text.Length + 1,
                 rd_textBox_SplitWord3.Text,
-                rd_comboBox_MergeWord.Text,
+                String.Empty,
                 true);
+            WpfControlUtils.SetItemsKeepText(rd_comboBox_MergeWord,
+                WpfControlUtils.GetItems(rd_comboBox_MergeWord).Where(item => Logic.MatchesAnyWord(item, query)));
         }
 
         private void rd_listView_Rename_SelectedIndexChanged(object sender, SelectionChangedEventArgs e)

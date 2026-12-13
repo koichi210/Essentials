@@ -91,5 +91,33 @@ namespace FileArranger.Tests
         {
             CollectionAssert.AreEqual(new[] { "Folder02" }, RenameOnlyFolder("Folder01", "Folder02"));
         }
+
+        [TestMethod]
+        public void 結合文字のプルダウンはスペース区切りのどれか1語でも含む候補を全部出す()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.rd_textBox_ExistItemDir.Text = @"D:\ref";
+                window.rd_textBox_SplitWord3.Text = "_";
+                window.ReferenceCandidateFolders = new[] { @"D:\ref\photo_01", @"D:\ref\music_02", @"D:\ref\graph_03", @"D:\ref\movie_04" };
+
+                // OR: photo か MOVIE のどちらかを含むもの(全角スペース区切りも、大文字小文字の違いも可)
+                window.rd_comboBox_MergeWord.Text = "photo　MOVIE";
+                window.UpdateRenameComboBox();
+                CollectionAssert.AreEqual(new object[] { "movie", "photo" }, window.rd_comboBox_MergeWord.Items.Cast<object>().ToArray());
+                Assert.AreEqual("photo　MOVIE", window.rd_comboBox_MergeWord.Text, "入力中の文字は残す");
+
+                // 1語ならその語を含むもの(ph → photo と graph)
+                window.rd_comboBox_MergeWord.Text = "ph";
+                window.UpdateRenameComboBox();
+                CollectionAssert.AreEqual(new object[] { "graph", "photo" }, window.rd_comboBox_MergeWord.Items.Cast<object>().ToArray());
+
+                // 空なら全部
+                window.rd_comboBox_MergeWord.Text = "";
+                window.UpdateRenameComboBox();
+                Assert.AreEqual(4, window.rd_comboBox_MergeWord.Items.Count);
+            });
+        }
     }
 }

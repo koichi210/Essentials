@@ -91,6 +91,7 @@
     <Compile Include="MainWindow.PartitionFile.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="DirectoryScanner.cs" />
     <Compile Include="FileSorter.cs" />
     <Compile Include="ProcessMemoryExtensions.cs" />
     <Compile Include="ListViewRow.cs" />

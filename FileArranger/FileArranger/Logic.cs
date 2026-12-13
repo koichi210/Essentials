@@ -186,5 +186,50 @@ namespace FileArranger
                 .Where(newItem => !existingArray.Any(existingItem => existingItem.IndexOf(newItem) != -1))
                 .ToArray();
         }
+
+        /// <summary>
+        /// 検索文字をスペース(半角・全角)で区切り、どれか1語でも含んでいれば true（OR検索。大文字小文字は区別しない）。
+        /// 検索文字が空・スペースだけなら、すべて true。
+        /// </summary>
+        public static Boolean MatchesAnyWord(String value, String query)
+        {
+            String[] words = (query ?? String.Empty).Split(new[] { ' ', '　' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0)
+            {
+                return true;
+            }
+            return words.Any(word => value.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        /// <summary>
+        /// 格納元からの相対パス(「A\B\C」)を、末尾から levelsUp 個上の階層にする（0ならそのまま、1なら「A\B」）。
+        /// 格納元より上には行かず、いちばん上は格納元直下のフォルダ（「A」）で止まる。
+        /// </summary>
+        public static String GetAncestorName(String relativeName, int levelsUp)
+        {
+            String[] parts = relativeName.Split('\\');
+            int keep = Math.Max(1, parts.Length - Math.Max(0, levelsUp));
+            return String.Join("\\", parts, 0, keep);
+        }
+
+        /// <summary>
+        /// 相対パス name が folder そのもの、または folder の中にあれば true（「A\B」は「A」の中。「AB」は「A」の中ではない）。
+        /// </summary>
+        public static Boolean IsSameOrUnder(String name, String folder)
+        {
+            return String.Equals(name, folder, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 一覧の各名前を levelsUp 個上の階層にし、重複を除いて昇順に並べる（フォルダ移動タブの「最下層からN番目を表示」）。
+        /// </summary>
+        public static String[] GetNamesAtLevel(IEnumerable<String> relativeNames, int levelsUp)
+        {
+            String[] names = relativeNames.Select(name => GetAncestorName(name, levelsUp))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            Array.Sort(names, StringComparer.CurrentCulture);
+            return names;
+        }
     }
 }

@@ -18,19 +18,50 @@ namespace FileArranger
             ListupMoveDirectory();
         }
 
-        private void md_button_MoveTopDir_Click(object sender, RoutedEventArgs e)
-        {
-            MoveSelectedDirectories(true);
-        }
-
         private void md_button_MoveSubDir_Click(object sender, RoutedEventArgs e)
         {
-            MoveSelectedDirectories(false);
+            MoveSelectedDirectories();
         }
 
         private void md_listBox_Listup_KeyDown(object sender, KeyEventArgs e)
         {
-            HandleListBoxKeyDown(md_listBox_Listup, e, () => MoveSelectedDirectories(false));
+            HandleListBoxKeyDown(md_listBox_Listup, e, MoveSelectedDirectories);
+        }
+
+        // 「最下層から N 番目を表示」の N。数字でなければ null
+        private int? GetLevelFromBottom()
+        {
+            int level;
+            if (int.TryParse(md_textBox_LevelFromBottom.Text.Trim(), out level) && level >= 0)
+            {
+                return level;
+            }
+            return null;
+        }
+
+        // ↑↓キーで N を増減する(0未満にはしない)
+        private void md_textBox_LevelFromBottom_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Up && e.Key != Key.Down)
+            {
+                return;
+            }
+            int level = GetLevelFromBottom() ?? 0;
+            level = Math.Max(0, level + (e.Key == Key.Up ? 1 : -1));
+            md_textBox_LevelFromBottom.Text = level.ToString();
+            md_textBox_LevelFromBottom.CaretIndex = md_textBox_LevelFromBottom.Text.Length;
+            e.Handled = true;
+        }
+
+        // N が変わったら、ディスクを読み直さずに、リストアップ済みの一覧から表示だけ作り直す
+        private void md_textBox_LevelFromBottom_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            // XAMLの読み込み中は他の部品がまだ無いので何もしない
+            if (!IsInitialized || GetLevelFromBottom() == null)
+            {
+                return;
+            }
+            ShowMoveDirectoryList(false);
         }
 
         private void md_listBox_Listup_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -79,13 +110,14 @@ namespace FileArranger
                 Directory.Delete(deletePath, true);
             }
 
-            // リストを更新
-            ListupMoveDirectory();
+            // リストを更新(ディスクは読み直さず、消えたフォルダを一覧から外すだけ)
+            RemoveGoneFolders(selectedNames);
         }
 
-        // 選択したフォルダを移動先へ移動する(WinForms版Move_Directory)。
-        // isMoveTopDir=trueなら最上位のフォルダごと、falseなら末端のフォルダだけを移動する
-        private void MoveSelectedDirectories(Boolean isMoveTopDir)
+        // 選択したフォルダ(一覧に表示されているパス)を移動先へ移動する(WinForms版Move_Directory)。
+        // 途中の階層は持っていかず、末尾のフォルダ名だけで移動先の直下に置く。
+        // 以前あった「トップディレクトリを移動」は、「最下層から N 番目を表示」で上の階層を表示して移動する形に置き換えた
+        private void MoveSelectedDirectories()
         {
             if (!CanOperateSelectedDirectories())
             {
@@ -95,15 +127,10 @@ namespace FileArranger
             List<String> selectedNames = WpfControlUtils.GetSelectedNames(md_listBox_Listup);
             for (int i = 0; i < selectedNames.Count; i++)
             {
-                // 最上位フォルダごと移動する時は、格納元直下のフォルダ名をそのまま移動先でも使う。
-                // 選択したフォルダだけ移動する時は、途中の階層を持っていかず末尾のフォルダ名だけにする
-                String sourceTargetName = isMoveTopDir ? _fio.GetFirstPathName(selectedNames[i]) : selectedNames[i];
-                String destTargetName = isMoveTopDir ? sourceTargetName : _fio.GetLastPathName(selectedNames[i]);
+                String sourcePath = Path.Combine(_mdListedDir, selectedNames[i]);
+                String destPath = Path.Combine(md_comboBox_TargetDir.Text, _fio.GetLastPathName(selectedNames[i]));
 
-                String sourcePath = Path.Combine(_mdListedDir, sourceTargetName);
-                String destPath = Path.Combine(md_comboBox_TargetDir.Text, destTargetName);
-
-                // Top階層ごと移動した場合などで、すでにDirectoryが存在しないケースをcare
+                // 親フォルダ("A")と子フォルダ("A\B")を両方選んだ場合など、先に移動して存在しないケースをcare
                 if (!Directory.Exists(sourcePath))
                 {
                     continue;
@@ -115,30 +142,55 @@ namespace FileArranger
                 _fio.MoveDirectory(sourcePath, destPath);
             }
 
-            // リストを更新
-            ListupMoveDirectory(true);
+            // リストを更新(ディスクは読み直さず、移動したフォルダを一覧から外すだけ)
+            RemoveGoneFolders(selectedNames);
+        }
+
+        // 移動・削除のあとの一覧の更新。格納元を全部読み直すと NAS では1フォルダ約8msかかり、
+        // 数千フォルダあると1回ごとに何十秒も待たされるので、操作したフォルダ(と、その中のフォルダ)だけを一覧から外す。
+        // 移動・削除に失敗してまだ残っているフォルダは外さない
+        private void RemoveGoneFolders(IEnumerable<String> operatedNames)
+        {
+            List<String> goneNames = operatedNames
+                .Where(name => !Directory.Exists(Path.Combine(_mdListedDir, name)))
+                .ToList();
+            _mdFolderNames = _mdFolderNames
+                .Where(name => !goneNames.Any(gone => Logic.IsSameOrUnder(name, gone)))
+                .ToArray();
+            ShowMoveDirectoryList(true);
         }
 
         private void ListupMoveDirectory(Boolean keepScrollPosition = false)
         {
             // フォルダパスの末尾に'\\'があったら削除
             md_textBox_SourceDir.Text = md_textBox_SourceDir.Text.TrimEnd('\\', '/');
+            String sourceDir = md_textBox_SourceDir.Text;
+            if (!IsValidFolderPath(sourceDir))
+            {
+                return;
+            }
 
+            // フォルダ直下にファイルが1つでもあるフォルダだけを集める(空のフォルダは出さない。
+            // 出すと、サブディレクトリを移動したあとの抜け殻が一覧に残り続けるため)
+            _mdFolderNames = GetSortedDisplayNames(DirectoryScanner.GetFoldersWithFiles(sourceDir), sourceDir);
+            _mdListedDir = sourceDir;
+
+            ShowMoveDirectoryList(keepScrollPosition);
+        }
+
+        // リストアップ済みのフォルダ(_mdFolderNames)を「最下層から N 番目」の階層にして一覧に出す
+        private void ShowMoveDirectoryList(Boolean keepScrollPosition)
+        {
             ScrollViewer scroller = FindScrollViewer(md_listBox_Listup);
             double scrollBarPos = (keepScrollPosition && scroller != null) ? scroller.VerticalOffset : 0;
 
-            // フォルダ直下にファイルが1つでもあればリストアップ。
-            // EnumerateFilesは遅延列挙なので、最初の1件が見つかった時点でAny()が打ち切ってくれる
-            String[] names = ListupInto(md_listBox_Listup, md_label_TotalNum, md_textBox_SourceDir.Text,
-                folder => Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories)
-                    .Where(dir => Directory.EnumerateFiles(dir).Any()));
-            if (names != null)
-            {
-                _mdListedDir = md_textBox_SourceDir.Text;
-            }
+            String[] names = Logic.GetNamesAtLevel(_mdFolderNames, GetLevelFromBottom() ?? 0);
+            WpfControlUtils.SetListItems(md_listBox_Listup, names);
+            md_label_TotalNum.Tag = names.Length;
+            UpdateSelectedCountLabel(md_label_TotalNum, 0);
 
             // スクロール位置を戻す(WinForms版のTopIndex相当)
-            if (names != null && scroller != null)
+            if (scroller != null)
             {
                 md_listBox_Listup.UpdateLayout();
                 scroller.ScrollToVerticalOffset(scrollBarPos);
