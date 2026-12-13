@@ -18,6 +18,7 @@ namespace LightLauncher
         private static void Main(string[] args)
         {
             bool tray = HasArg(args, "tray");
+            StandardTemplate.WinFormsDarkTheme.Install("LightLauncher");
             bool exit = HasArg(args, "exit");
 
             using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LightLauncher.Show");

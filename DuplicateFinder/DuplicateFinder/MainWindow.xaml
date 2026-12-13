@@ -77,7 +77,18 @@
             <Button x:Name="ApplyRuleButton" Content="適用(_A)" Padding="10,3" Margin="6,0,0,0" Click="ApplyRuleButton_Click"
                     ToolTip="各グループで1件だけ残し、残りすべてに削除チェックを付けます" />
             <Button x:Name="ClearMarksButton" Content="チェックをすべて外す" Padding="10,3" Margin="6,0,0,0" Click="ClearMarksButton_Click" />
-            <TextBlock x:Name="MarkedSummaryText" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="#A00000" />
+            <TextBlock x:Name="MarkedSummaryText" VerticalAlignment="Center" Margin="16,0,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="#A00000" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="True">
+                                <Setter Property="Foreground" Value="#FF9E9E" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
 
             <Button x:Name="DeleteButton" DockPanel.Dock="Right" Content="チェックしたファイルを削除(_D)" Padding="12,3" Click="DeleteButton_Click" />
             <CheckBox x:Name="RecycleCheck" DockPanel.Dock="Right" Content="ごみ箱へ移動" VerticalAlignment="Center" Margin="0,0,10,0"
@@ -108,6 +119,14 @@
                             <Setter Property="Background" Value="#FFE4E4" />
                             <Setter Property="Foreground" Value="#A00000" />
                         </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMarked}" Value="True" />
+                                <Condition Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Background" Value="#4A2626" />
+                            <Setter Property="Foreground" Value="#FF9E9E" />
+                        </MultiDataTrigger>
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>

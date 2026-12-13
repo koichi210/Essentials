@@ -143,6 +143,9 @@
     <Compile Include="..\..\_Common\Wpf\WpfDataFolderMenu.cs">
       <Link>_Common\Wpf\WpfDataFolderMenu.cs</Link>
     </Compile>
+    <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs">
+      <Link>_Common\Wpf\WpfDarkTheme.cs</Link>
+    </Compile>
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />

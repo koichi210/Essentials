@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using Launcher.Services;
+using StandardTemplate;
 
 namespace LightLauncher
 {
@@ -58,6 +59,7 @@ namespace LightLauncher
             _view.MenuButtonClicked += p => ShowMenu(CreateAppMenu(false), p);
             _view.DropRequested += Drop;
             Controls.Add(_view);
+            WinFormsDarkTheme.Attach(this);
 
             _pollTimer = new Timer { Interval = (int)_pollInterval.TotalMilliseconds };
             _pollTimer.Tick += (s, e) => ReloadIfChanged();
@@ -482,6 +484,7 @@ namespace LightLauncher
 
         private void ShowMenu(ContextMenuStrip menu, Point screen)
         {
+            WinFormsDarkTheme.ApplyMenu(menu);
             _menuOpen = true;
             menu.Closed += (s, e) =>
             {
@@ -599,6 +602,8 @@ namespace LightLauncher
             var hideAfterLaunch = new ToolStripMenuItem("起動したら隠す（Ctrl+クリックなら隠さない）");
             var hotkey = Item(HotkeyMenuText(), ChangeHotkey);
             var startup = new ToolStripMenuItem("PC 起動時に自動で起動する");
+            var darkMode = new ToolStripMenuItem("ダークモード");
+            darkMode.Click += (s, e) => WinFormsDarkTheme.SetDark(!WinFormsDarkTheme.IsDark);
             startup.Click += (s, e) => ToggleStartup();
             gesture.Click += (s, e) =>
             {
@@ -615,6 +620,7 @@ namespace LightLauncher
                 hideAfterLaunch.Checked = _settings.HideAfterLaunch;
                 hotkey.Text = HotkeyMenuText();
                 startup.Checked = StartupRegistration.IsRegistered();
+                darkMode.Checked = WinFormsDarkTheme.IsDark;
             };
             menu.Items.Add(gesture);
             menu.Items.Add(recordGesture);
@@ -622,6 +628,7 @@ namespace LightLauncher
             menu.Items.Add(hideAfterLaunch);
             menu.Items.Add(hotkey);
             menu.Items.Add(startup);
+            menu.Items.Add(darkMode);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("再読み込み", LoadConfig));
             menu.Items.Add(Item("設定ファイルを開く", OpenConfigFile));
@@ -629,6 +636,7 @@ namespace LightLauncher
             menu.Items.Add(Item("この PC の設定を開く（除外するアプリなど。変えたら再起動）", OpenLocalSettings));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("終了", () => ExitRequested?.Invoke()));
+            WinFormsDarkTheme.AttachMenu(menu);
             return menu;
         }
 

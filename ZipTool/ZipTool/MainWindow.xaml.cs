@@ -47,6 +47,8 @@ namespace ZipTool
 
             ApplySettings(AppSettings.Load(SettingsPath));
             AddTargets(paths);
+            // ダークモードのオン・オフは設定ファイルではなく WpfDarkTheme がこのPCに覚えている(同じ値なので切り替えは起きない)
+            DarkModeCheck.IsChecked = StandardTemplate.Wpf.WpfDarkTheme.IsDark;
 
             // 登録済みなのにexeの場所が変わっていたら、新しい場所で登録し直す(右クリックが古い場所を指したままにしない)
             try
@@ -262,6 +264,11 @@ namespace ZipTool
 
         // *******************************************************************************
         // 右クリックメニューの登録(チェックを変えたらすぐ反映する)
+
+        private void DarkModeCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            StandardTemplate.Wpf.WpfDarkTheme.SetDark(DarkModeCheck.IsChecked == true);
+        }
 
         private void ContextMenuCheck_Changed(object sender, RoutedEventArgs e)
         {

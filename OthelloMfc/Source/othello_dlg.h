@@ -5,6 +5,7 @@
 
 #include "game_manager.h"
 #include "com_player.h"
+#include "../../_CppCommon/mfc_dark_theme.h"
 
 class OthelloDlg : public CDialog
 {
@@ -16,6 +17,7 @@ public:
 protected:
 	virtual BOOL OnInitDialog() override;
 	virtual void OnOK() override;
+	virtual LRESULT WindowProc(UINT message, WPARAM wparam, LPARAM lparam) override;
 
 	// Windows メッセージ
 	afx_msg void OnSysCommand(UINT id, LPARAM param);
@@ -88,6 +90,7 @@ private:
 	int				black_remain_ms_;	// 黒の残り時間(ms)
 	int				white_remain_ms_;	// 白の残り時間(ms)
 	bool			com_timer_active_;	// COM のタイマーが動いているか
+	mfc_dark_theme::DarkTheme dark_{ L"OthelloMfc" };	// 左上のメニューで切り替える
 };
 
 #endif  // OTHELLO_SOURCE_OTHELLO_DLG_H_

@@ -3,6 +3,8 @@
 #ifndef LOGINHISTORY_SOURCE_LOGIN_HISTORY_DLG_H_
 #define LOGINHISTORY_SOURCE_LOGIN_HISTORY_DLG_H_
 
+#include "../../_CppCommon/mfc_dark_theme.h"
+
 class LoginHistoryDlg : public CDialogEx
 {
 public:
@@ -13,6 +15,7 @@ public:
 protected:
 	virtual void DoDataExchange(CDataExchange* dx) override;
 	virtual BOOL OnInitDialog() override;
+	virtual LRESULT WindowProc(UINT message, WPARAM wparam, LPARAM lparam) override;
 
 	afx_msg void OnPaint();
 	afx_msg HCURSOR OnQueryDragIcon();
@@ -22,6 +25,7 @@ protected:
 private:
 	HICON icon_;
 	CString log_name_;
+	mfc_dark_theme::DarkTheme dark_{ L"LoginHistory" };	// 左上のメニューで切り替える
 };
 
 #endif  // LOGINHISTORY_SOURCE_LOGIN_HISTORY_DLG_H_

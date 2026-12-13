@@ -9,6 +9,7 @@ namespace Othello
         protected override void OnStartup(StartupEventArgs e)
         {
             StcWpfExceptionGuard.Install(this);
+            StandardTemplate.Wpf.WpfDarkTheme.Install("Othello");
             // 画面が小さく動きも無いので、GPU(Direct3D)を使わずソフトウェアで描く。
             // GPU描画の準備だけで専用メモリが約20MB増え、起動も遅くなっていたため(描画結果は同じ)。
             // ウィンドウを作る前に設定する必要があるので、base.OnStartup(StartupUriのウィンドウ生成)より前に置く

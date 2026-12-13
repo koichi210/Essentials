@@ -224,7 +224,8 @@ namespace EventRecorder
             {
                 Style cellStyle = new Style(typeof(DataGridCell));
                 DataTrigger hitTrigger = new DataTrigger { Binding = new Binding("Hits[" + vi + "]"), Value = true };
-                hitTrigger.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.LightYellow));
+                // ダークモードでは暗い黄色になる(WpfDarkTheme)
+                hitTrigger.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("StcTheme.HighlightBackground")));
                 cellStyle.Triggers.Add(hitTrigger);
 
                 _resultsGrid.Columns.Add(new DataGridTextColumn

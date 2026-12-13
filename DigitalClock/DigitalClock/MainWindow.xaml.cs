@@ -62,6 +62,7 @@ namespace DigitalClock
         public MainWindow()
         {
             InitializeComponent();
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
 
             RestorePlacement();
 

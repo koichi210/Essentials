@@ -72,6 +72,7 @@ namespace FFEdit
                     _userDataFolder = newFolder;
                     LoadProc(Path.Combine(_userDataFolder, _settingFileName));
                 }));
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
 
             _isUiReady = true;
         }

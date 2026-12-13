@@ -73,6 +73,9 @@
     <Compile Include="..\..\_Common\StcWpfExceptionGuard.cs">
       <Link>_Common\StcWpfExceptionGuard.cs</Link>
     </Compile>
+    <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs">
+      <Link>_Common\Wpf\WpfDarkTheme.cs</Link>
+    </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -156,7 +156,21 @@ BOOL LoginHistoryDlg::OnInitDialog()
 	log_name_ = kDefaultLogFileName;
 	UpdateData(FALSE);
 
+	dark_.Attach(m_hWnd, true);
+
 	return TRUE;
+}
+
+LRESULT LoginHistoryDlg::WindowProc(UINT message, WPARAM wparam, LPARAM lparam)
+{
+	LRESULT result = 0;
+	if (dark_.HandleMessage(message, wparam, lparam, &result))
+	{
+		return result;
+	}
+	result = CDialogEx::WindowProc(message, wparam, lparam);
+	dark_.AfterMessage(message);
+	return result;
 }
 
 // 最小化時のアイコン描画（ダイアログはフレームワークが描いてくれないため）

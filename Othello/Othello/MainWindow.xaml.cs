@@ -81,6 +81,7 @@ namespace Othello
         public MainWindow()
         {
             InitializeComponent();
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
 
             Notify = message => MessageBox.Show(this, message, "オセロ", MessageBoxButton.OK, MessageBoxImage.Information);
             _comMoveTimer.Tick += ComMoveTimer_Tick;

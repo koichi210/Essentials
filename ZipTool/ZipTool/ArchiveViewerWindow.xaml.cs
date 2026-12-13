@@ -57,6 +57,8 @@ namespace ZipTool
             _archivePath = archivePath;
             _readOnly = string.Equals(Path.GetExtension(archivePath), ".rar", StringComparison.OrdinalIgnoreCase);
             InitializeComponent();
+            // 中身を見る画面には設定画面が無いので、タイトルバー左上のメニューで切り替える
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
             Title = Path.GetFileName(archivePath) + " - ZipTool(中身を見る)";
             PreviewToggle.IsChecked = AppSettings.Load(SettingsPath).ShowPreview;
             ApplyPreviewVisibility();

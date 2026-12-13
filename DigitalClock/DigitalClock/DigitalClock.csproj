@@ -76,6 +76,9 @@
     <Compile Include="..\..\_Common\StcWpfExceptionGuard.cs">
       <Link>_Common\StcWpfExceptionGuard.cs</Link>
     </Compile>
+    <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs">
+      <Link>_Common\Wpf\WpfDarkTheme.cs</Link>
+    </Compile>
     <Compile Include="..\..\_Common\AtomicFile.cs">
       <Link>_Common\AtomicFile.cs</Link>
     </Compile>

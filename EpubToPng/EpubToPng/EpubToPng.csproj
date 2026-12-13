@@ -41,6 +41,7 @@
     <Compile Include="..\..\_Common\DataFolderMenu.cs" Link="_Common\DataFolderMenu.cs" />
     <Compile Include="..\..\_Common\DataFolderChooser.cs" Link="_Common\DataFolderChooser.cs" />
     <Compile Include="..\..\_Common\Wpf\WpfDataFolderMenu.cs" Link="_Common\WpfDataFolderMenu.cs" />
+    <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs" Link="_Common\WpfDarkTheme.cs" />
     <Compile Include="..\..\_Common\AtomicFile.cs" Link="_Common\AtomicFile.cs" />
   </ItemGroup>
 

@@ -209,6 +209,7 @@ namespace SecretaryGadget
                 }
                 ApplyAutoHide();
             }));
+            settingsMenu.DropDownItems.Add(Toggle("ダークモード", () => StandardTemplate.WinFormsDarkTheme.IsDark, StandardTemplate.WinFormsDarkTheme.SetDark));
             settingsMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
             settingsMenu.DropDownItems.Add(Item("呼んだときの選択肢を編集…", EditCallMenu));
             settingsMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
@@ -225,6 +226,8 @@ namespace SecretaryGadget
             menu.Items.Add(Item("PC起動時に自動で起動", () => SetAutoStart(!IsAutoStart()), check: IsAutoStart()));
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(Item("終了", ExitApp));
+            // ダークモードのときは暗い色で描く(作り直すたびにサブメニューごと塗る)
+            StandardTemplate.WinFormsDarkTheme.ApplyMenu(menu);
         }
 
         /// <summary>メニュー項目。クリックしたら動作のあと設定の全項目を書き戻す。</summary>

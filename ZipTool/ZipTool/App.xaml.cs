@@ -11,6 +11,7 @@ namespace ZipTool
         protected override void OnStartup(StartupEventArgs e)
         {
             StcWpfExceptionGuard.Install(this);
+            StandardTemplate.Wpf.WpfDarkTheme.Install("ZipTool");
             // 小さな設定画面だけなので CPU で描く(GPU で描くと起動のたびにグラフィックドライバーを読み込んでメモリが増える)
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             base.OnStartup(e);

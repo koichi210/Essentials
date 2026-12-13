@@ -23,6 +23,8 @@
     <Compile Include="..\..\Launcher\Launcher\Services\ConfigService.cs" Link="Shared\ConfigService.cs" />
     <Compile Include="..\..\Launcher\Launcher\Services\JsJson.cs" Link="Shared\JsJson.cs" />
     <Compile Include="..\..\Launcher\Launcher\Services\LaunchService.cs" Link="Shared\LaunchService.cs" />
+    <!-- ダークモード(WPF 版ツールと同じ所にオン・オフを覚える) -->
+    <Compile Include="..\..\_Common\WinFormsDarkTheme.cs" Link="_Common\WinFormsDarkTheme.cs" />
   </ItemGroup>
 
   <ItemGroup>

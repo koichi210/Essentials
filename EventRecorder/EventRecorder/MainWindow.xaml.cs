@@ -167,6 +167,7 @@ namespace EventRecorder
 
             // システムメニュー(タイトルバー右クリック/左上アイコン)に「データ保存先を変更」「キーバインドを設定」を足す
             WpfDataFolderMenu.Attach(this, ChangeDataFolder);
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
             SourceInitialized += (s, e) => AppendHotkeyMenu();
         }
 
@@ -327,15 +328,8 @@ namespace EventRecorder
 
         // 今選択中のモードのグループボックスだけ背景色をハイライトする。
         // ボタンをDisableにする方式は分かりにくいという理由でやめ、色分けだけにした(WinForms版と同じ)。
-        // 実行中の行のハイライト(LightYellow)と被らないよう、別の色にしてある
-        private static readonly Brush _modeHighlightBrush = CreateFrozenBrush(Color.FromRgb(205, 255, 230));
-
-        private static Brush CreateFrozenBrush(Color color)
-        {
-            SolidColorBrush brush = new SolidColorBrush(color);
-            brush.Freeze();
-            return brush;
-        }
+        // 実行中の行のハイライト(薄い黄色)と被らないよう、別の色(薄い緑。ダークモードでは暗い緑)にしてある
+        private const string ModeHighlightBrushKey = "StcTheme.ActiveBackground";
 
         private void radioButton_Mode_CheckedChanged(object sender, RoutedEventArgs e)
         {
@@ -344,8 +338,20 @@ namespace EventRecorder
 
         private void UpdateModeHighlight()
         {
-            panel_Playback.Background = radioButton_Playback.IsChecked == true ? _modeHighlightBrush : Brushes.Transparent;
-            panel_Record.Background = radioButton_Record.IsChecked == true ? _modeHighlightBrush : Brushes.Transparent;
+            SetModeHighlight(panel_Playback, radioButton_Playback.IsChecked == true);
+            SetModeHighlight(panel_Record, radioButton_Record.IsChecked == true);
+        }
+
+        private static void SetModeHighlight(System.Windows.Controls.Border panel, bool highlight)
+        {
+            if (highlight)
+            {
+                panel.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, ModeHighlightBrushKey);
+            }
+            else
+            {
+                panel.Background = Brushes.Transparent;
+            }
         }
 
         // グループボックス自体(枠・余白部分)や、グループボックス内のコントロールをクリックしたら、

@@ -85,6 +85,7 @@ namespace FileArranger
             WpfDataFolderMenu.Attach(this, () => DataFolderMenu.ChangeDataFolder(_appName, _userDataFolder,
                 (oldFolder, newFolder) => DataFolderMenu.MoveProfiles(oldFolder, newFolder, _appName),
                 ReloadUserDataFolder));
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
         }
 
         // _userDataFolder配下の既定の設定ファイルとプロファイル一覧を読み込む。起動時と、データ保存先を変更した直後(再起動なし)の両方から呼ばれる

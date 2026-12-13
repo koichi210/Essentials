@@ -91,21 +91,21 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Width="*" Binding="{Binding Sleep, UpdateSourceTrigger=PropertyChanged}">
                                 <DataGridTextColumn.HeaderStyle>
-                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                    <Style TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="マウス操作の後、キャプチャ前に待つ時間(ミリ秒、1秒単位に切り上げ)。空欄なら直前に使った待ち時間を引き継ぐ" />
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Width="*" Binding="{Binding MouseX, UpdateSourceTrigger=PropertyChanged}">
                                 <DataGridTextColumn.HeaderStyle>
-                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                    <Style TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="マウスを動かす先のX座標(画面座標、px)。MouseX/MouseYのどちらかが空欄ならマウス操作をしない" />
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Width="*" Binding="{Binding MouseY, UpdateSourceTrigger=PropertyChanged}">
                                 <DataGridTextColumn.HeaderStyle>
-                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                    <Style TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="マウスを動かす先のY座標(画面座標、px)。MouseX/MouseYのどちらかが空欄ならマウス操作をしない" />
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
@@ -114,7 +114,7 @@
                                                     SelectedItemBinding="{Binding MouseAction, UpdateSourceTrigger=PropertyChanged}"
                                                     EditingElementStyle="{StaticResource DropDownEditing}">
                                 <DataGridComboBoxColumn.HeaderStyle>
-                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                    <Style TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="Move: 移動だけ。LeftDown(未設定も含む): 移動して左クリック(押して離す)" />
                                     </Style>
                                 </DataGridComboBoxColumn.HeaderStyle>
@@ -123,14 +123,14 @@
                                                     SelectedItemBinding="{Binding Capture, UpdateSourceTrigger=PropertyChanged}"
                                                     EditingElementStyle="{StaticResource DropDownEditing}">
                                 <DataGridComboBoxColumn.HeaderStyle>
-                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                    <Style TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="〇の行だけSleepの後にキャプチャする(×・未設定は撮らない)。セルのダブルクリックかSpaceキーで〇/×を切り替える" />
                                     </Style>
                                 </DataGridComboBoxColumn.HeaderStyle>
                             </DataGridComboBoxColumn>
                             <DataGridTextColumn Width="1.5*" Binding="{Binding Comment, UpdateSourceTrigger=PropertyChanged}">
                                 <DataGridTextColumn.HeaderStyle>
-                                    <Style TargetType="{x:Type DataGridColumnHeader}">
+                                    <Style TargetType="{x:Type DataGridColumnHeader}" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="何の操作かのメモ(自由に書ける。動作には使わない)" />
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>

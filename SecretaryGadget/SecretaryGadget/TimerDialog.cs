@@ -100,6 +100,7 @@ namespace SecretaryGadget
                 form.Activate();
                 (clockRadio.Checked ? clockHour : relHour).Focus();
             };
+            StandardTemplate.WinFormsDarkTheme.Attach(form);
             form.ShowDialog();
             if (result != null)
             {

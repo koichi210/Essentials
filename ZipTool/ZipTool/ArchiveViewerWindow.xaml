@@ -4,6 +4,25 @@
         xmlns:stc="clr-namespace:StandardTemplate.Wpf"
         Title="ZipTool(中身を見る)" Icon="ZipTool.ico" Width="1080" Height="560" MinWidth="560" MinHeight="320"
         Language="ja-JP" WindowStartupLocation="CenterScreen" Closed="Window_Closed">
+    <Window.Resources>
+        <!-- ダークモードのときに色を差し替える所(WpfDarkTheme) -->
+        <Style x:Key="PreviewPanelStyle" TargetType="Grid">
+            <Setter Property="Background" Value="#FFF7F7F7" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="True">
+                    <Setter Property="Background" Value="#FF262626" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="PreviewInfoStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FF444444" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="True">
+                    <Setter Property="Foreground" Value="#FFBBBBBB" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <!-- Tab の順: フォルダツリー → ファイル一覧 → プレビュー → ツールバー(→ ツリーへ戻る) -->
     <DockPanel KeyboardNavigation.TabNavigation="Cycle">
         <StatusBar DockPanel.Dock="Bottom" IsTabStop="False">
@@ -89,7 +108,7 @@
 
             <GridSplitter x:Name="PreviewSplitter" Grid.Column="3" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" IsTabStop="False" />
             <!-- Tab でプレビューにも止まれるようにする(止まっているとき点線の枠が出る) -->
-            <Grid x:Name="PreviewPanel" Grid.Column="4" Background="#FFF7F7F7" Focusable="True" KeyboardNavigation.TabIndex="2" MouseDown="PreviewPanel_MouseDown">
+            <Grid x:Name="PreviewPanel" Grid.Column="4" Style="{StaticResource PreviewPanelStyle}" Focusable="True" KeyboardNavigation.TabIndex="2" MouseDown="PreviewPanel_MouseDown">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -97,7 +116,7 @@
                 <Image x:Name="PreviewImage" Margin="8" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock x:Name="PreviewMessage" Margin="12" TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center"
                            TextAlignment="Center" Foreground="Gray" />
-                <TextBlock x:Name="PreviewInfo" Grid.Row="1" Margin="8,0,8,8" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF444444" />
+                <TextBlock x:Name="PreviewInfo" Grid.Row="1" Margin="8,0,8,8" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource PreviewInfoStyle}" />
             </Grid>
         </Grid>
     </DockPanel>

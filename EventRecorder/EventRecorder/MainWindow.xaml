@@ -19,7 +19,7 @@
         <Style x:Key="EventRowStyle" TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
-                    <Setter Property="Background" Value="LightYellow" />
+                    <Setter Property="Background" Value="{DynamicResource StcTheme.HighlightBackground}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -29,7 +29,7 @@
             <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
-                    <Setter Property="Background" Value="LightYellow" />
+                    <Setter Property="Background" Value="{DynamicResource StcTheme.HighlightBackground}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -40,7 +40,7 @@
             <Setter Property="ToolTip" Value="{Binding DetailProblemText}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding HasDetailProblem}" Value="True">
-                    <Setter Property="Background" Value="MistyRose" />
+                    <Setter Property="Background" Value="{DynamicResource StcTheme.ErrorBackground}" />
                 </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
@@ -54,7 +54,7 @@
             <EventSetter Event="PreviewMouseLeftButtonUp" Handler="PlaylistFileCell_PreviewMouseLeftButtonUp" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsFileMissing}" Value="True">
-                    <Setter Property="Background" Value="MistyRose" />
+                    <Setter Property="Background" Value="{DynamicResource StcTheme.ErrorBackground}" />
                 </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
@@ -115,7 +115,7 @@
                                 <DataGridTextColumn x:Name="col_Type" Header="Event" Width="87" SortMemberPath="Type"
                                                     Binding="{Binding Type}">
                                     <DataGridTextColumn.HeaderStyle>
-                                        <Style TargetType="DataGridColumnHeader">
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                             <Setter Property="ToolTip" Value="操作の種類(LEFT_DOWN、KEY_DOWN等)。WAIT_MSは待機するだけの行" />
                                         </Style>
                                     </DataGridTextColumn.HeaderStyle>
@@ -123,7 +123,7 @@
                                 <DataGridTextColumn x:Name="col_Detail" Header="Detail" Width="72" SortMemberPath="Detail"
                                                     Binding="{Binding Detail}" CellStyle="{StaticResource DetailCellStyle}">
                                     <DataGridTextColumn.HeaderStyle>
-                                        <Style TargetType="DataGridColumnHeader">
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                             <Setter Property="ToolTip" Value="マウスは「X:123 Y:456」(画面座標)、キーは「Key:A」、WAIT_MS行は待機時間(ミリ秒)。直接編集できる" />
                                         </Style>
                                     </DataGridTextColumn.HeaderStyle>
@@ -131,7 +131,7 @@
                                 <DataGridTextColumn x:Name="col_Remarks" Header="備考" Width="*" SortMemberPath="Remarks"
                                                     Binding="{Binding Remarks}">
                                     <DataGridTextColumn.HeaderStyle>
-                                        <Style TargetType="DataGridColumnHeader">
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                             <Setter Property="ToolTip" Value="自由に書けるメモ。記録・再生には使わない" />
                                         </Style>
                                     </DataGridTextColumn.HeaderStyle>
@@ -186,7 +186,7 @@
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn x:Name="col_PlaylistEnabled" Header="実行" Width="40" SortMemberPath="Enabled">
                                     <DataGridTemplateColumn.HeaderStyle>
-                                        <Style TargetType="DataGridColumnHeader">
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                             <Setter Property="ToolTip" Value="チェックした行だけ再生する" />
                                         </Style>
                                     </DataGridTemplateColumn.HeaderStyle>
@@ -200,7 +200,7 @@
                                 <DataGridTemplateColumn x:Name="col_PlaylistFile" Header="プレイリスト" Width="*" SortMemberPath="FileName"
                                                         CellStyle="{StaticResource PlaylistFileCellStyle}">
                                     <DataGridTemplateColumn.HeaderStyle>
-                                        <Style TargetType="DataGridColumnHeader">
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                             <Setter Property="ToolTip" Value="再生するファイル(プロファイル一覧と同じもの)。見つからないファイルはピンクで表示する。行はドラッグで並び替えできる" />
                                         </Style>
                                     </DataGridTemplateColumn.HeaderStyle>
@@ -224,7 +224,7 @@
                                 <DataGridTextColumn x:Name="col_PlaylistLoopCount" Header="ループ数" Width="56" SortMemberPath="LoopCount"
                                                     Binding="{Binding LoopCount}">
                                     <DataGridTextColumn.HeaderStyle>
-                                        <Style TargetType="DataGridColumnHeader">
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                             <Setter Property="ToolTip" Value="このファイルを続けて再生する回数。ファイル自身に保存されたループ数より優先する(ファイルを選んだ時に初期値として入る)。↑↓キーで増減できる" />
                                         </Style>
                                     </DataGridTextColumn.HeaderStyle>

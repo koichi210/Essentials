@@ -55,6 +55,7 @@ namespace EpubToPng
             UpdateControlState();
 
             WpfDataFolderMenu.Attach(this, ChangeDataFolder);
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
         }
 
         private void ApplyCommandLine(string[] args)

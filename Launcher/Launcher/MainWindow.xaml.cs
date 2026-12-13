@@ -33,6 +33,7 @@ namespace Launcher
         public MainWindow()
         {
             InitializeComponent();
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
 
             LoadConfig();
 

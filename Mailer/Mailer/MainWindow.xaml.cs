@@ -50,6 +50,7 @@ namespace Mailer
                     _userDataFolder = newFolder;
                     LoadProfilesFromDataFolder();
                 }));
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
         }
 
         // 現在のデータ保存先から、既定の設定ファイルとプロファイル一覧を読み込む(起動時と保存先変更時に使う)

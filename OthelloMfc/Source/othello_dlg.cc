@@ -88,6 +88,29 @@ class AboutDlg : public CDialog
 {
 public:
 	AboutDlg() : CDialog(IDD_ABOUTBOX) {}
+
+protected:
+	virtual BOOL OnInitDialog() override
+	{
+		CDialog::OnInitDialog();
+		dark_.Attach(m_hWnd, false);
+		return TRUE;
+	}
+
+	virtual LRESULT WindowProc(UINT message, WPARAM wparam, LPARAM lparam) override
+	{
+		LRESULT result = 0;
+		if (dark_.HandleMessage(message, wparam, lparam, &result))
+		{
+			return result;
+		}
+		result = CDialog::WindowProc(message, wparam, lparam);
+		dark_.AfterMessage(message);
+		return result;
+	}
+
+private:
+	mfc_dark_theme::DarkTheme dark_{ L"OthelloMfc" };
 };
 
 /////////////////////////////////////////////////////////////////////////////
@@ -187,12 +210,27 @@ BOOL OthelloDlg::OnInitDialog()
 	UpdateLayout();
 	UpdateUndoRedoMenus();
 
+	dark_.Attach(m_hWnd, true);
+
 	return TRUE;
 }
 
 // Enter キーでダイアログを閉じない
 void OthelloDlg::OnOK()
 {
+}
+
+// ダークモードの色付けと、システムメニューの「ダークモード」
+LRESULT OthelloDlg::WindowProc(UINT message, WPARAM wparam, LPARAM lparam)
+{
+	LRESULT result = 0;
+	if (dark_.HandleMessage(message, wparam, lparam, &result))
+	{
+		return result;
+	}
+	result = CDialog::WindowProc(message, wparam, lparam);
+	dark_.AfterMessage(message);
+	return result;
 }
 
 void OthelloDlg::OnSysCommand(UINT id, LPARAM param)
@@ -817,6 +855,10 @@ void OthelloDlg::DrawBoard(CDC& dc)
 
 	// 座標表記（列 A〜H / 行 1〜8）。4 と 9 は文字位置の微調整
 	const int old_bk_mode = dc.SetBkMode(TRANSPARENT);
+	if (dark_.IsDark())
+	{
+		dc.SetTextColor(dark_.TextColor());
+	}
 	for (int i = 1; i <= kBoardSize; i++)
 	{
 		const int center = i * cell_size_ + kFrameOffset - cell_size_ / 2;

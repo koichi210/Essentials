@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
+using StandardTemplate;
 
 namespace LightLauncher
 {
@@ -62,17 +63,22 @@ namespace LightLauncher
     /// ・魔法陣・セクション・チップを右クリック → それぞれのメニュー。何もない所を右クリック → 隠す
     /// ・ドラッグ → 魔法陣どうし・セクションどうし・同じセクションの項目どうしの入れ替え、セクションを別の魔法陣の見出しへ落とすと移動
     /// </summary>
-    internal sealed class LauncherView : ScrollableControl
+    internal sealed class LauncherView : ScrollableControl, IWinFormsDarkThemeAware
     {
-        private static readonly Color _circleColor = Color.FromArgb(0x3a, 0x3a, 0x6a);
-        private static readonly Color _grayText = Color.FromArgb(0x77, 0x77, 0x77);
-        private static readonly Color _hoverBack = Color.FromArgb(0xec, 0xef, 0xf6);
-        private static readonly Color _chipBack = Color.FromArgb(0xf3, 0xf5, 0xfa);
-        private static readonly Color _chipBorder = Color.FromArgb(0xda, 0xdf, 0xea);
-        private static readonly Color _chipHoverBack = Color.FromArgb(0xe3, 0xec, 0xff);
-        private static readonly Color _chipHoverBorder = Color.FromArgb(0x8f, 0xb0, 0xff);
-        private static readonly Color _dropColor = Color.FromArgb(0x3f, 0x7f, 0xe0);
-        private static readonly Color _dragSourceBack = Color.FromArgb(0xff, 0xf4, 0xd6);
+        // 色はライト用。ダークモードのときは ApplyDarkTheme で暗い配色に入れ替える
+        private Color _textColor = Color.Black;
+        private Color _circleColor = Color.FromArgb(0x3a, 0x3a, 0x6a);
+        private Color _grayText = Color.FromArgb(0x77, 0x77, 0x77);
+        private Color _hoverBack = Color.FromArgb(0xec, 0xef, 0xf6);
+        private Color _chipBack = Color.FromArgb(0xf3, 0xf5, 0xfa);
+        private Color _chipBorder = Color.FromArgb(0xda, 0xdf, 0xea);
+        private Color _chipHoverBack = Color.FromArgb(0xe3, 0xec, 0xff);
+        private Color _chipHoverBorder = Color.FromArgb(0x8f, 0xb0, 0xff);
+        private Color _dropColor = Color.FromArgb(0x3f, 0x7f, 0xe0);
+        private Color _dragSourceBack = Color.FromArgb(0xff, 0xf4, 0xd6);
+        private Color _errorBack = Color.FromArgb(0xfd, 0xec, 0xec);
+        private Color _errorBorder = Color.FromArgb(0xe5, 0x73, 0x73);
+        private Color _errorText = Color.FromArgb(0xb7, 0x1c, 0x1c);
 
         private const TextFormatFlags MeasureFlags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         private const TextFormatFlags DrawFlags = MeasureFlags | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
@@ -120,6 +126,28 @@ namespace LightLauncher
             _drop.MouseMove += OnSuggestMouseMove;
             _drop.MouseUp += OnSuggestMouseUp;
             Controls.Add(_drop);
+        }
+
+        /// <summary>ダークモードの切り替え(WinFormsDarkTheme から呼ばれる。検索欄・候補の一覧は後で WinFormsDarkTheme が塗る)</summary>
+        public void ApplyDarkTheme(bool dark)
+        {
+            BackColor = dark ? WinFormsDarkTheme.WindowColor : Color.White;
+            _textColor = dark ? WinFormsDarkTheme.TextColor : Color.Black;
+            _circleColor = dark ? Color.FromArgb(0xb4, 0xb4, 0xf0) : Color.FromArgb(0x3a, 0x3a, 0x6a);
+            _grayText = dark ? Color.FromArgb(0x9a, 0x9a, 0x9a) : Color.FromArgb(0x77, 0x77, 0x77);
+            _hoverBack = dark ? Color.FromArgb(0x33, 0x36, 0x3e) : Color.FromArgb(0xec, 0xef, 0xf6);
+            _chipBack = dark ? Color.FromArgb(0x2c, 0x2e, 0x33) : Color.FromArgb(0xf3, 0xf5, 0xfa);
+            _chipBorder = dark ? Color.FromArgb(0x4a, 0x4e, 0x58) : Color.FromArgb(0xda, 0xdf, 0xea);
+            _chipHoverBack = dark ? Color.FromArgb(0x2f, 0x3e, 0x5c) : Color.FromArgb(0xe3, 0xec, 0xff);
+            _chipHoverBorder = dark ? Color.FromArgb(0x6f, 0x93, 0xe8) : Color.FromArgb(0x8f, 0xb0, 0xff);
+            _dropColor = dark ? Color.FromArgb(0x6f, 0xa3, 0xf0) : Color.FromArgb(0x3f, 0x7f, 0xe0);
+            _dragSourceBack = dark ? Color.FromArgb(0x4d, 0x45, 0x1e) : Color.FromArgb(0xff, 0xf4, 0xd6);
+            _errorBack = dark ? Color.FromArgb(0x4a, 0x26, 0x26) : Color.FromArgb(0xfd, 0xec, 0xec);
+            _errorBorder = Color.FromArgb(0xe5, 0x73, 0x73);
+            _errorText = dark ? Color.FromArgb(0xff, 0x9e, 0x9e) : Color.FromArgb(0xb7, 0x1c, 0x1c);
+            WinFormsDarkTheme.ApplyScrollBars(this, dark);
+            Invalidate();
+            _drop.Invalidate();
         }
 
         /// <summary>候補を出すだけで、フォーカスは取らない(クリックしても検索欄に打ち続けられる)</summary>
@@ -345,7 +373,7 @@ namespace LightLauncher
             string title = ChipText(item);
             var line1 = new Rectangle(x, r.Y + S(4), Math.Max(0, right - x), Font.Height);
             int titleWidth = Math.Min(Measure(title, _boldFont).Width + 1, line1.Width);
-            TextRenderer.DrawText(g, title, _boldFont, new Rectangle(line1.X, line1.Y, titleWidth, line1.Height), Color.Black, DrawFlags);
+            TextRenderer.DrawText(g, title, _boldFont, new Rectangle(line1.X, line1.Y, titleWidth, line1.Height), _textColor, DrawFlags);
             int tagX = line1.X + titleWidth + S(8);
             if (tagX < right)
             {
@@ -625,13 +653,13 @@ namespace LightLauncher
                         TextRenderer.DrawText(g, el.Text, _boldFont, r, _circleColor, MeasureFlags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                         break;
                     case ElementKind.Error:
-                        FillRound(g, r, Color.FromArgb(0xfd, 0xec, 0xec), S(4));
-                        using (var pen = new Pen(Color.FromArgb(0xe5, 0x73, 0x73)))
+                        FillRound(g, r, _errorBack, S(4));
+                        using (var pen = new Pen(_errorBorder))
                         {
                             DrawRound(g, r, pen, S(4));
                         }
                         var textRect = Rectangle.Inflate(r, -S(6), -S(5));
-                        TextRenderer.DrawText(g, el.Text, Font, textRect, Color.FromArgb(0xb7, 0x1c, 0x1c), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                        TextRenderer.DrawText(g, el.Text, Font, textRect, _errorText, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
                         break;
                     case ElementKind.Circle:
                         if (hover)
@@ -676,7 +704,7 @@ namespace LightLauncher
             }
             x += dot + S(6);
             int nameWidth = Measure(section.Name, _boldFont).Width;
-            TextRenderer.DrawText(g, section.Name, _boldFont, new Rectangle(x, r.Y, Math.Max(0, Math.Min(nameWidth + 1, r.Right - x)), r.Height), Color.Black, DrawFlags);
+            TextRenderer.DrawText(g, section.Name, _boldFont, new Rectangle(x, r.Y, Math.Max(0, Math.Min(nameWidth + 1, r.Right - x)), r.Height), _textColor, DrawFlags);
             x += nameWidth + S(8);
             if (x < r.Right)
             {
@@ -696,7 +724,7 @@ namespace LightLauncher
                 g.FillRectangle(brush, r.X + S(5), r.Y + S(6), S(3), r.Height - S(12));
             }
             var textRect = new Rectangle(r.X + S(12), r.Y, r.Width - S(18), r.Height);
-            TextRenderer.DrawText(g, ChipText(el.Item), Font, textRect, Color.Black, DrawFlags);
+            TextRenderer.DrawText(g, ChipText(el.Item), Font, textRect, _textColor, DrawFlags);
         }
 
         private static GraphicsPath RoundPath(Rectangle r, int radius)

@@ -268,6 +268,7 @@ namespace SecretaryGadget
             };
 
             Refill(0);
+            StandardTemplate.WinFormsDarkTheme.Attach(form);
             form.ShowDialog();
             return result;
         }

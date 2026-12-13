@@ -39,6 +39,7 @@ namespace HeifToPng
             UpdateControlState();
 
             WpfDataFolderMenu.Attach(this, ChangeDataFolder);
+            WpfDarkTheme.AttachSystemMenu(this);
         }
 
         private void ApplySettings(AppSettings settings)

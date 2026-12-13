@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
+using StandardTemplate;
 using LightLauncher.Gesture;
 
 namespace LightLauncher
@@ -206,7 +207,7 @@ namespace LightLauncher
         private void SetStatus(string text, Color color)
         {
             _status.Text = text;
-            _status.ForeColor = color;
+            _status.ForeColor = WinFormsDarkTheme.Adjust(color);
         }
 
         /// <summary>線を描く枠。描き終わったら StrokeFinished に点を渡す(点は物理ピクセル)</summary>

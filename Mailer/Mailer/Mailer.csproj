@@ -115,6 +115,9 @@
     <Compile Include="..\..\_Common\Wpf\WpfDataFolderMenu.cs">
       <Link>_Common\Wpf\WpfDataFolderMenu.cs</Link>
     </Compile>
+    <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs">
+      <Link>_Common\Wpf\WpfDarkTheme.cs</Link>
+    </Compile>
     <Compile Include="..\..\_Common\Wpf\WpfProfile.cs">
       <Link>_Common\Wpf\WpfProfile.cs</Link>
     </Compile>

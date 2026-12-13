@@ -62,6 +62,7 @@ namespace FiddleAroundString
                     _userDataFolder = newFolder;
                     ApplyDataFolderToViews();
                 }));
+            StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
         }
 
         // 旧アプリの既定の保存先から、まだ無い各タブの設定フォルダへ設定をコピーする(初回だけ。詳しくはLegacySettingImporter)

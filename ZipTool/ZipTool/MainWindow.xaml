@@ -81,6 +81,9 @@
                           Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
                           ToolTip="フォルダに「ZipToolを使って圧縮」、zip・rarに「ZipToolを使って解凍」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
                 <CheckBox x:Name="CloseWhenDoneCheck" Content="右クリックから開いたときは、成功したら自動で閉じる" Margin="0,6,0,0" />
+                <CheckBox x:Name="DarkModeCheck" Content="ダークモード" Margin="0,6,0,0"
+                          Checked="DarkModeCheck_Changed" Unchecked="DarkModeCheck_Changed"
+                          ToolTip="画面を暗い色にします。中身を見る画面にも効きます(このPCに覚えます)" />
             </StackPanel>
         </GroupBox>
 

@@ -15,6 +15,7 @@
   <ItemGroup>
     <!-- 入力欄が空の時に入力例を薄く表示する添付プロパティ(Placeholder.Text) -->
     <Compile Include="..\..\_Common\Wpf\WpfPlaceholder.cs" Link="Common\WpfPlaceholder.cs" />
+    <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs" Link="_Common\WpfDarkTheme.cs" />
   </ItemGroup>
 
 </Project>

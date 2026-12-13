@@ -9,6 +9,7 @@ namespace FFEdit
         protected override void OnStartup(StartupEventArgs e)
         {
             StcWpfExceptionGuard.Install(this);
+            StandardTemplate.Wpf.WpfDarkTheme.Install("FFEdit");
 
             // 画面の描画をGPUを使わないソフトウェア描画にする(最初のウィンドウを作る前に設定する必要がある)。
             // GPU描画だとグラフィックドライバ(シェーダーのコンパイラ等)がこのプロセスの中に読み込まれ、

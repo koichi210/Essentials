@@ -8,7 +8,7 @@ namespace SecretaryGadget
     /// ドラムロール風の数値選択(1列)。上下2つずつ前後の値を見せ、真ん中が選択中。
     /// マウスホイール・上下クリック・ドラッグ・↑↓キーで回り、端でぐるっと回り込む。
     /// </summary>
-    internal sealed class WheelColumn : Forms.Control
+    internal sealed class WheelColumn : Forms.Control, StandardTemplate.IWinFormsDarkThemeAware
     {
         private const int _rowHeight = 30;
         private const int _visibleRows = 5;
@@ -18,6 +18,7 @@ namespace SecretaryGadget
         private int _dragStartY;
         private int _dragStartValue;
         private bool _dragging;
+        private bool _dark;
 
         public WheelColumn(int count)
         {
@@ -47,11 +48,20 @@ namespace SecretaryGadget
         protected override void OnPaint(Forms.PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Enabled ? Color.White : SystemColors.Control);
+            if (_dark)
+            {
+                g.Clear(Enabled ? StandardTemplate.WinFormsDarkTheme.InputColor : StandardTemplate.WinFormsDarkTheme.WindowColor);
+            }
+            else
+            {
+                g.Clear(Enabled ? Color.White : SystemColors.Control);
+            }
             int centerY = _rowHeight * (_visibleRows / 2);
-            Color band = Enabled ? Color.FromArgb(235, 238, 245) : Color.FromArgb(225, 225, 225);
+            Color band = _dark
+                ? (Enabled ? Color.FromArgb(52, 58, 70) : Color.FromArgb(50, 50, 50))
+                : (Enabled ? Color.FromArgb(235, 238, 245) : Color.FromArgb(225, 225, 225));
             using (var brush = new SolidBrush(band))
-            using (var pen = new Pen(Color.FromArgb(170, 175, 190)))
+            using (var pen = new Pen(_dark ? Color.FromArgb(95, 100, 115) : Color.FromArgb(170, 175, 190)))
             {
                 g.FillRectangle(brush, 0, centerY, Width, _rowHeight);
                 g.DrawLine(pen, 0, centerY, Width, centerY);
@@ -62,7 +72,9 @@ namespace SecretaryGadget
             {
                 int offset = i - _visibleRows / 2;
                 int distance = Math.Abs(offset);
-                Color color = !Enabled ? Color.Gray : distance == 0 ? Color.Black : distance == 1 ? Color.FromArgb(110, 110, 110) : Color.FromArgb(180, 180, 180);
+                Color color = _dark
+                    ? (!Enabled ? Color.FromArgb(110, 110, 110) : distance == 0 ? StandardTemplate.WinFormsDarkTheme.TextColor : distance == 1 ? Color.FromArgb(160, 160, 160) : Color.FromArgb(100, 100, 100))
+                    : (!Enabled ? Color.Gray : distance == 0 ? Color.Black : distance == 1 ? Color.FromArgb(110, 110, 110) : Color.FromArgb(180, 180, 180));
                 using var textBrush = new SolidBrush(color);
                 using var font = new Font(Font.FontFamily, distance == 0 ? Font.Size : Font.Size - 2f, distance == 0 ? FontStyle.Bold : FontStyle.Regular);
                 g.DrawString(Wrap(_value + offset).ToString("00"), font, textBrush, new RectangleF(0, i * _rowHeight, Width, _rowHeight), format);
@@ -71,6 +83,13 @@ namespace SecretaryGadget
             {
                 Forms.ControlPaint.DrawFocusRectangle(g, new Rectangle(1, 1, Width - 3, Height - 3));
             }
+        }
+
+        /// <summary>ダークモードの切り替え(WinFormsDarkTheme から呼ばれる)。</summary>
+        public void ApplyDarkTheme(bool dark)
+        {
+            _dark = dark;
+            Invalidate();
         }
 
         protected override void OnMouseWheel(Forms.MouseEventArgs e)

@@ -62,6 +62,8 @@ namespace SecretaryGadget
         {
             base.OnStartup(e);
             _options = StartupOptions.Parse(e.Args);
+            // トレイのメニュー・ダイアログ(WinForms)のダークモード。オン・オフは設定メニューで切り替える
+            StandardTemplate.WinFormsDarkTheme.Install("SecretaryGadget");
             if (_options.Exit)
             {
                 SignalExit();

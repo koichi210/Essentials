@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using StandardTemplate;
 
 namespace LightLauncher
 {
@@ -21,6 +22,7 @@ namespace LightLauncher
             AutoScaleDimensions = new SizeF(96F, 96F);
             Font = new Font("Yu Gothic UI", 9.75F);
             Padding = new Padding(12);
+            WinFormsDarkTheme.Attach(this);
         }
 
         /// <summary>OK・キャンセルを右下に並べ、Enter/Esc に結び付ける</summary>
