@@ -99,7 +99,8 @@ namespace ImageToWebp.Tests
         {
             Assert.AreEqual(@"C:\a\b.webp", WebpConverter.GetOutputPath(@"C:\a\b.png"));
             Assert.AreEqual(@"C:\a\b.webp", WebpConverter.GetOutputPath(@"C:\a\b.JPEG"));
-            Assert.AreEqual(@"C:\a\book_webp.zip", WebpConverter.GetOutputPath(@"C:\a\book.zip"));
+            Assert.AreEqual(@"C:\a\book.zip", WebpConverter.GetOutputPath(@"C:\a\book.zip"));
+            Assert.AreEqual(@"C:\a\book_org.zip", WebpConverter.GetBackupPath(@"C:\a\book.zip"));
         }
 
         [TestMethod]
@@ -335,13 +336,18 @@ namespace ImageToWebp.Tests
 
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, output, new ConvertOptions { MaxParallelism = 2 }, warnings, null,
+            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions { MaxParallelism = 2 }, warnings, null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.Converted, outcome);
             Assert.AreEqual(3, images);
             Assert.AreEqual(0, warnings.Count, string.Join("\n", warnings));
-            CollectionAssert.AreEqual(before, Hash(source), "元のzipが変わっている");
+            // 元のzipは「名前_org.zip」に名前が変わって、中身はそのまま残る。元の名前には変換後のzipが入る
+            string backup = WebpConverter.GetBackupPath(source);
+            Assert.AreEqual(Path.Combine(_root, "book_org.zip"), backup);
+            CollectionAssert.AreEqual(before, Hash(backup), "元のzipが変わっている");
+            CollectionAssert.AreNotEqual(before, Hash(source));
+            Assert.AreEqual(2, Directory.GetFiles(_root).Length, "book.zip と book_org.zip だけ(一時ファイルが残っていない)");
 
             // 順番も名前も保たれ、画像だけ .webp になる
             using (var zip = new ZipArchive(File.OpenRead(output), ZipArchiveMode.Read))
@@ -378,7 +384,7 @@ namespace ImageToWebp.Tests
             int images;
             long inBytes, outBytes;
             var progress = new List<int>();
-            WebpConverter.ConvertZipFile(source, output, new ConvertOptions { MaxParallelism = 2 }, new List<string>(), (done, total) => progress.Add(done),
+            WebpConverter.ConvertZipFile(source, new ConvertOptions { MaxParallelism = 2 }, new List<string>(), (done, total) => progress.Add(done),
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(11, images);
@@ -404,7 +410,7 @@ namespace ImageToWebp.Tests
             var warnings = new List<string>();
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, WebpConverter.GetOutputPath(source), new ConvertOptions(), warnings, null,
+            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions(), warnings, null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.Converted, outcome);
@@ -432,7 +438,7 @@ namespace ImageToWebp.Tests
             var warnings = new List<string>();
             int images;
             long inBytes, outBytes;
-            WebpConverter.ConvertZipFile(source, WebpConverter.GetOutputPath(source), new ConvertOptions(), warnings, null,
+            WebpConverter.ConvertZipFile(source, new ConvertOptions(), warnings, null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(1, images);
@@ -454,7 +460,7 @@ namespace ImageToWebp.Tests
             }, Encoding.GetEncoding(932));
             int images;
             long inBytes, outBytes;
-            WebpConverter.ConvertZipFile(source, WebpConverter.GetOutputPath(source), new ConvertOptions(), new List<string>(), null,
+            WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(1, images);
@@ -469,26 +475,27 @@ namespace ImageToWebp.Tests
             string source = MakeZip("t.zip", zip => AddEntry(zip, "a.txt", Encoding.ASCII.GetBytes("a")));
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, WebpConverter.GetOutputPath(source), new ConvertOptions(), new List<string>(), null,
+            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.SkippedNoImages, outcome);
-            Assert.IsFalse(File.Exists(WebpConverter.GetOutputPath(source)));
+            Assert.IsFalse(File.Exists(WebpConverter.GetBackupPath(source)), "何も変えない");
+            Assert.AreEqual(1, Directory.GetFiles(_root).Length);
         }
 
         [TestMethod]
         public void ConvertZipFile_Cancelled_LeavesNoOutputOrTempFile()
         {
             string source = MakeZip("k.zip", zip => AddEntry(zip, "a.png", MakeImage(MagickFormat.Png)));
-            string output = WebpConverter.GetOutputPath(source);
+            byte[] before = Hash(source);
             var cts = new CancellationTokenSource();
             cts.Cancel();
             int images;
             long inBytes, outBytes;
-            Assert.ThrowsException<OperationCanceledException>(() => WebpConverter.ConvertZipFile(source, output, new ConvertOptions(), new List<string>(), null,
+            Assert.ThrowsException<OperationCanceledException>(() => WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 cts.Token, out images, out inBytes, out outBytes));
-            Assert.IsFalse(File.Exists(output));
-            Assert.IsFalse(File.Exists(output + ".tmp"));
+            CollectionAssert.AreEqual(before, Hash(source), "元のzipはそのまま");
+            Assert.AreEqual(1, Directory.GetFiles(_root).Length, "名前_org.zip も一時ファイルも作られない");
         }
 
         [TestMethod]
@@ -497,9 +504,25 @@ namespace ImageToWebp.Tests
             string source = Write("bad.zip", Encoding.ASCII.GetBytes("definitely not a zip file"));
             int images;
             long inBytes, outBytes;
-            Assert.ThrowsException<InvalidDataException>(() => WebpConverter.ConvertZipFile(source, WebpConverter.GetOutputPath(source), new ConvertOptions(), new List<string>(), null,
+            Assert.ThrowsException<InvalidDataException>(() => WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes));
-            Assert.IsFalse(File.Exists(WebpConverter.GetOutputPath(source)));
+            Assert.AreEqual(1, Directory.GetFiles(_root).Length, "名前_org.zip も一時ファイルも作られない");
+        }
+
+        [TestMethod]
+        public void ConvertZipFile_BackupAlreadyExists_SkippedAndUntouched()
+        {
+            string source = MakeZip("d.zip", zip => AddEntry(zip, "a.png", MakeImage(MagickFormat.Png)));
+            string backup = Write("d_org.zip", Encoding.ASCII.GetBytes("previous original"));
+            byte[] before = Hash(source);
+            int images;
+            long inBytes, outBytes;
+            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions { Overwrite = true }, new List<string>(), null,
+                CancellationToken.None, out images, out inBytes, out outBytes);
+
+            Assert.AreEqual(JobOutcome.SkippedExists, outcome);
+            CollectionAssert.AreEqual(before, Hash(source));
+            CollectionAssert.AreEqual(Encoding.ASCII.GetBytes("previous original"), File.ReadAllBytes(backup), "前回の元のzipを消さない");
         }
 
         // *******************************************************************************
@@ -566,14 +589,18 @@ namespace ImageToWebp.Tests
             StringAssert.Contains(first.Failures[0], "broken.png");
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.webp")));
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\sub\b.webp")));
-            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book_webp.zip")));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book.zip")));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book_org.zip")), "元のzipは名前_org.zipで残る");
+            Assert.IsFalse(File.Exists(Path.Combine(_root, @"in\book_webp.zip")));
             Assert.IsTrue(File.Exists(png), "元のファイルは残る");
 
-            // もう一度: 画像は変換済みでスキップ、zipも同じ。作られた book_webp.zip は WebP ばかりなので対象なし
+            // もう一度: 画像は変換済みでスキップ、zip も名前_org.zip があるのでスキップ。
+            // 名前_org.zip(元のzip)は変換の対象に入らないので、book_org_org.zip のようなものも増えない
             ConvertResult second = WebpConverter.Run(options, null, CancellationToken.None);
             Assert.AreEqual(0, second.Converted);
-            Assert.AreEqual(5, second.Total);
-            Assert.AreEqual(4, second.Skipped);
+            Assert.AreEqual(4, second.Total);
+            Assert.AreEqual(3, second.Skipped);
+            Assert.IsFalse(File.Exists(Path.Combine(_root, @"in\book_org_org.zip")));
             Assert.AreEqual(1, second.Failures.Count);
         }
 

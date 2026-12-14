@@ -84,16 +84,18 @@ namespace ImageToWebp
 
     /// <summary>
     /// PNG / JPEG を WebP に変換する。画像ファイルは同じフォルダに同名の .webp を作り、
-    /// zip は「名前_webp.zip」を作って、中の PNG / JPEG だけを .webp に差し替える(それ以外のファイルはそのまま入れる)。
-    /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を新しい zip に書くので、一時フォルダも要らず、元の zip も変わらない。
-    /// 変換元がそのまま残るので、元の zip を上書きするより安全(途中で止めても、変換結果が壊れた zip になって元を失うことがない)。
+    /// zip は中の PNG / JPEG だけを .webp に差し替えた新しい zip を、元と同じ名前で作る(それ以外のファイルはそのまま入れる)。
+    /// 元の zip は「名前_org.zip」に名前を変えて残す。
+    /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を一時ファイルの zip に書き、最後に名前を入れ替えるので、
+    /// 一時フォルダは要らず、途中で止めても元の zip は変わらない(変換結果が壊れた zip になって元を失うことがない)。
     /// 撮影位置などのメタデータ(EXIF・XMP)は WebP に残さず、色のプロファイル(ICC)だけ持っていく。
     /// </summary>
     internal static class WebpConverter
     {
         public static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg" };
         public const string ZipExtension = ".zip";
-        public const string ZipSuffix = "_webp";
+        // 変換前の元のzipは「名前_org.zip」に名前を変えて残す
+        public const string ZipBackupSuffix = "_org";
 
         // WebPの仕様上の最大の幅・高さ
         private const int _maxWebpDimension = 16383;
@@ -124,11 +126,19 @@ namespace ImageToWebp
 
         public static string GetOutputPath(string sourcePath)
         {
-            if (IsZip(sourcePath))
-            {
-                return Path.Combine(Path.GetDirectoryName(sourcePath), Path.GetFileNameWithoutExtension(sourcePath) + ZipSuffix + ZipExtension);
-            }
-            return Path.ChangeExtension(sourcePath, ".webp");
+            // zip は変換結果が元と同じ名前になる(元のzipは GetBackupPath の名前に変わる)
+            return IsZip(sourcePath) ? sourcePath : Path.ChangeExtension(sourcePath, ".webp");
+        }
+
+        /// <summary>zip の変換後に、元のzipが改名されて残る場所(名前_org.zip)</summary>
+        public static string GetBackupPath(string zipPath)
+        {
+            return Path.Combine(Path.GetDirectoryName(zipPath), Path.GetFileNameWithoutExtension(zipPath) + ZipBackupSuffix + ZipExtension);
+        }
+
+        private static bool IsBackupZip(string path)
+        {
+            return Path.GetFileNameWithoutExtension(path).EndsWith(ZipBackupSuffix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>zip の中の名前(/ 区切り)の拡張子を .webp にする。フォルダ名の「.」は拡張子と見なさない</summary>
@@ -222,7 +232,8 @@ namespace ImageToWebp
                 }
 
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-                foreach (string file in files.Where(f => IsImage(f) || IsZip(f)))
+                // 「名前_org.zip」は変換前の元のzip(残してあるもの)なので、フォルダをまとめて変換するときは対象にしない
+                foreach (string file in files.Where(f => IsImage(f) || (IsZip(f) && !IsBackupZip(f))))
                 {
                     yield return file;
                 }
@@ -324,19 +335,22 @@ namespace ImageToWebp
         }
 
         /// <summary>
-        /// zip の中の PNG / JPEG を WebP にした新しい zip を作る。元の zip は変えない。
+        /// zip の中の PNG / JPEG を WebP にした新しい zip を作り、元の名前(名前.zip)にする。元の zip は「名前_org.zip」に改名して残す。
+        /// 「名前_org.zip」がすでにあるときは、前回の元のzipを消してしまわないよう何もしない(SkippedExists)。
         /// 変換できなかった画像と、名前が重なって変換しなかった画像は、元のままの形で新しい zip に入れて warnings に理由を積む
         /// </summary>
-        public static JobOutcome ConvertZipFile(string sourcePath, string outputPath, ConvertOptions options, List<string> warnings,
+        public static JobOutcome ConvertZipFile(string sourcePath, ConvertOptions options, List<string> warnings,
             Action<int, int> onEntryDone, CancellationToken token, out int images, out long inputBytes, out long outputBytes)
         {
             images = 0;
             inputBytes = 0;
             outputBytes = 0;
-            if (!options.Overwrite && File.Exists(outputPath))
+            string backupPath = GetBackupPath(sourcePath);
+            if (File.Exists(backupPath))
             {
                 return JobOutcome.SkippedExists;
             }
+            string tempZip = sourcePath + ".tmp";
 
             int imageCount = 0;
             long inputTotal = 0;
@@ -354,7 +368,7 @@ namespace ImageToWebp
                 }
 
                 int doneEntries = 0;
-                AtomicFile.Write(outputPath, tempPath =>
+                Action<string> writeNewZip = tempPath =>
                 {
                     using (var fileStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write))
                     using (var output = new ZipArchive(fileStream, ZipArchiveMode.Create, false))
@@ -388,13 +402,44 @@ namespace ImageToWebp
                         doneEntries += rest;
                         onEntryDone?.Invoke(doneEntries, targets.Count);
                     }
-                });
+                };
+                try
+                {
+                    writeNewZip(tempZip);
+                    if (options.KeepTimestamps)
+                    {
+                        CopyTimestamps(sourcePath, tempZip);
+                    }
+                }
+                catch
+                {
+                    // 途中で中止・失敗しても書きかけのzipを残さない(元のzipは触っていない)
+                    AtomicFile.TryDelete(tempZip);
+                    throw;
+                }
                 outcome = JobOutcome.Converted;
             }
 
-            if (options.KeepTimestamps)
+            // 元のzipを閉じてから入れ替える: 元 → 名前_org.zip、新 → 元の名前
+            try
             {
-                CopyTimestamps(sourcePath, outputPath);
+                File.Move(sourcePath, backupPath);
+            }
+            catch
+            {
+                AtomicFile.TryDelete(tempZip);
+                throw;
+            }
+            try
+            {
+                File.Move(tempZip, sourcePath);
+            }
+            catch
+            {
+                // 元の名前に戻す
+                File.Move(backupPath, sourcePath);
+                AtomicFile.TryDelete(tempZip);
+                throw;
             }
             images = imageCount;
             inputBytes = inputTotal;
@@ -629,7 +674,7 @@ namespace ImageToWebp
                             long inBytes;
                             long outBytes;
                             ConvertJob current = job;
-                            JobOutcome outcome = ConvertZipFile(job.SourcePath, job.OutputPath, options, warnings,
+                            JobOutcome outcome = ConvertZipFile(job.SourcePath, options, warnings,
                                 (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes);
                             if (outcome == JobOutcome.Converted)
                             {

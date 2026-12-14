@@ -48,8 +48,8 @@
 
             <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
                 <CheckBox x:Name="SubfolderCheck" Content="サブフォルダも含める" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <CheckBox x:Name="OverwriteCheck" Content="同じ名前のWebP/zipがあれば上書きする" VerticalAlignment="Center" Margin="0,0,16,0"
-                          ToolTip="オフのときは、変換結果(WebPや「名前_webp.zip」)がすでにあるファイルを飛ばします(途中で中止してからの再開にも使えます)" />
+                <CheckBox x:Name="OverwriteCheck" Content="同じ名前のWebPがあれば上書きする" VerticalAlignment="Center" Margin="0,0,16,0"
+                          ToolTip="オフのときは、同じ名前のWebPがすでにある画像を飛ばします(途中で中止してからの再開にも使えます)。zipは、元のzipを残した「名前_org.zip」がすでにあるものを、この設定に関係なく必ず飛ばします(前回の元のzipを消さないため)" />
                 <CheckBox x:Name="TimestampCheck" Content="日時を元ファイルに合わせる" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="変換結果の作成日時・更新日時を元のファイルと同じにします(zipの中の画像は、いつでも元の日時のままです)" />
                 <TextBlock Text="並列数" VerticalAlignment="Center" Margin="0,0,4,0" />
@@ -68,7 +68,7 @@
                 <Button x:Name="CancelButton" Content="中止" Padding="16,3" Margin="8,0,0,0" Click="CancelButton_Click" />
             </StackPanel>
             <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,8" Foreground="Gray" TextWrapping="Wrap"
-                       Text="画像は元と同じフォルダに同名の .webp を、zipは「名前_webp.zip」を作ります(zipの中のPNG/JPEGだけ差し替え)。元のファイルはそのまま残します。" />
+                       Text="画像は元と同じフォルダに同名の .webp を、zipは中のPNG/JPEGだけ差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。画像の元ファイルはそのまま残します。" />
         </Grid>
 
         <GroupBox Header="ログ" Margin="8,0,8,8">
