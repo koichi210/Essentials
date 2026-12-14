@@ -28,9 +28,15 @@ namespace ImageWebpConverter
         private bool _isConverting;
         // 変換中に閉じようとしたので、中止が終わったら閉じる
         private bool _closeRequested;
+        // 起動直後の設定の反映中は、チェックの変更を右クリックの登録・解除として扱わない
+        private bool _loading = true;
+        // 右クリックから開いたときの変換元は前回のリストと入れ替えるので、閉じるときに前回のリストを書き戻す
+        private readonly LaunchArguments _launch;
+        private List<string> _savedSources = new List<string>();
 
-        public MainWindow()
+        internal MainWindow(LaunchArguments launch)
         {
+            _launch = launch ?? new LaunchArguments();
             // 設定の読み込み(初回は Newtonsoft.Json の読み込みと準備に時間がかかる)を、画面の組み立てと並行して進める
             Task<AppSettings> settingsTask = Task.Run(() => AppSettings.Load(SettingsPath));
             InitializeComponent();
@@ -38,10 +44,85 @@ namespace ImageWebpConverter
             ParallelCombo.ItemsSource = _parallelChoices;
             QualityCombo.ItemsSource = _qualityChoices;
             ApplySettings(settingsTask.GetAwaiter().GetResult());
+            ApplyLaunchArguments();
             UpdateControlState();
 
             WpfDataFolderMenu.Attach(this, ChangeDataFolder);
             WpfDarkTheme.AttachSystemMenu(this);
+            ShowContextMenuState();
+            _loading = false;
+
+            if (_launch.StartsImmediately && _sources.Count > 0)
+            {
+                // 「webpへ変換」「pngへ変換」: 画面で確認は挟まず、開いたらすぐ変換を始める
+                Loaded += (sender, args) => ConvertButton_Click(this, null);
+            }
+        }
+
+        // 右クリックから開いたときは、選んだものだけを変換元にする(前回のリストは閉じるときに書き戻す)
+        private void ApplyLaunchArguments()
+        {
+            if (!_launch.FromContextMenu)
+            {
+                return;
+            }
+            _savedSources = _sources.ToList();
+            _sources.Clear();
+            AddSources(_launch.Paths);
+            ConvertMode? mode = _launch.ResolveMode();
+            if (mode.HasValue)
+            {
+                ToPngRadio.IsChecked = mode == ConvertMode.ToPng;
+                ToWebpRadio.IsChecked = mode != ConvertMode.ToPng;
+            }
+        }
+
+        // *******************************************************************************
+        // 右クリックメニューの登録(チェックを変えたらすぐ反映する)
+
+        private void ShowContextMenuState()
+        {
+            // 登録済みなのにexeの場所が変わっていたら、新しい場所で登録し直す(右クリックが古い場所を指したままにしない)
+            try
+            {
+                if (ContextMenuRegistrar.NeedsRefresh())
+                {
+                    ContextMenuRegistrar.Refresh();
+                }
+                ContextMenuCheck.IsChecked = ContextMenuRegistrar.IsRegistered();
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException
+                || ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
+            {
+                ContextMenuCheck.IsChecked = false;
+                StatusText.Text = "右クリックメニューの状態を確認できませんでした: " + ex.Message;
+            }
+        }
+
+        private void ContextMenuCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+            {
+                return;
+            }
+            try
+            {
+                if (ContextMenuCheck.IsChecked == true)
+                {
+                    ContextMenuRegistrar.Register();
+                    StatusText.Text = "右クリックメニューに追加しました(Windows 11では「その他のオプションを確認」の中です)。";
+                }
+                else
+                {
+                    ContextMenuRegistrar.Unregister();
+                    StatusText.Text = "右クリックメニューから外しました。";
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException
+                || ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
+            {
+                StatusText.Text = "右クリックメニューを変更できませんでした: " + ex.Message;
+            }
         }
 
         private void ApplySettings(AppSettings settings)
@@ -485,7 +566,12 @@ namespace ImageWebpConverter
 
             try
             {
-                CollectSettings().Save(SettingsPath);
+                AppSettings settings = CollectSettings();
+                if (_launch.FromContextMenu)
+                {
+                    settings.Sources = _savedSources;
+                }
+                settings.Save(SettingsPath);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {

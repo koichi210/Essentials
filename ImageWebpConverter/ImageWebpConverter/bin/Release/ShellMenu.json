@@ -1,0 +1,9 @@
+{
+  "clsid": "{A74764E0-CFE9-4D38-A929-DC1930A7EDF1}",
+  "exe": "ImageWebpConverter.exe",
+  "items": [
+    { "text": "ImageWebpConverter を開く", "target": ["folder", ".zip", ".png", ".jpg", ".jpeg", ".webp"], "args": "open", "separatorBefore": true },
+    { "text": "webpへ変換", "target": ["folder", ".zip", ".png", ".jpg", ".jpeg"], "args": "towebp" },
+    { "text": "pngへ変換", "target": ["folder", ".zip", ".webp"], "args": "topng", "separatorAfter": true }
+  ]
+}

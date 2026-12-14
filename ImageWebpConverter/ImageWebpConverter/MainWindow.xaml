@@ -33,6 +33,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" Grid.Column="0" Text="変換元" VerticalAlignment="Top" Margin="0,3,6,0" />
@@ -78,7 +79,11 @@
                 <Button x:Name="ConvertButton" Content="変換開始" Padding="16,3" FontWeight="Bold" Click="ConvertButton_Click" />
                 <Button x:Name="CancelButton" Content="中止" Padding="16,3" Margin="8,0,0,0" Click="CancelButton_Click" />
             </StackPanel>
-            <TextBlock x:Name="NoteText" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,8" Foreground="Gray" TextWrapping="Wrap" />
+            <TextBlock x:Name="NoteText" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Foreground="Gray" TextWrapping="Wrap" />
+            <CheckBox x:Name="ContextMenuCheck" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,8"
+                      Content="エクスプローラの右クリックメニューに追加する"
+                      Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
+                      ToolTip="フォルダ・zip・画像ファイルの右クリックに「ImageWebpConverter を開く」「webpへ変換」「pngへ変換」を追加します(選んだ種類に合うものだけ出ます)。Windows 11では「その他のオプションを確認」の中に出ます" />
         </Grid>
 
         <GroupBox Header="ログ" Margin="8,0,8,8">
