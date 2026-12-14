@@ -15,7 +15,7 @@ namespace Othello.Tests
     /// <summary>
     /// MainWindow（WinForms版Form1相当の、オセロ盤面のウィンドウ）のテスト。
     ///
-    /// ⚠️ button_ReStart_Click / 遊び方 / バージョン情報 / 棋譜の保存・読込ダイアログは
+    /// ⚠️ 遊び方 / バージョン情報 / 棋譜の保存・読込ダイアログは
     /// MessageBoxやファイルダイアログを出すため、テスト対象から除外する
     /// (読込後の処理はLoadKifuTextで検証する)。
     /// </summary>

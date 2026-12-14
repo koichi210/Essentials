@@ -119,7 +119,6 @@ namespace FiddleAroundString
             // プロファイルの保存・読み込みの対象にしない(WinForms版も同時に外した)。
             // 以前のプロファイルに残っているこの2項目の値は、読み込み時に無視される
             SaveRestore.RegisterCtrl("Common", "textBox_SearchWord", textBox_SearchWord);
-            SaveRestore.RegisterCtrl("Common", "textBox_DelimiterWord", textBox_DelimiterWord);
             SaveRestore.RegisterCtrl("Common", "textBox_TrimLineNum", textBox_TrimLineNum);
             SaveRestore.RegisterCtrl("Common", "checkBox_OrdinalCase", checkBox_OrdinalCase);
         }
@@ -189,8 +188,9 @@ namespace FiddleAroundString
             StringComparison comparison = (checkBox_OrdinalCase.IsChecked == true) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             Boolean firstWordOnly = checkBox_FirstWordOnly.IsChecked == true;
 
-            StcDebug dbg = new StcDebug();
-            dbg.IsDebugMode = IsDebug;
+            // デバッグモード中の書き出し(exeの場所やカレントではなく、データ保存先の下の debug フォルダへ)。連番は実行ごとに1から
+            int debugIndex = 1;
+            Boolean isDebug = IsDebug;
 
             String[] urls = TrimHtmlDataLogic.SplitLines(textBox_SourceList.Text);
             Func<String, String> fetchHtmlSource = FetchHtmlSource;
@@ -233,10 +233,10 @@ namespace FiddleAroundString
                 }
 
                 htmlSource = _util.ChangeNewLineCodeLf2Crlf(htmlSource ?? "");
-                dbg.WriteDataInNewFile(htmlSource, "_1_source");
+                WriteDebugFile(isDebug, ref debugIndex, "_1_source", htmlSource);
 
                 String result = TrimHtmlDataLogic.GetSearchString(htmlSource, searchWord, trimLineNum, comparison, firstWordOnly);
-                dbg.WriteDataInNewFile(result, "_2_search");
+                WriteDebugFile(isDebug, ref debugIndex, "_2_search", result);
 
                 destText.Append(result);
             }
@@ -246,6 +246,25 @@ namespace FiddleAroundString
             SetFetching(false);
 
             CopyToClipboard(textBox_DestList.Text);
+        }
+
+        // デバッグモード中だけ、データ保存先\debug\ に「連番+名前.txt」で書き出す(Shift_JIS)。失敗しても本処理は止めない
+        private void WriteDebugFile(Boolean isDebug, ref int index, String suffix, String data)
+        {
+            if (!isDebug || _userDataFolder == null)
+            {
+                return;
+            }
+            try
+            {
+                String folder = Path.Combine(_userDataFolder, "debug");
+                Directory.CreateDirectory(folder);
+                _fio.SaveFile(Path.Combine(folder, index.ToString("00") + suffix + ".txt"), data);
+                index++;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+            }
         }
 
         // 取得中は実行ボタンを押せなくし、ボタンとタイトル(ShowStatus)で取得中であることを示す

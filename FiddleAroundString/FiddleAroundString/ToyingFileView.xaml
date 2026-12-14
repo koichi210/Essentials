@@ -22,7 +22,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <RadioButton Grid.Row="0" x:Name="radioButton_DeleteString" GroupName="ToyingFileMenu" Content="指定文字を削除" Margin="10,2,0,2" />
+                <RadioButton Grid.Row="0" x:Name="radioButton_DeleteString" GroupName="ToyingFileMenu" Content="指定文字を削除" IsChecked="True" Margin="10,2,0,2" />
                 <stc:TextBoxEx Grid.Row="1" x:Name="textBox_DeleteString" Margin="22,1,0,2"
                                AcceptsReturn="True" TextWrapping="NoWrap"
                                VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Visible"
@@ -55,8 +55,9 @@
             </Grid>
         </GroupBox>
 
+        <TextBlock Grid.Row="1" Grid.Column="0" x:Name="textBlock_Result" VerticalAlignment="Center" Margin="4,6,0,0" TextTrimming="CharacterEllipsis" />
         <Button Grid.Row="1" Grid.Column="1" x:Name="button_Execute" Content="実行" Width="75" Height="23"
                 HorizontalAlignment="Right" Margin="0,6,0,0" Click="button_Execute_Click"
-                ToolTip="対象ファイルをShift_JISとして読み込み、結果で直接上書きする。バックアップは作らない" ToolTipService.ShowDuration="15000" />
+                ToolTip="対象ファイルの文字コード(BOM付き/なしUTF-8・UTF-16・Shift_JIS)を判定して読み込み、同じ文字コードで直接上書きする。バックアップは作らない" ToolTipService.ShowDuration="15000" />
     </Grid>
 </UserControl>

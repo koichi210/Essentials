@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:stc="clr-namespace:StandardTemplate.Wpf"
         Title="EPUB ⇄ 画像 一括変換" Height="680" Width="1040"
-        Language="ja-JP" AllowDrop="True"
+        Icon="EpubImageConverter.ico" Language="ja-JP" AllowDrop="True"
         Loaded="Window_Loaded"
         PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop" Closing="Window_Closing">
     <DockPanel>

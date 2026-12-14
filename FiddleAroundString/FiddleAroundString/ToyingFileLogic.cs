@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace FiddleAroundString
@@ -48,6 +49,56 @@ namespace FiddleAroundString
                 return "対象ファイルのディレクトリが見つかりません" + Environment.NewLine + directory;
             }
             return null;
+        }
+
+        /// <summary>
+        /// ファイルを文字コードを判定して読む。BOM付きUTF-8/UTF-16はBOMで、BOMなしは「UTF-8として厳密に読めるか」で判定し、
+        /// 読めなければShift_JISとする(従来の既定)。書き戻すときは同じ encoding を渡せば元の文字コードとBOMの有無が保たれる。
+        /// ファイルが無ければ空文字とShift_JISを返す。
+        /// </summary>
+        public static string ReadAllTextDetect(string path, out Encoding encoding)
+        {
+            Encoding shiftJis = Encoding.GetEncoding("Shift_JIS");
+            encoding = shiftJis;
+            if (!File.Exists(path))
+            {
+                return string.Empty;
+            }
+
+            byte[] bytes = File.ReadAllBytes(path);
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                encoding = new UTF8Encoding(true);
+                return encoding.GetString(bytes, 3, bytes.Length - 3);
+            }
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            {
+                encoding = new UnicodeEncoding(false, true);
+                return encoding.GetString(bytes, 2, bytes.Length - 2);
+            }
+            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            {
+                encoding = new UnicodeEncoding(true, true);
+                return encoding.GetString(bytes, 2, bytes.Length - 2);
+            }
+
+            try
+            {
+                // 不正なバイト列があれば例外にして、UTF-8ではないと判断する
+                string text = new UTF8Encoding(false, true).GetString(bytes);
+                encoding = new UTF8Encoding(false);
+                return text;
+            }
+            catch (DecoderFallbackException)
+            {
+                return shiftJis.GetString(bytes);
+            }
+        }
+
+        /// <summary>ReadAllTextDetect で読んだ文字コード(BOMの有無も含む)のまま書き戻す。</summary>
+        public static void WriteAllTextWith(string path, string text, Encoding encoding)
+        {
+            File.WriteAllText(path, text, encoding);
         }
 
         /// <summary>削除文字列の入力欄(1行に1つ)を配列にする。空行は無視する。</summary>

@@ -1,8 +1,8 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using StandardTemplate;
 
 namespace FiddleAroundString
 {
@@ -12,9 +12,6 @@ namespace FiddleAroundString
     /// </summary>
     public partial class ToyingFileView : UserControl
     {
-        // WinForms版と同じくShift_JISで読み書きする(StcFileInputOutput.LoadFile/SaveFile)
-        private readonly StcFileInputOutput _fio = new StcFileInputOutput();
-
         public ToyingFileView()
         {
             InitializeComponent();
@@ -52,10 +49,12 @@ namespace FiddleAroundString
             }
 
             // メニュー
-            if (radioButton_DeleteString.IsChecked == true)
+            if (radioButton_DeleteString.IsChecked != true)
             {
-                DeleteStringFromFiles(targetFiles);
+                MessageBox.Show("メニューを選んでください");
+                return;
             }
+            DeleteStringFromFiles(targetFiles);
         }
 
         private void DeleteStringFromFiles(String[] filePaths)
@@ -63,20 +62,40 @@ namespace FiddleAroundString
             // WPFのTextBoxもEnterで入る改行はEnvironment.NewLine(CRLF)なので、WinForms版と同じ区切りで分けられる
             String[] deleteStrings = ToyingFileLogic.SplitDeleteStrings(textBox_DeleteString.Text);
 
+            int changedCount = 0;
+            int failedCount = 0;
             foreach (String filePath in filePaths)
             {
-                String fileData = _fio.LoadFile(filePath);
-                String resultData = ToyingFileLogic.DeleteStringFromContent(fileData, deleteStrings,
-                    checkBox_CaseSensitive.IsChecked == true, checkBox_DeleteLine.IsChecked == true);
-
-                // 削除する文字列が無かったファイルは書き戻さない。以前は対象の全ファイルをShift_JISで書き直していたため、
-                // 一致しなかったUTF-8のテキストや画像等のバイナリ(ファイル名パターン空欄=全ファイル)まで化けて壊れていた
-                if (resultData == fileData)
+                try
                 {
-                    continue;
+                    // 文字コード(BOM付きUTF-8・UTF-16・BOMなしUTF-8・Shift_JIS)を判定して読み、同じ文字コードで書き戻す
+                    String fileData = ToyingFileLogic.ReadAllTextDetect(filePath, out Encoding encoding);
+                    String resultData = ToyingFileLogic.DeleteStringFromContent(fileData, deleteStrings,
+                        checkBox_CaseSensitive.IsChecked == true, checkBox_DeleteLine.IsChecked == true);
+
+                    // 削除する文字列が無かったファイルは書き戻さない。以前は対象の全ファイルをShift_JISで書き直していたため、
+                    // 一致しなかったUTF-8のテキストや画像等のバイナリ(ファイル名パターン空欄=全ファイル)まで化けて壊れていた
+                    if (resultData == fileData)
+                    {
+                        continue;
+                    }
+                    ToyingFileLogic.WriteAllTextWith(filePath, resultData, encoding);
+                    changedCount++;
                 }
-                _fio.SaveFile(filePath, resultData);
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // 読み取り専用・他で使用中など。1つ失敗しても残りは続ける
+                    failedCount++;
+                }
             }
+
+            // 完了の表示(ダイアログは出さず、実行ボタンの左に出す)
+            String message = filePaths.Length + " 個中 " + changedCount + " 個のファイルを書き換えました";
+            if (failedCount > 0)
+            {
+                message += "（" + failedCount + " 個は書き込めませんでした）";
+            }
+            textBlock_Result.Text = message;
         }
     }
 }

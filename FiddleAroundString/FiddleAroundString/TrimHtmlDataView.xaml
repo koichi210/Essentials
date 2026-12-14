@@ -31,25 +31,17 @@
                            AcceptsReturn="True" TextWrapping="NoWrap"
                            VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
 
-            <!-- 検索文字(終端はWinForms版でも非表示・処理にも未使用。設定ファイルの互換のため残してある) -->
+            <!-- 検索文字(終端の欄は処理に使っていなかったので廃止した。旧設定ファイルに残るキーは読み込み時に無視される) -->
             <Grid Grid.Row="2" Grid.Column="0" Margin="0,6,0,0" VerticalAlignment="Top">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Label Grid.Row="0" Grid.Column="0" Content="検索文字先頭：" Padding="0,0,6,0" VerticalAlignment="Center" />
-                <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="textBox_SearchWord" VerticalAlignment="Center"
+                <Label Grid.Column="0" Content="検索文字先頭：" Padding="0,0,6,0" VerticalAlignment="Center" />
+                <stc:TextBoxEx Grid.Column="1" x:Name="textBox_SearchWord" VerticalAlignment="Center"
                                stc:Placeholder.Text="例: &lt;title&gt;"
                                ToolTip="この文字列を含む行を探す。行内のどこにあってもヒットする"
                                ToolTipService.ShowDuration="15000" />
-                <Label Grid.Row="1" Grid.Column="0" x:Name="label_DelimiterWord" Content="検索文字終端：" Padding="0,0,6,0" VerticalAlignment="Center"
-                       Visibility="Collapsed" />
-                <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="textBox_DelimiterWord" VerticalAlignment="Center" Margin="0,6,0,0"
-                               Visibility="Collapsed" />
             </Grid>
 
             <!-- 取得行数・オプション・実行 -->

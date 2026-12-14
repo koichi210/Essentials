@@ -293,21 +293,6 @@ namespace Othello
             }
         }
 
-        private void button_ReStart_Click(object sender, RoutedEventArgs e)
-        {
-            MessageBoxResult dlgResult = MessageBox.Show(
-                this,
-                "初期画面にもどります。よろしいですか？",
-                "Warning",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (dlgResult == MessageBoxResult.Yes)
-            {
-                ResetGame();
-                RedrawBoard();
-            }
-        }
-
         /// <summary>
         /// 一手戻す・進めるの後の状態。対局中ならストップにする(開始前はそのまま)。
         /// 考え中のCOMの結果は、局面が変わったので捨てる。

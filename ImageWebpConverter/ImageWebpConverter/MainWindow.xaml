@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:stc="clr-namespace:StandardTemplate.Wpf"
         Title="画像 ⇄ WebP 一括変換" Height="580" Width="940"
-        Language="ja-JP" AllowDrop="True"
+        Icon="ImageWebpConverter.ico" Language="ja-JP" AllowDrop="True"
         PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop" Closing="Window_Closing">
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom">

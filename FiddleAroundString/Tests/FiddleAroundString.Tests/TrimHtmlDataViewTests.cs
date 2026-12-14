@@ -315,7 +315,7 @@ namespace FiddleAroundString.Tests
 
                 Execute(window);
 
-                CollectionAssert.AreEqual(new[] { "取得行数は0以上の数字で入力してください。" }, messages);
+                CollectionAssert.AreEqual(new[] { "取得行数は数字で入力してください（空欄と0は1行として扱います）。" }, messages);
                 Assert.AreEqual(0, fetchCount);
                 Assert.IsNull(copied);
                 Assert.AreEqual("前回の結果", window.textBox_DestList.Text);
@@ -370,15 +370,14 @@ namespace FiddleAroundString.Tests
         }
 
         [TestMethod]
-        public void 検索文字終端の欄はWinForms版と同じく非表示になっている()
+        public void 検索文字終端の欄は廃止されている()
         {
             StaRunner.Run(() =>
             {
                 var window = new TrimHtmlDataView(tempDirectory);
 
-                // 旧版にあったタイトル("TrimHtmlData")の確認は、タブ名の確認としてMainWindowTestsへ移した
-                Assert.AreEqual(Visibility.Collapsed, window.textBox_DelimiterWord.Visibility);
-                Assert.AreEqual(Visibility.Collapsed, window.label_DelimiterWord.Visibility);
+                Assert.IsNull(window.FindName("textBox_DelimiterWord"));
+                Assert.IsNull(window.FindName("label_DelimiterWord"));
                 Assert.AreEqual(Visibility.Visible, window.textBox_SearchWord.Visibility);
                 Assert.AreEqual("各URLで最初にヒットした箇所だけを取り出す", window.checkBox_FirstWordOnly.ToolTip);
             });

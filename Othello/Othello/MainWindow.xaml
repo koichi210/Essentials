@@ -57,7 +57,6 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- 盤面と座標(A〜H / 1〜8)。座標の列(左)と行(上)は盤面の幅・高さに合わせて8等分するので、リサイズしてもマスとずれない -->
@@ -113,8 +112,6 @@
                 <!-- 持ち時間「なし」の間は非表示(WinForms版と同じく場所は空けたまま) -->
                 <TextBlock x:Name="label_Time" Grid.Row="2" Height="18"
                            HorizontalAlignment="Stretch" TextTrimming="CharacterEllipsis" Text="" Visibility="Hidden" />
-                <Button x:Name="button_ReStart" ToolTip="確認のうえ初期局面に戻す。対戦モード・COMレベル・持ち時間の設定はそのまま" Grid.Row="3" Content="ReStart" Width="75" Height="23" Margin="125,6,0,0"
-                        HorizontalAlignment="Left" Click="button_ReStart_Click" />
             </Grid>
         </Border>
     </DockPanel>

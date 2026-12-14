@@ -59,7 +59,6 @@ namespace FiddleAroundString.Tests
                 writer.textBox_SourceList.Text = "https://example.com/a\r\nhttps://example.com/b";
                 writer.textBox_DestList.Text = "◆https://example.com/a\r\n結果";
                 writer.textBox_SearchWord.Text = "<title>";
-                writer.textBox_DelimiterWord.Text = "</title>";
                 writer.textBox_TrimLineNum.Text = "3";
                 writer.checkBox_OrdinalCase.IsChecked = true;
                 Assert.IsTrue(writer.SaveRestore.Save(path));
@@ -71,7 +70,6 @@ namespace FiddleAroundString.Tests
                 Assert.AreEqual("", reader.textBox_SourceList.Text);
                 Assert.AreEqual("", reader.textBox_DestList.Text);
                 Assert.AreEqual("<title>", reader.textBox_SearchWord.Text);
-                Assert.AreEqual("</title>", reader.textBox_DelimiterWord.Text);
                 Assert.AreEqual("3", reader.textBox_TrimLineNum.Text);
                 Assert.AreEqual(true, reader.checkBox_OrdinalCase.IsChecked);
             });
@@ -90,7 +88,6 @@ namespace FiddleAroundString.Tests
                 CollectionAssert.AreEquivalent(new[]
                 {
                     "Common|textBox_SearchWord",
-                    "Common|textBox_DelimiterWord",
                     "Common|textBox_TrimLineNum",
                     "Common|checkBox_OrdinalCase",
                 }, new List<string>(keys));

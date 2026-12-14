@@ -15,7 +15,7 @@ namespace FiddleAroundString
     /// </summary>
     internal static class TrimHtmlDataLogic
     {
-        public const string TrimLineNumErrorMessage = "取得行数は0以上の数字で入力してください。";
+        public const string TrimLineNumErrorMessage = "取得行数は数字で入力してください（空欄と0は1行として扱います）。";
 
         // 行の区切りとして扱う改行コード。以前はEnvironment.NewLine(CRLF)だけで分けていたため、
         // LFだけのテキストを貼り付けた取得元や、CRだけで改行しているHTMLが丸ごと1行扱いになっていた。

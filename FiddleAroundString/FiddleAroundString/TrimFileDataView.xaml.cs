@@ -102,7 +102,9 @@ namespace FiddleAroundString
             String referData = _fio.LoadFile(textBox_ReferencePath.Text);
             if (referData == String.Empty)
             {
-                MessageBox.Show("リファレンスファイルが開けません。" + Environment.NewLine + textBox_ReferencePath.Text);
+                // 無い場合と、あるけれど空の場合で言い分ける
+                String reason = File.Exists(textBox_ReferencePath.Text) ? "リファレンスファイルが空です。" : "リファレンスファイルが開けません。";
+                MessageBox.Show(reason + Environment.NewLine + textBox_ReferencePath.Text);
                 return false;
             }
 

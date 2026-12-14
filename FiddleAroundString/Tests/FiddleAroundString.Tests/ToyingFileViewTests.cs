@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -158,7 +159,7 @@ namespace FiddleAroundString.Tests
         }
 
         [TestMethod]
-        public void 起動直後の初期状態がWinForms版と同じ()
+        public void 起動直後の初期状態()
         {
             StaRunner.Run(() =>
             {
@@ -166,10 +167,51 @@ namespace FiddleAroundString.Tests
 
                 // 旧版にあったタイトル("ToyingFile")の確認は、タブ名の確認としてMainWindowTestsへ移した
                 Assert.AreEqual(true, Find<CheckBox>(window, "checkBox_SubDirectory").IsChecked, "サブディレクトリは既定でオン");
-                Assert.AreNotEqual(true, Find<RadioButton>(window, "radioButton_DeleteString").IsChecked, "メニューは未選択");
+                Assert.AreEqual(true, Find<RadioButton>(window, "radioButton_DeleteString").IsChecked, "メニューは1つだけなので最初から選択済み");
                 Assert.AreNotEqual(true, Find<CheckBox>(window, "checkBox_CaseSensitive").IsChecked);
                 Assert.AreNotEqual(true, Find<CheckBox>(window, "checkBox_DeleteLine").IsChecked);
             });
+        }
+
+        [TestMethod]
+        public void UTF8のファイルは文字コードを保ったまま文字を消せる()
+        {
+            string noBom = Path.Combine(_tempDirectory, "nobom.txt");
+            string withBom = Path.Combine(_tempDirectory, "bom.txt");
+            File.WriteAllBytes(noBom, new UTF8Encoding(false).GetBytes("日本語 TARGET の行"));
+            File.WriteAllBytes(withBom, new UTF8Encoding(true).GetPreamble().Concat(new UTF8Encoding(false).GetBytes("日本語 TARGET の行")).ToArray());
+
+            StaRunner.Run(() =>
+            {
+                ToyingFileView window = new ToyingFileView();
+                Find<TextBox>(window, "textBox_Directory").Text = _tempDirectory;
+                Find<TextBox>(window, "textBox_DeleteString").Text = "TARGET";
+                Find<CheckBox>(window, "checkBox_CaseSensitive").IsChecked = true;
+
+                window.Execute();
+            });
+
+            CollectionAssert.AreEqual(new UTF8Encoding(false).GetBytes("日本語  の行"), File.ReadAllBytes(noBom), "BOMなしUTF-8のまま");
+            CollectionAssert.AreEqual(new UTF8Encoding(true).GetPreamble().Concat(new UTF8Encoding(false).GetBytes("日本語  の行")).ToArray(),
+                File.ReadAllBytes(withBom), "BOM付きUTF-8のまま");
+        }
+
+        [TestMethod]
+        public void 文字コードの判定はBOMとUTF8の厳密判定でShiftJISに落ちる()
+        {
+            string path = Path.Combine(_tempDirectory, "enc.txt");
+            Encoding enc;
+
+            File.WriteAllBytes(path, Encoding.GetEncoding("Shift_JIS").GetBytes("日本語"));
+            Assert.AreEqual("日本語", ToyingFileLogic.ReadAllTextDetect(path, out enc));
+            Assert.AreEqual(932, enc.CodePage);
+
+            File.WriteAllBytes(path, new UnicodeEncoding(false, true).GetPreamble().Concat(new UnicodeEncoding(false, false).GetBytes("日本語")).ToArray());
+            Assert.AreEqual("日本語", ToyingFileLogic.ReadAllTextDetect(path, out enc));
+            Assert.AreEqual(1200, enc.CodePage);
+
+            Assert.AreEqual("", ToyingFileLogic.ReadAllTextDetect(Path.Combine(_tempDirectory, "none.txt"), out enc));
+            Assert.AreEqual(932, enc.CodePage);
         }
     }
 }
