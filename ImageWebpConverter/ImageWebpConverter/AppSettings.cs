@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using Newtonsoft.Json;
 
-namespace ImageToWebp
+namespace ImageWebpConverter
 {
     /// <summary>前回の入力内容(データ保存先フォルダのsettings.json。置き場はUserDataLocationが決める)</summary>
     internal sealed class AppSettings
@@ -16,6 +16,7 @@ namespace ImageToWebp
         public bool Overwrite { get; set; }
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 4;
+        public ConvertMode Mode { get; set; } = ConvertMode.ToWebp;
         public int Quality { get; set; } = 85;
         public bool Lossless { get; set; }
 

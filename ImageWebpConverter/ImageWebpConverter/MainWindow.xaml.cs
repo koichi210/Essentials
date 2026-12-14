@@ -10,17 +10,17 @@ using System.Windows.Input;
 using StandardTemplate;
 using StandardTemplate.Wpf;
 
-namespace ImageToWebp
+namespace ImageWebpConverter
 {
     public partial class MainWindow : Window
     {
         private static readonly int[] _parallelChoices = { 1, 2, 4, 8, 16 };
         private static readonly int[] _qualityChoices = { 50, 60, 70, 75, 80, 85, 90, 95, 100 };
 
-        // 設定(settings.json)の置き場。実データは既定で%LOCALAPPDATA%\ImageToWebp\にあり、
+        // 設定(settings.json)の置き場。実データは既定で%LOCALAPPDATA%\ImageWebpConverter\にあり、
         // exe直下にはその場所を示す案内板ファイル(DataFolder.txt)だけを置く([[_Common/UserDataLocation.cs]])。
         // システムメニューの「データ保存先を変更」で差し替わるので readonly にしない
-        private const string _appName = "ImageToWebp";
+        private const string _appName = "ImageWebpConverter";
         private string _userDataFolder = UserDataLocation.GetUserDataFolder(_appName);
         private string SettingsPath => Path.Combine(_userDataFolder, AppSettings.FileName);
         private readonly List<string> _sources = new List<string>();
@@ -53,6 +53,8 @@ namespace ImageToWebp
             TimestampCheck.IsChecked = settings.KeepTimestamps;
             ParallelCombo.SelectedItem = _parallelChoices.Contains(settings.MaxParallelism) ? settings.MaxParallelism : 4;
             QualityCombo.SelectedItem = _qualityChoices.Contains(settings.Quality) ? settings.Quality : 85;
+            ToPngRadio.IsChecked = settings.Mode == ConvertMode.ToPng;
+            ToWebpRadio.IsChecked = settings.Mode != ConvertMode.ToPng;
             LosslessCheck.IsChecked = settings.Lossless;
         }
 
@@ -65,6 +67,7 @@ namespace ImageToWebp
                 Overwrite = OverwriteCheck.IsChecked == true,
                 KeepTimestamps = TimestampCheck.IsChecked == true,
                 MaxParallelism = ParallelCombo.SelectedItem is int parallelism ? parallelism : 4,
+                Mode = ToPngRadio.IsChecked == true ? ConvertMode.ToPng : ConvertMode.ToWebp,
                 Quality = QualityCombo.SelectedItem is int quality ? quality : 85,
                 Lossless = LosslessCheck.IsChecked == true,
             };
@@ -143,6 +146,7 @@ namespace ImageToWebp
                 Overwrite = settings.Overwrite,
                 KeepTimestamps = settings.KeepTimestamps,
                 MaxParallelism = settings.MaxParallelism,
+                Mode = settings.Mode,
                 Quality = settings.Quality,
                 Lossless = settings.Lossless,
             };
@@ -158,7 +162,7 @@ namespace ImageToWebp
             try
             {
                 CancellationToken token = _cts.Token;
-                ConvertResult result = await Task.Run(() => WebpConverter.Run(options, progress, token));
+                ConvertResult result = await Task.Run(() => ImageConverter.Run(options, progress, token));
                 _isConverting = false;
                 ShowResult(result);
             }
@@ -206,6 +210,10 @@ namespace ImageToWebp
                 WorkProgressBar.Value = WorkProgressBar.Maximum;
             }
 
+            foreach (string note in result.Notes)
+            {
+                AddLog("  注意: " + note);
+            }
             foreach (string failure in result.Failures)
             {
                 AddLog("  失敗: " + failure);
@@ -227,7 +235,8 @@ namespace ImageToWebp
             }
             if (result.Total == 0 && !result.Cancelled && result.Failures.Count == 0)
             {
-                MessageBox.Show(this, "PNG/JPEG画像(" + string.Join(" / ", WebpConverter.ImageExtensions) + ")もzipも見つかりませんでした。",
+                MessageBox.Show(this, (CurrentMode == ConvertMode.ToPng ? "WebP画像" : "PNG/JPEG画像") + "("
+                    + string.Join(" / ", ImageConverter.SourceExtensions(CurrentMode)) + ")もzipも見つかりませんでした。",
                     Title, MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else if (result.Failures.Count > 0)
@@ -245,6 +254,21 @@ namespace ImageToWebp
 
         private void LosslessCheck_Changed(object sender, RoutedEventArgs e)
         {
+            UpdateControlState();
+        }
+
+        private ConvertMode CurrentMode => ToPngRadio.IsChecked == true ? ConvertMode.ToPng : ConvertMode.ToWebp;
+
+        private void ModeRadio_Changed(object sender, RoutedEventArgs e)
+        {
+            // 起動中(ラジオが全部できる前)に呼ばれても何もしない
+            if (NoteText == null || ToPngRadio == null || QualityCombo == null)
+            {
+                return;
+            }
+            NoteText.Text = CurrentMode == ConvertMode.ToPng
+                ? "WebPは元と同じフォルダに同名の .png を作ります。zipは中のWebPだけPNGに差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。元のファイルはそのまま残します。"
+                : "画像は元と同じフォルダに同名の .webp を作ります。zipは中のPNG/JPEGだけWebPに差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。元のファイルはそのまま残します。";
             UpdateControlState();
         }
 
@@ -273,9 +297,12 @@ namespace ImageToWebp
             OverwriteCheck.IsEnabled = !busy;
             TimestampCheck.IsEnabled = !busy;
             ParallelCombo.IsEnabled = !busy;
-            LosslessCheck.IsEnabled = !busy;
-            // ロスレスのときは画質の指定が効かない
-            QualityCombo.IsEnabled = !busy && LosslessCheck.IsChecked != true;
+            ToWebpRadio.IsEnabled = !busy;
+            ToPngRadio.IsEnabled = !busy;
+            // 画質とロスレスはWebPにするときだけ。ロスレスのときは画質の指定も効かない
+            bool toWebp = CurrentMode == ConvertMode.ToWebp;
+            LosslessCheck.IsEnabled = !busy && toWebp;
+            QualityCombo.IsEnabled = !busy && toWebp && LosslessCheck.IsChecked != true;
             ConvertButton.IsEnabled = !busy;
             CancelButton.IsEnabled = busy;
         }
@@ -287,7 +314,7 @@ namespace ImageToWebp
         {
             using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
             {
-                dialog.Description = "PNG/JPEG画像やzipを変換するフォルダを選んでください";
+                dialog.Description = (CurrentMode == ConvertMode.ToPng ? "WebP画像" : "PNG/JPEG画像") + "やzipを変換するフォルダを選んでください";
                 dialog.ShowNewFolderButton = false;
                 string last = _sources.LastOrDefault();
                 string lastFolder = last != null && File.Exists(last) ? Path.GetDirectoryName(last) : last;
@@ -306,8 +333,9 @@ namespace ImageToWebp
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "変換するPNG/JPEG画像かzipを選んでください(複数可)",
-                Filter = "PNG/JPEG画像とzip|" + string.Join(";", WebpConverter.ImageExtensions.Concat(new[] { WebpConverter.ZipExtension }).Select(x => "*" + x))
+                Title = "変換する" + (CurrentMode == ConvertMode.ToPng ? "WebP画像" : "PNG/JPEG画像") + "かzipを選んでください(複数可)",
+                Filter = (CurrentMode == ConvertMode.ToPng ? "WebP画像とzip|" : "PNG/JPEG画像とzip|")
+                    + string.Join(";", ImageConverter.SourceExtensions(CurrentMode).Concat(new[] { ImageConverter.ZipExtension }).Select(x => "*" + x))
                     + "|すべてのファイル (*.*)|*.*",
                 Multiselect = true,
             };

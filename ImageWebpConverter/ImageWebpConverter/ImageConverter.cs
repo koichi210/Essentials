@@ -9,17 +9,26 @@ using System.Threading.Tasks;
 using ImageMagick;
 using StandardTemplate;
 
-namespace ImageToWebp
+namespace ImageWebpConverter
 {
+    internal enum ConvertMode
+    {
+        // PNG / JPEG → WebP
+        ToWebp,
+        // WebP → PNG
+        ToPng,
+    }
+
     internal sealed class ConvertOptions
     {
+        public ConvertMode Mode { get; set; } = ConvertMode.ToWebp;
         // 変換元(フォルダ・画像ファイル・zipが混在してよい)
         public List<string> Sources { get; set; } = new List<string>();
         public bool IncludeSubfolders { get; set; } = true;
         public bool Overwrite { get; set; }
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 1;
-        // WebPの画質(1〜100)。Lossless のときは使わない
+        // WebPの画質(1〜100)。Lossless のときと、PNGへの変換のときは使わない
         public int Quality { get; set; } = 85;
         public bool Lossless { get; set; }
     }
@@ -47,6 +56,8 @@ namespace ImageToWebp
         public long OutputBytes { get; set; }
         // 「パス: 理由」の形
         public List<string> Failures { get; } = new List<string>();
+        // 失敗ではないが知らせたいこと(「名前_org.zip」があるのでzipを飛ばした、など)
+        public List<string> Notes { get; } = new List<string>();
         public bool Cancelled { get; set; }
     }
 
@@ -83,16 +94,19 @@ namespace ImageToWebp
     }
 
     /// <summary>
-    /// PNG / JPEG を WebP に変換する。画像ファイルは同じフォルダに同名の .webp を作り、
-    /// zip は中の PNG / JPEG だけを .webp に差し替えた新しい zip を、元と同じ名前で作る(それ以外のファイルはそのまま入れる)。
+    /// PNG / JPEG を WebP に、または WebP を PNG に変換する(向きは ConvertOptions.Mode)。画像ファイルは同じフォルダに同名の .webp(.png) を作り、
+    /// zip は中の変換元の画像だけを .webp(.png) に差し替えた新しい zip を、元と同じ名前で作る(それ以外のファイルはそのまま入れる)。
     /// 元の zip は「名前_org.zip」に名前を変えて残す。
     /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を一時ファイルの zip に書き、最後に名前を入れ替えるので、
     /// 一時フォルダは要らず、途中で止めても元の zip は変わらない(変換結果が壊れた zip になって元を失うことがない)。
-    /// 撮影位置などのメタデータ(EXIF・XMP)は WebP に残さず、色のプロファイル(ICC)だけ持っていく。
+    /// 撮影位置などのメタデータ(EXIF・XMP)は変換後に残さず、色のプロファイル(ICC)だけ持っていく。
     /// </summary>
-    internal static class WebpConverter
+    internal static class ImageConverter
     {
+        // PNG・JPEG → WebP のときの変換元
         public static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg" };
+        // WebP → PNG のときの変換元
+        public static readonly string[] WebpExtensions = { ".webp" };
         public const string ZipExtension = ".zip";
         // 変換前の元のzipは「名前_org.zip」に名前を変えて残す
         public const string ZipBackupSuffix = "_org";
@@ -108,9 +122,20 @@ namespace ImageToWebp
         // UTF-8 を明示して指定すると .NET Framework は印を付けないので、指定してはいけない)
         private const int _shiftJisCodePage = 932;
 
-        public static bool IsImage(string path)
+        public static string[] SourceExtensions(ConvertMode mode)
         {
-            return HasExtension(path, ImageExtensions);
+            return mode == ConvertMode.ToPng ? WebpExtensions : ImageExtensions;
+        }
+
+        /// <summary>この向きの変換元になる画像か(ToWebp なら PNG/JPEG、ToPng なら WebP)</summary>
+        public static bool IsImage(string path, ConvertMode mode = ConvertMode.ToWebp)
+        {
+            return HasExtension(path, SourceExtensions(mode));
+        }
+
+        private static string OutputExtension(ConvertMode mode)
+        {
+            return mode == ConvertMode.ToPng ? ".png" : ".webp";
         }
 
         public static bool IsZip(string path)
@@ -124,10 +149,10 @@ namespace ImageToWebp
             return extensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase));
         }
 
-        public static string GetOutputPath(string sourcePath)
+        public static string GetOutputPath(string sourcePath, ConvertMode mode = ConvertMode.ToWebp)
         {
             // zip は変換結果が元と同じ名前になる(元のzipは GetBackupPath の名前に変わる)
-            return IsZip(sourcePath) ? sourcePath : Path.ChangeExtension(sourcePath, ".webp");
+            return IsZip(sourcePath) ? sourcePath : Path.ChangeExtension(sourcePath, OutputExtension(mode));
         }
 
         /// <summary>zip の変換後に、元のzipが改名されて残る場所(名前_org.zip)</summary>
@@ -141,12 +166,13 @@ namespace ImageToWebp
             return Path.GetFileNameWithoutExtension(path).EndsWith(ZipBackupSuffix, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>zip の中の名前(/ 区切り)の拡張子を .webp にする。フォルダ名の「.」は拡張子と見なさない</summary>
-        public static string GetEntryOutputName(string entryName)
+        /// <summary>zip の中の名前(/ 区切り)の拡張子を .webp(PNGへの変換なら .png)にする。フォルダ名の「.」は拡張子と見なさない</summary>
+        public static string GetEntryOutputName(string entryName, ConvertMode mode = ConvertMode.ToWebp)
         {
             int slash = entryName.LastIndexOf('/');
             int dot = entryName.LastIndexOf('.');
-            return dot > slash ? entryName.Substring(0, dot) + ".webp" : entryName + ".webp";
+            string extension = OutputExtension(mode);
+            return dot > slash ? entryName.Substring(0, dot) + extension : entryName + extension;
         }
 
         // *******************************************************************************
@@ -157,7 +183,7 @@ namespace ImageToWebp
         /// 同じファイルを2回指定しても1回だけにし、a.png と a.jpg のように出力先が重なるものは先の1つだけを変換する
         /// </summary>
         public static List<ConvertJob> PlanJobs(IEnumerable<string> sources, bool includeSubfolders, List<string> failures,
-            Action<int, string> onFound, CancellationToken token)
+            Action<int, string> onFound, CancellationToken token, ConvertMode mode = ConvertMode.ToWebp)
         {
             var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var outputOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -168,11 +194,11 @@ namespace ImageToWebp
                 IEnumerable<string> files;
                 if (Directory.Exists(source))
                 {
-                    files = EnumerateTargetFiles(source, includeSubfolders, failures, token);
+                    files = EnumerateTargetFiles(source, includeSubfolders, failures, token, mode);
                 }
                 else if (File.Exists(source))
                 {
-                    files = IsImage(source) || IsZip(source) ? new[] { source } : new string[0];
+                    files = IsImage(source, mode) || IsZip(source) ? new[] { source } : new string[0];
                 }
                 else
                 {
@@ -190,7 +216,7 @@ namespace ImageToWebp
                     var job = new ConvertJob
                     {
                         SourcePath = fullPath,
-                        OutputPath = GetOutputPath(fullPath),
+                        OutputPath = GetOutputPath(fullPath, mode),
                         Kind = IsZip(fullPath) ? JobKind.Zip : JobKind.Image,
                     };
                     string owner;
@@ -210,7 +236,7 @@ namespace ImageToWebp
         }
 
         // サブフォルダは自前でたどる(Directory.EnumerateFilesのAllDirectoriesは、読めないフォルダが1つあるとそこで全体が止まる)
-        private static IEnumerable<string> EnumerateTargetFiles(string root, bool includeSubfolders, List<string> failures, CancellationToken token)
+        private static IEnumerable<string> EnumerateTargetFiles(string root, bool includeSubfolders, List<string> failures, CancellationToken token, ConvertMode mode)
         {
             var pending = new Stack<string>();
             pending.Push(root);
@@ -233,7 +259,7 @@ namespace ImageToWebp
 
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
                 // 「名前_org.zip」は変換前の元のzip(残してあるもの)なので、フォルダをまとめて変換するときは対象にしない
-                foreach (string file in files.Where(f => IsImage(f) || (IsZip(f) && !IsBackupZip(f))))
+                foreach (string file in files.Where(f => IsImage(f, mode) || (IsZip(f) && !IsBackupZip(f))))
                 {
                     yield return file;
                 }
@@ -249,11 +275,21 @@ namespace ImageToWebp
         // *******************************************************************************
         // 1枚の変換
 
-        /// <summary>PNG / JPEG のバイト列を WebP のバイト列にする。失敗は例外で返す</summary>
-        public static byte[] ConvertImageBytes(byte[] source, int quality, bool lossless)
+        // PNGの圧縮レベル(0〜9)。ImageMagickの既定(7相当)だと大きい画像の書き出しが何秒もかかる。1なら速く、サイズは2割増える程度
+        private const string _pngCompressionLevel = "1";
+
+        /// <summary>画像のバイト列を変換する(ToWebp: PNG/JPEG→WebP、ToPng: WebP→PNG)。失敗は例外で返す</summary>
+        public static byte[] ConvertImageBytes(byte[] source, int quality, bool lossless, ConvertMode mode = ConvertMode.ToWebp)
         {
             using (var image = new MagickImage(source))
             {
+                if (mode == ConvertMode.ToPng)
+                {
+                    RemoveMetadataExceptColor(image);
+                    image.Settings.SetDefine(MagickFormat.Png, "compression-level", _pngCompressionLevel);
+                    return image.ToByteArray(MagickFormat.Png);
+                }
+
                 if (image.Width > _maxWebpDimension || image.Height > _maxWebpDimension)
                 {
                     throw new ConvertFailedException(string.Format("WebPの最大サイズ({0}px)を超えています({1}x{2})", _maxWebpDimension, image.Width, image.Height));
@@ -292,7 +328,7 @@ namespace ImageToWebp
             }
         }
 
-        /// <summary>画像ファイル1つを変換する。出力先にWebPがあって上書きしないなら SkippedExists</summary>
+        /// <summary>画像ファイル1つを変換する。出力先に変換後の画像があって上書きしないなら SkippedExists</summary>
         public static JobOutcome ConvertImageFile(string sourcePath, string outputPath, ConvertOptions options, out long inputBytes, out long outputBytes)
         {
             inputBytes = 0;
@@ -303,8 +339,8 @@ namespace ImageToWebp
             }
 
             byte[] source = File.ReadAllBytes(sourcePath);
-            byte[] webp = ConvertImageBytes(source, options.Quality, options.Lossless);
-            // 途中で中止・失敗しても書きかけのWebPを残さない
+            byte[] webp = ConvertImageBytes(source, options.Quality, options.Lossless, options.Mode);
+            // 途中で中止・失敗しても書きかけの画像を残さない
             AtomicFile.Write(outputPath, tempPath => File.WriteAllBytes(tempPath, webp));
             if (options.KeepTimestamps)
             {
@@ -361,7 +397,7 @@ namespace ImageToWebp
             using (var input = new ZipArchive(inputStream, ZipArchiveMode.Read, false, Encoding.GetEncoding(_shiftJisCodePage)))
             {
                 List<ZipArchiveEntry> entries = input.Entries.ToList();
-                Dictionary<ZipArchiveEntry, string> targets = PlanEntries(entries, warnings, Path.GetFileName(sourcePath));
+                Dictionary<ZipArchiveEntry, string> targets = PlanEntries(entries, warnings, Path.GetFileName(sourcePath), options.Mode);
                 if (targets.Count == 0)
                 {
                     return JobOutcome.SkippedNoImages;
@@ -448,18 +484,18 @@ namespace ImageToWebp
         }
 
         /// <summary>変換する画像エントリと、その出力名を決める。同じ名前になってしまうものは変換せず元のまま入れる</summary>
-        private static Dictionary<ZipArchiveEntry, string> PlanEntries(List<ZipArchiveEntry> entries, List<string> warnings, string zipName)
+        private static Dictionary<ZipArchiveEntry, string> PlanEntries(List<ZipArchiveEntry> entries, List<string> warnings, string zipName, ConvertMode mode)
         {
             var targets = new Dictionary<ZipArchiveEntry, string>();
             // 画像以外のエントリの名前は、そのまま新しい zip に入る
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (ZipArchiveEntry entry in entries.Where(e => !IsConvertibleEntry(e)))
+            foreach (ZipArchiveEntry entry in entries.Where(e => !IsConvertibleEntry(e, mode)))
             {
                 usedNames.Add(entry.FullName);
             }
-            foreach (ZipArchiveEntry entry in entries.Where(IsConvertibleEntry))
+            foreach (ZipArchiveEntry entry in entries.Where(e => IsConvertibleEntry(e, mode)))
             {
-                string outputName = GetEntryOutputName(entry.FullName);
+                string outputName = GetEntryOutputName(entry.FullName, mode);
                 if (usedNames.Add(outputName))
                 {
                     targets.Add(entry, outputName);
@@ -473,10 +509,10 @@ namespace ImageToWebp
             return targets;
         }
 
-        private static bool IsConvertibleEntry(ZipArchiveEntry entry)
+        private static bool IsConvertibleEntry(ZipArchiveEntry entry, ConvertMode mode)
         {
             // フォルダのエントリは名前が / で終わる
-            return !entry.FullName.EndsWith("/") && IsImage(entry.FullName);
+            return !entry.FullName.EndsWith("/") && IsImage(entry.FullName, mode);
         }
 
         private static byte[] ReadAll(ZipArchiveEntry entry)
@@ -503,7 +539,7 @@ namespace ImageToWebp
             {
                 try
                 {
-                    item.Webp = ConvertImageBytes(item.Source, options.Quality, options.Lossless);
+                    item.Webp = ConvertImageBytes(item.Source, options.Quality, options.Lossless, options.Mode);
                 }
                 catch (Exception ex) when (ex is MagickException || ex is ConvertFailedException)
                 {
@@ -520,7 +556,7 @@ namespace ImageToWebp
                     WriteEntry(output, item.Entry.FullName, item.Entry.LastWriteTime, item.Source, CompressionLevel.Fastest);
                     continue;
                 }
-                // WebPはすでに圧縮されているので、zipの圧縮はかけない(時間のむだ)
+                // WebP・PNGはすでに圧縮されているので、zipの圧縮はかけない(時間のむだ)
                 WriteEntry(output, item.OutputName, item.Entry.LastWriteTime, item.Webp, CompressionLevel.NoCompression);
                 imageCount++;
                 inputTotal += item.Source.Length;
@@ -572,7 +608,7 @@ namespace ImageToWebp
                         lastReport = Environment.TickCount;
                         progress?.Report(new ConvertProgress { Enumerating = true, Total = count, CurrentPath = path });
                     }
-                }, token);
+                }, token, options.Mode);
             }
             catch (OperationCanceledException)
             {
@@ -582,6 +618,7 @@ namespace ImageToWebp
 
             result.Total = jobs.Count;
             var failures = new List<string>();
+            var notes = new List<string>();
             int done = 0;
             int converted = 0;
             int skipped = 0;
@@ -676,6 +713,10 @@ namespace ImageToWebp
                             ConvertJob current = job;
                             JobOutcome outcome = ConvertZipFile(job.SourcePath, options, warnings,
                                 (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes);
+                            if (outcome == JobOutcome.SkippedExists)
+                            {
+                                notes.Add(Path.GetFileName(job.SourcePath) + ": " + Path.GetFileName(GetBackupPath(job.SourcePath)) + " がすでにあるので変換しませんでした(前回の元のzipを消さないため。要らなければ名前を変えるか消してからもう一度)");
+                            }
                             if (outcome == JobOutcome.Converted)
                             {
                                 converted++;
@@ -707,6 +748,7 @@ namespace ImageToWebp
 
             result.Converted = converted;
             result.Skipped = skipped;
+            result.Notes.AddRange(notes);
             result.Images = images;
             result.InputBytes = inputBytes;
             result.OutputBytes = outputBytes;
@@ -725,7 +767,7 @@ namespace ImageToWebp
         {
             if (ex is MagickException)
             {
-                return "画像として読めません(ファイルが壊れているか、中身がPNG/JPEGではありません)";
+                return "画像として読めません(ファイルが壊れているか、拡張子どおりの画像ではありません)";
             }
             return ex.Message;
         }

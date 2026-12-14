@@ -5,8 +5,8 @@
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>7.3</LangVersion>
-    <RootNamespace>ImageToWebp</RootNamespace>
-    <AssemblyName>ImageToWebp</AssemblyName>
+    <RootNamespace>ImageWebpConverter</RootNamespace>
+    <AssemblyName>ImageWebpConverter</AssemblyName>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <!-- 4000万画素級の写真を並列で何枚も展開するので、32bitプロセスにしない(Magick.NETもx64版を使う) -->

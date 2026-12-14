@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\ImageToWebp\ImageToWebp.csproj" />
+    <ProjectReference Include="..\..\ImageWebpConverter\ImageWebpConverter.csproj" />
   </ItemGroup>
 
 </Project>

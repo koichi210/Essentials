@@ -9,17 +9,17 @@ using ImageMagick;
 using ImageMagick.Formats;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace ImageToWebp.Tests
+namespace ImageWebpConverter.Tests
 {
     [TestClass]
-    public class WebpConverterTests
+    public class ImageConverterTests
     {
         private string _root;
 
         [TestInitialize]
         public void SetUp()
         {
-            _root = Path.Combine(Path.GetTempPath(), "ImageToWebpTests_" + Guid.NewGuid().ToString("N"));
+            _root = Path.Combine(Path.GetTempPath(), "ImageWebpConverterTests_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
         }
 
@@ -97,20 +97,20 @@ namespace ImageToWebp.Tests
         [TestMethod]
         public void GetOutputPath_ImageAndZip()
         {
-            Assert.AreEqual(@"C:\a\b.webp", WebpConverter.GetOutputPath(@"C:\a\b.png"));
-            Assert.AreEqual(@"C:\a\b.webp", WebpConverter.GetOutputPath(@"C:\a\b.JPEG"));
-            Assert.AreEqual(@"C:\a\book.zip", WebpConverter.GetOutputPath(@"C:\a\book.zip"));
-            Assert.AreEqual(@"C:\a\book_org.zip", WebpConverter.GetBackupPath(@"C:\a\book.zip"));
+            Assert.AreEqual(@"C:\a\b.webp", ImageConverter.GetOutputPath(@"C:\a\b.png"));
+            Assert.AreEqual(@"C:\a\b.webp", ImageConverter.GetOutputPath(@"C:\a\b.JPEG"));
+            Assert.AreEqual(@"C:\a\book.zip", ImageConverter.GetOutputPath(@"C:\a\book.zip"));
+            Assert.AreEqual(@"C:\a\book_org.zip", ImageConverter.GetBackupPath(@"C:\a\book.zip"));
         }
 
         [TestMethod]
         public void GetEntryOutputName_KeepsFolderAndHandlesDots()
         {
-            Assert.AreEqual("a.webp", WebpConverter.GetEntryOutputName("a.png"));
-            Assert.AreEqual("dir/b.webp", WebpConverter.GetEntryOutputName("dir/b.jpg"));
+            Assert.AreEqual("a.webp", ImageConverter.GetEntryOutputName("a.png"));
+            Assert.AreEqual("dir/b.webp", ImageConverter.GetEntryOutputName("dir/b.jpg"));
             // フォルダ名の . は拡張子ではない
-            Assert.AreEqual("v1.2/page.webp", WebpConverter.GetEntryOutputName("v1.2/page.png"));
-            Assert.AreEqual("a.b.webp", WebpConverter.GetEntryOutputName("a.b.jpeg"));
+            Assert.AreEqual("v1.2/page.webp", ImageConverter.GetEntryOutputName("v1.2/page.png"));
+            Assert.AreEqual("a.b.webp", ImageConverter.GetEntryOutputName("a.b.jpeg"));
         }
 
         // *******************************************************************************
@@ -119,7 +119,7 @@ namespace ImageToWebp.Tests
         [TestMethod]
         public void ConvertImageBytes_Png_KeepsSizeColorAndAlpha()
         {
-            byte[] webp = WebpConverter.ConvertImageBytes(MakeImage(MagickFormat.Png, alpha: true), 85, false);
+            byte[] webp = ImageConverter.ConvertImageBytes(MakeImage(MagickFormat.Png, alpha: true), 85, false);
             Assert.IsTrue(IsWebp(webp));
             using (var image = new MagickImage(webp))
             {
@@ -137,7 +137,7 @@ namespace ImageToWebp.Tests
         public void ConvertImageBytes_Lossless_ReproducesPixelsExactly()
         {
             byte[] png = MakeImage(MagickFormat.Png);
-            byte[] webp = WebpConverter.ConvertImageBytes(png, 85, true);
+            byte[] webp = ImageConverter.ConvertImageBytes(png, 85, true);
             using (var a = new MagickImage(png))
             using (var b = new MagickImage(webp))
             {
@@ -150,8 +150,8 @@ namespace ImageToWebp.Tests
         {
             // ノイズのある画像で、画質を下げると小さくなる
             byte[] jpeg = MakeImage(MagickFormat.Jpeg, 256, 256, customize: image => image.AddNoise(NoiseType.Gaussian));
-            int high = WebpConverter.ConvertImageBytes(jpeg, 95, false).Length;
-            int low = WebpConverter.ConvertImageBytes(jpeg, 50, false).Length;
+            int high = ImageConverter.ConvertImageBytes(jpeg, 95, false).Length;
+            int low = ImageConverter.ConvertImageBytes(jpeg, 50, false).Length;
             Assert.IsTrue(low < high, "q50=" + low + " q95=" + high);
         }
 
@@ -174,7 +174,7 @@ namespace ImageToWebp.Tests
                 Assert.IsNotNull(check.GetExifProfile().GetValue(ExifTag.GPSLatitude), "前提: テスト画像にGPSがある");
             }
 
-            byte[] webp = WebpConverter.ConvertImageBytes(jpeg, 85, false);
+            byte[] webp = ImageConverter.ConvertImageBytes(jpeg, 85, false);
             using (var image = new MagickImage(webp))
             {
                 // 向きが画素に反映されて 32x64 になる
@@ -210,7 +210,7 @@ namespace ImageToWebp.Tests
         {
             try
             {
-                WebpConverter.ConvertImageBytes(Encoding.ASCII.GetBytes("not an image at all"), 85, false);
+                ImageConverter.ConvertImageBytes(Encoding.ASCII.GetBytes("not an image at all"), 85, false);
                 Assert.Fail("例外になるはず");
             }
             catch (MagickException)
@@ -223,7 +223,7 @@ namespace ImageToWebp.Tests
         {
             // 幅17000(WebPの上限16383超え)。1行だけの細長い画像
             byte[] png = MakeImage(MagickFormat.Png, 17000, 1);
-            ConvertFailedException ex = Assert.ThrowsException<ConvertFailedException>(() => WebpConverter.ConvertImageBytes(png, 85, false));
+            ConvertFailedException ex = Assert.ThrowsException<ConvertFailedException>(() => ImageConverter.ConvertImageBytes(png, 85, false));
             StringAssert.Contains(ex.Message, "16383");
         }
 
@@ -236,10 +236,10 @@ namespace ImageToWebp.Tests
             string source = Write(@"photos\a.png", MakeImage(MagickFormat.Png));
             DateTime stamp = new DateTime(2020, 5, 6, 7, 8, 9, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(source, stamp);
-            string output = WebpConverter.GetOutputPath(source);
+            string output = ImageConverter.GetOutputPath(source);
 
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertImageFile(source, output, new ConvertOptions { KeepTimestamps = true }, out inBytes, out outBytes);
+            JobOutcome outcome = ImageConverter.ConvertImageFile(source, output, new ConvertOptions { KeepTimestamps = true }, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.Converted, outcome);
             Assert.IsTrue(IsWebp(File.ReadAllBytes(output)));
@@ -257,10 +257,10 @@ namespace ImageToWebp.Tests
             string output = Write("a.webp", Encoding.ASCII.GetBytes("old"));
 
             long inBytes, outBytes;
-            Assert.AreEqual(JobOutcome.SkippedExists, WebpConverter.ConvertImageFile(source, output, new ConvertOptions(), out inBytes, out outBytes));
+            Assert.AreEqual(JobOutcome.SkippedExists, ImageConverter.ConvertImageFile(source, output, new ConvertOptions(), out inBytes, out outBytes));
             CollectionAssert.AreEqual(Encoding.ASCII.GetBytes("old"), File.ReadAllBytes(output));
 
-            Assert.AreEqual(JobOutcome.Converted, WebpConverter.ConvertImageFile(source, output, new ConvertOptions { Overwrite = true }, out inBytes, out outBytes));
+            Assert.AreEqual(JobOutcome.Converted, ImageConverter.ConvertImageFile(source, output, new ConvertOptions { Overwrite = true }, out inBytes, out outBytes));
             Assert.IsTrue(IsWebp(File.ReadAllBytes(output)));
         }
 
@@ -331,19 +331,19 @@ namespace ImageToWebp.Tests
                 AddEntry(zip, "v1.2/p03.jpeg", MakeImage(MagickFormat.Jpeg));
             });
             byte[] before = Hash(source);
-            string output = WebpConverter.GetOutputPath(source);
+            string output = ImageConverter.GetOutputPath(source);
             var warnings = new List<string>();
 
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions { MaxParallelism = 2 }, warnings, null,
+            JobOutcome outcome = ImageConverter.ConvertZipFile(source, new ConvertOptions { MaxParallelism = 2 }, warnings, null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.Converted, outcome);
             Assert.AreEqual(3, images);
             Assert.AreEqual(0, warnings.Count, string.Join("\n", warnings));
             // 元のzipは「名前_org.zip」に名前が変わって、中身はそのまま残る。元の名前には変換後のzipが入る
-            string backup = WebpConverter.GetBackupPath(source);
+            string backup = ImageConverter.GetBackupPath(source);
             Assert.AreEqual(Path.Combine(_root, "book_org.zip"), backup);
             CollectionAssert.AreEqual(before, Hash(backup), "元のzipが変わっている");
             CollectionAssert.AreNotEqual(before, Hash(source));
@@ -380,11 +380,11 @@ namespace ImageToWebp.Tests
                     }
                 }
             });
-            string output = WebpConverter.GetOutputPath(source);
+            string output = ImageConverter.GetOutputPath(source);
             int images;
             long inBytes, outBytes;
             var progress = new List<int>();
-            WebpConverter.ConvertZipFile(source, new ConvertOptions { MaxParallelism = 2 }, new List<string>(), (done, total) => progress.Add(done),
+            ImageConverter.ConvertZipFile(source, new ConvertOptions { MaxParallelism = 2 }, new List<string>(), (done, total) => progress.Add(done),
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(11, images);
@@ -410,14 +410,14 @@ namespace ImageToWebp.Tests
             var warnings = new List<string>();
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions(), warnings, null,
+            JobOutcome outcome = ImageConverter.ConvertZipFile(source, new ConvertOptions(), warnings, null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.Converted, outcome);
             Assert.AreEqual(1, images);
             Assert.AreEqual(1, warnings.Count);
             StringAssert.Contains(warnings[0], "broken.png");
-            Dictionary<string, byte[]> contents = ReadZip(WebpConverter.GetOutputPath(source));
+            Dictionary<string, byte[]> contents = ReadZip(ImageConverter.GetOutputPath(source));
             CollectionAssert.AreEquivalent(new[] { "ok.webp", "broken.png" }, contents.Keys.ToArray());
             CollectionAssert.AreEqual(junk, contents["broken.png"]);
         }
@@ -438,12 +438,12 @@ namespace ImageToWebp.Tests
             var warnings = new List<string>();
             int images;
             long inBytes, outBytes;
-            WebpConverter.ConvertZipFile(source, new ConvertOptions(), warnings, null,
+            ImageConverter.ConvertZipFile(source, new ConvertOptions(), warnings, null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(1, images);
             Assert.AreEqual(2, warnings.Count);
-            Dictionary<string, byte[]> contents = ReadZip(WebpConverter.GetOutputPath(source));
+            Dictionary<string, byte[]> contents = ReadZip(ImageConverter.GetOutputPath(source));
             CollectionAssert.AreEquivalent(new[] { "x.webp", "x.jpg", "y.png", "y.webp" }, contents.Keys.ToArray());
             CollectionAssert.AreEqual(jpeg, contents["x.jpg"]);
             CollectionAssert.AreEqual(existingWebp, contents["y.webp"]);
@@ -460,12 +460,12 @@ namespace ImageToWebp.Tests
             }, Encoding.GetEncoding(932));
             int images;
             long inBytes, outBytes;
-            WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
+            ImageConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(1, images);
             // UTF-8として読んで日本語のまま(UTF-8の印が付いている)
-            Dictionary<string, byte[]> contents = ReadZip(WebpConverter.GetOutputPath(source), Encoding.GetEncoding(932));
+            Dictionary<string, byte[]> contents = ReadZip(ImageConverter.GetOutputPath(source), Encoding.GetEncoding(932));
             CollectionAssert.AreEquivalent(new[] { "日本語/画像.webp", "日本語/説明.txt" }, contents.Keys.ToArray(), string.Join(" | ", contents.Keys));
         }
 
@@ -475,11 +475,11 @@ namespace ImageToWebp.Tests
             string source = MakeZip("t.zip", zip => AddEntry(zip, "a.txt", Encoding.ASCII.GetBytes("a")));
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
+            JobOutcome outcome = ImageConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.SkippedNoImages, outcome);
-            Assert.IsFalse(File.Exists(WebpConverter.GetBackupPath(source)), "何も変えない");
+            Assert.IsFalse(File.Exists(ImageConverter.GetBackupPath(source)), "何も変えない");
             Assert.AreEqual(1, Directory.GetFiles(_root).Length);
         }
 
@@ -492,7 +492,7 @@ namespace ImageToWebp.Tests
             cts.Cancel();
             int images;
             long inBytes, outBytes;
-            Assert.ThrowsException<OperationCanceledException>(() => WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
+            Assert.ThrowsException<OperationCanceledException>(() => ImageConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 cts.Token, out images, out inBytes, out outBytes));
             CollectionAssert.AreEqual(before, Hash(source), "元のzipはそのまま");
             Assert.AreEqual(1, Directory.GetFiles(_root).Length, "名前_org.zip も一時ファイルも作られない");
@@ -504,7 +504,7 @@ namespace ImageToWebp.Tests
             string source = Write("bad.zip", Encoding.ASCII.GetBytes("definitely not a zip file"));
             int images;
             long inBytes, outBytes;
-            Assert.ThrowsException<InvalidDataException>(() => WebpConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
+            Assert.ThrowsException<InvalidDataException>(() => ImageConverter.ConvertZipFile(source, new ConvertOptions(), new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes));
             Assert.AreEqual(1, Directory.GetFiles(_root).Length, "名前_org.zip も一時ファイルも作られない");
         }
@@ -517,7 +517,7 @@ namespace ImageToWebp.Tests
             byte[] before = Hash(source);
             int images;
             long inBytes, outBytes;
-            JobOutcome outcome = WebpConverter.ConvertZipFile(source, new ConvertOptions { Overwrite = true }, new List<string>(), null,
+            JobOutcome outcome = ImageConverter.ConvertZipFile(source, new ConvertOptions { Overwrite = true }, new List<string>(), null,
                 CancellationToken.None, out images, out inBytes, out outBytes);
 
             Assert.AreEqual(JobOutcome.SkippedExists, outcome);
@@ -538,7 +538,7 @@ namespace ImageToWebp.Tests
             Write(@"a\b\3.zip", Encoding.ASCII.GetBytes("zip"));
             var failures = new List<string>();
 
-            List<ConvertJob> jobs = WebpConverter.PlanJobs(new[] { Path.Combine(_root, "a"), Path.Combine(_root, @"a\1.png") }, true, failures, null, CancellationToken.None);
+            List<ConvertJob> jobs = ImageConverter.PlanJobs(new[] { Path.Combine(_root, "a"), Path.Combine(_root, @"a\1.png") }, true, failures, null, CancellationToken.None);
 
             Assert.AreEqual(0, failures.Count);
             Assert.AreEqual(4, jobs.Count, "同じファイルを2回指定しても1回だけ");
@@ -553,7 +553,7 @@ namespace ImageToWebp.Tests
         {
             Write(@"a\1.png", MakeImage(MagickFormat.Png));
             Write(@"a\b\2.png", MakeImage(MagickFormat.Png));
-            List<ConvertJob> jobs = WebpConverter.PlanJobs(new[] { Path.Combine(_root, "a") }, false, new List<string>(), null, CancellationToken.None);
+            List<ConvertJob> jobs = ImageConverter.PlanJobs(new[] { Path.Combine(_root, "a") }, false, new List<string>(), null, CancellationToken.None);
             Assert.AreEqual(1, jobs.Count);
         }
 
@@ -561,7 +561,7 @@ namespace ImageToWebp.Tests
         public void PlanJobs_MissingSource_IsFailure()
         {
             var failures = new List<string>();
-            List<ConvertJob> jobs = WebpConverter.PlanJobs(new[] { Path.Combine(_root, "none.png") }, true, failures, null, CancellationToken.None);
+            List<ConvertJob> jobs = ImageConverter.PlanJobs(new[] { Path.Combine(_root, "none.png") }, true, failures, null, CancellationToken.None);
             Assert.AreEqual(0, jobs.Count);
             Assert.AreEqual(1, failures.Count);
         }
@@ -579,7 +579,7 @@ namespace ImageToWebp.Tests
             });
             ConvertOptions options = Options(Path.Combine(_root, "in"));
 
-            ConvertResult first = WebpConverter.Run(options, null, CancellationToken.None);
+            ConvertResult first = ImageConverter.Run(options, null, CancellationToken.None);
 
             Assert.IsFalse(first.Cancelled);
             Assert.AreEqual(4, first.Total);
@@ -596,7 +596,7 @@ namespace ImageToWebp.Tests
 
             // もう一度: 画像は変換済みでスキップ、zip も名前_org.zip があるのでスキップ。
             // 名前_org.zip(元のzip)は変換の対象に入らないので、book_org_org.zip のようなものも増えない
-            ConvertResult second = WebpConverter.Run(options, null, CancellationToken.None);
+            ConvertResult second = ImageConverter.Run(options, null, CancellationToken.None);
             Assert.AreEqual(0, second.Converted);
             Assert.AreEqual(4, second.Total);
             Assert.AreEqual(3, second.Skipped);
@@ -610,7 +610,7 @@ namespace ImageToWebp.Tests
             Write("a.png", MakeImage(MagickFormat.Png));
             var cts = new CancellationTokenSource();
             cts.Cancel();
-            ConvertResult result = WebpConverter.Run(Options(_root), null, cts.Token);
+            ConvertResult result = ImageConverter.Run(Options(_root), null, cts.Token);
             Assert.IsTrue(result.Cancelled);
             Assert.IsFalse(File.Exists(Path.Combine(_root, "a.webp")));
         }
@@ -620,10 +620,98 @@ namespace ImageToWebp.Tests
         {
             Write("bad.zip", Encoding.ASCII.GetBytes("not a zip"));
             Write("ok.png", MakeImage(MagickFormat.Png));
-            ConvertResult result = WebpConverter.Run(Options(_root), null, CancellationToken.None);
+            ConvertResult result = ImageConverter.Run(Options(_root), null, CancellationToken.None);
             Assert.AreEqual(1, result.Converted);
             Assert.AreEqual(1, result.Failures.Count);
             StringAssert.Contains(result.Failures[0], "bad.zip");
+        }
+
+        // *******************************************************************************
+        // WebP → PNG
+
+        [TestMethod]
+        public void ToPng_NamesAndSourceFilter()
+        {
+            Assert.AreEqual(@"C:\a\b.png", ImageConverter.GetOutputPath(@"C:\a\b.webp", ConvertMode.ToPng));
+            Assert.AreEqual("dir/p.png", ImageConverter.GetEntryOutputName("dir/p.webp", ConvertMode.ToPng));
+            Assert.IsTrue(ImageConverter.IsImage("x.WEBP", ConvertMode.ToPng));
+            Assert.IsFalse(ImageConverter.IsImage("x.png", ConvertMode.ToPng));
+            Assert.IsFalse(ImageConverter.IsImage("x.webp"), "PNG/JPEG→WebP の向きでは webp は変換元ではない");
+        }
+
+        [TestMethod]
+        public void ConvertImageBytes_WebpToPng_KeepsPixelsAndAlpha()
+        {
+            // ロスレスのWebPからPNGにすると、画素がぴったり一致する
+            byte[] source = MakeImage(MagickFormat.Png, alpha: true);
+            byte[] webp = ImageConverter.ConvertImageBytes(source, 85, true);
+            byte[] png = ImageConverter.ConvertImageBytes(webp, 85, false, ConvertMode.ToPng);
+
+            Assert.AreEqual((byte)0x89, png[0]);
+            Assert.AreEqual("PNG", Encoding.ASCII.GetString(png, 1, 3));
+            using (var original = new MagickImage(source))
+            using (var result = new MagickImage(png))
+            {
+                Assert.IsTrue(result.HasAlpha);
+                Assert.AreEqual(0.0, original.Compare(result, ErrorMetric.RootMeanSquared), 1e-9);
+            }
+        }
+
+        [TestMethod]
+        public void ConvertImageBytes_WebpToPng_BrokenThrows()
+        {
+            try
+            {
+                ImageConverter.ConvertImageBytes(Encoding.ASCII.GetBytes("not a webp"), 85, false, ConvertMode.ToPng);
+                Assert.Fail("例外になるはず");
+            }
+            catch (MagickException)
+            {
+            }
+        }
+
+        [TestMethod]
+        public void Run_ToPng_FolderAndZip_RoundTrip()
+        {
+            byte[] webp = ImageConverter.ConvertImageBytes(MakeImage(MagickFormat.Png), 85, true);
+            Write(@"in\a.webp", webp);
+            Write(@"in\keep.png", MakeImage(MagickFormat.Png));
+            byte[] pdf = Encoding.ASCII.GetBytes("%PDF-1.4 dummy");
+            MakeZip(@"in\book.zip", zip =>
+            {
+                AddEntry(zip, "1.webp", webp);
+                AddEntry(zip, "2.png", MakeImage(MagickFormat.Png));
+                AddEntry(zip, "doc.pdf", pdf);
+            });
+            ConvertOptions options = Options(Path.Combine(_root, "in"));
+            options.Mode = ConvertMode.ToPng;
+
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.AreEqual(0, result.Failures.Count, string.Join("\n", result.Failures));
+            Assert.AreEqual(2, result.Total, "webp と zip だけが対象(png は対象外)");
+            Assert.AreEqual(2, result.Converted);
+            Assert.AreEqual(2, result.Images);
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.png")));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.webp")), "元のwebpは残る");
+            Dictionary<string, byte[]> contents = ReadZip(Path.Combine(_root, @"in\book.zip"));
+            CollectionAssert.AreEquivalent(new[] { "1.png", "2.png", "doc.pdf" }, contents.Keys.ToArray());
+            CollectionAssert.AreEqual(pdf, contents["doc.pdf"], "画像以外はそのまま");
+            Assert.AreEqual((byte)0x89, contents["1.png"][0]);
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book_org.zip")));
+        }
+
+        [TestMethod]
+        public void Run_ZipWithBackupAlreadyThere_AddsNoteNotFailure()
+        {
+            MakeZip("e.zip", zip => AddEntry(zip, "a.png", MakeImage(MagickFormat.Png)));
+            Write("e_org.zip", Encoding.ASCII.GetBytes("old"));
+            ConvertResult result = ImageConverter.Run(Options(Path.Combine(_root, "e.zip")), null, CancellationToken.None);
+
+            Assert.AreEqual(0, result.Converted);
+            Assert.AreEqual(0, result.Failures.Count);
+            Assert.AreEqual(1, result.Notes.Count);
+            StringAssert.Contains(result.Notes[0], "e_org.zip");
         }
     }
 }
