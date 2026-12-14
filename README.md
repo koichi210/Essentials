@@ -14,6 +14,7 @@
 | [FiddleAroundString](FiddleAroundString) | 文字の削除・全角→半角・重複行の削除、ファイルや Web ページから検索ワードを含む行の抜き出しを、4つのタブで切り替えて行う | .NET Framework |
 | [FileArranger](FileArranger) | フォルダの移動や名前変更、ファイルの移動・振り分けをまとめて行う | .NET Framework |
 | [HeifToPng](HeifToPng) | iPhone などの HEIF 画像（.heic / .heif / .hif）を、フォルダごとまとめて PNG に変換する | .NET Framework 4.8 / x64 |
+| [ImageToWebp](ImageToWebp) | PNG・JPEG 画像を、フォルダごとまとめて WebP に変換する。zip の中の PNG・JPEG も変換でき、画像だけ .webp に差し替えた「名前_webp.zip」を作る（元の zip はそのまま） | .NET Framework 4.8 / x64 |
 | [EpubToPng](EpubToPng) | EPUB の各ページを、本ごとのフォルダに 1 ページ 1 枚の PNG で書き出す（画像のページはそのまま取り出し、文字のページは縦書きのまま組版して撮る） | .NET Framework 4.8 / x64、WebView2 ランタイム |
 | [ZipTool](ZipTool) | フォルダの zip 圧縮、zip・rar の解凍、zip・rar の中身をエクスプローラのように見る（名前変更・削除は zip のみ）。圧縮率は3段階・複数フォルダはまとめて／個別を選べる | .NET 10（ランタイムが必要） |
 | [VsCodePets](VsCodePets) | VS Code のパネルでペットが飛び回る拡張機能（vscode-pets の改造版・画像はすべてオリジナル） | VS Code 1.73 以上 |
