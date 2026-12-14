@@ -9,7 +9,7 @@ using Microsoft.Web.WebView2.Wpf;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace EpubToPng
+namespace EpubImageConverter
 {
     /// <summary>
     /// 文字・固定レイアウトのページを WebView2(Edge)で描いてPNGにする。

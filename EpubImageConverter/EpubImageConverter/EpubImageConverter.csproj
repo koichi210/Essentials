@@ -5,8 +5,8 @@
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>7.3</LangVersion>
-    <RootNamespace>EpubToPng</RootNamespace>
-    <AssemblyName>EpubToPng</AssemblyName>
+    <RootNamespace>EpubImageConverter</RootNamespace>
+    <AssemblyName>EpubImageConverter</AssemblyName>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <!-- 画像の多い本を展開するので32bitプロセスにしない(Magick.NETもx64版を使う) -->

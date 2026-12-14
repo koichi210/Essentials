@@ -14,17 +14,26 @@ using Microsoft.Web.WebView2.Wpf;
 using StandardTemplate;
 using StandardTemplate.Wpf;
 
-namespace EpubToPng
+namespace EpubImageConverter
 {
     public partial class MainWindow : Window
     {
-        // 設定(settings.json)の置き場。実データは既定で%LOCALAPPDATA%\EpubToPng\にあり、
+        // 設定(settings.json)の置き場。実データは既定で%LOCALAPPDATA%\EpubImageConverter\にあり、
         // exe直下にはその場所を示す案内板ファイル(DataFolder.txt)だけを置く([[_Common/UserDataLocation.cs]])。
         // システムメニューの「データ保存先を変更」で差し替わるので readonly にしない
-        private const string _appName = "EpubToPng";
+        private const string _appName = "EpubImageConverter";
         private string _userDataFolder = UserDataLocation.GetUserDataFolder(_appName);
         private string SettingsPath => Path.Combine(_userDataFolder, AppSettings.FileName);
-        private readonly List<string> _sources = new List<string>();
+        // 変換元は向きごとに別々に持つ(EPUBの一覧と、画像のフォルダ・zipの一覧)
+        private readonly List<string> _epubSources = new List<string>();
+        private readonly List<string> _imageSources = new List<string>();
+        // 出力先は欄が1つなので、表に出ていない向きの分をここに取っておく
+        private string _epubOutputText = "";
+        private string _imageOutputText = "";
+        private ConvertDirection _direction = ConvertDirection.EpubToImages;
+        // 向きのラジオを設定で切り替えている間は、切り替えの処理を走らせない
+        private bool _applyingDirection;
+        private List<string> _sources => _direction == ConvertDirection.EpubToImages ? _epubSources : _imageSources;
         private CancellationTokenSource _cts;
         private bool _isConverting;
         // 変換中に閉じようとしたので、中止が終わったら閉じる
@@ -39,7 +48,7 @@ namespace EpubToPng
         // この変換で準備に失敗したときの理由(同じ変換の中では準備をやり直さない)
         private string _rendererError;
 
-        // コマンドライン: EpubToPng.exe [EPUBかフォルダ…] [/out:出力先] [/autorun] [/log:ログファイル]
+        // コマンドライン: EpubImageConverter.exe [EPUBかフォルダ…] [/out:出力先] [/autorun] [/log:ログファイル]
         // /autorun は起動したらすぐ変換し、終わったら閉じる(設定は保存しない)。動作確認・一括処理用
         private bool _autoRun;
         private string _autoRunLogPath;
@@ -47,6 +56,7 @@ namespace EpubToPng
         public MainWindow()
         {
             // 設定の読み込み(初回は Newtonsoft.Json の読み込みと準備に時間がかかる)を、画面の組み立てと並行して進める
+            MigrateLegacySettings();
             Task<AppSettings> settingsTask = Task.Run(() => AppSettings.Load(SettingsPath));
             InitializeComponent();
 
@@ -58,14 +68,55 @@ namespace EpubToPng
             StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
         }
 
+        // 改名前(EpubToPng)の設定が残っていて、新しい名前の設定がまだ無いときは、前の設定をそのまま引き継ぐ
+        private void MigrateLegacySettings()
+        {
+            try
+            {
+                if (File.Exists(SettingsPath))
+                {
+                    return;
+                }
+                string legacy = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EpubToPng", AppSettings.FileName);
+                if (File.Exists(legacy))
+                {
+                    Directory.CreateDirectory(_userDataFolder);
+                    File.Copy(legacy, SettingsPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // 引き継げなくても既定の設定で始められる
+            }
+        }
+
         private void ApplyCommandLine(string[] args)
         {
+            // 向きの指定は他の指定(/out: など)より先に反映する(出力先がどちらの向きの欄に入るかが変わるため)
+            if (args.Any(a => string.Equals(a, "/toepub", StringComparison.OrdinalIgnoreCase)))
+            {
+                SetDirection(ConvertDirection.ImagesToEpub);
+            }
+            else if (args.Any(a => string.Equals(a, "/topng", StringComparison.OrdinalIgnoreCase)))
+            {
+                SetDirection(ConvertDirection.EpubToImages);
+            }
+
             var paths = new List<string>();
             foreach (string arg in args)
             {
                 if (string.Equals(arg, "/autorun", StringComparison.OrdinalIgnoreCase))
                 {
                     _autoRun = true;
+                }
+                else if (string.Equals(arg, "/toepub", StringComparison.OrdinalIgnoreCase) || string.Equals(arg, "/topng", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 上で反映済み
+                }
+                else if (string.Equals(arg, "/ltr", StringComparison.OrdinalIgnoreCase))
+                {
+                    LeftToRightRadio.IsChecked = true;
                 }
                 else if (arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase))
                 {
@@ -90,11 +141,17 @@ namespace EpubToPng
 
         private void ApplySettings(AppSettings settings)
         {
-            _sources.Clear();
-            AddSources(settings.Sources);
+            _epubSources.Clear();
+            _imageSources.Clear();
+            AddSourcesTo(_epubSources, settings.Sources);
+            AddSourcesTo(_imageSources, settings.ImageSources);
+            _epubOutputText = settings.OutputFolder ?? "";
+            _imageOutputText = settings.EpubOutputFolder ?? "";
+            SetDirection(settings.Direction, false);
             SubfolderCheck.IsChecked = settings.IncludeSubfolders;
-            OutputFolderBox.Text = settings.OutputFolder ?? "";
             OverwriteCheck.IsChecked = settings.Overwrite;
+            RightToLeftRadio.IsChecked = settings.RightToLeft;
+            LeftToRightRadio.IsChecked = !settings.RightToLeft;
             PageWidthBox.Text = settings.PageWidth.ToString();
             PageHeightBox.Text = settings.PageHeight.ToString();
             FontSizeBox.Text = settings.FontSize.ToString();
@@ -105,12 +162,17 @@ namespace EpubToPng
         private AppSettings CollectSettings()
         {
             var defaults = new AppSettings();
+            StoreOutputText();
             return new AppSettings
             {
-                Sources = _sources.ToList(),
+                Direction = _direction,
+                Sources = _epubSources.ToList(),
+                OutputFolder = _epubOutputText.Trim(),
+                ImageSources = _imageSources.ToList(),
+                EpubOutputFolder = _imageOutputText.Trim(),
                 IncludeSubfolders = SubfolderCheck.IsChecked == true,
-                OutputFolder = OutputFolderBox.Text.Trim(),
                 Overwrite = OverwriteCheck.IsChecked == true,
+                RightToLeft = RightToLeftRadio.IsChecked == true,
                 PageWidth = ParseOr(PageWidthBox.Text, defaults.PageWidth),
                 PageHeight = ParseOr(PageHeightBox.Text, defaults.PageHeight),
                 FontSize = ParseOr(FontSizeBox.Text, defaults.FontSize),
@@ -122,6 +184,78 @@ namespace EpubToPng
         {
             int value;
             return int.TryParse(text.Trim(), out value) ? value : fallback;
+        }
+
+        // *******************************************************************************
+        // 変換の向き(EPUB → PNG / 画像 → EPUB)
+
+        // 出力先の欄に出ている文字を、いまの向きの分として取っておく
+        private void StoreOutputText()
+        {
+            if (_direction == ConvertDirection.EpubToImages)
+            {
+                _epubOutputText = OutputFolderBox.Text;
+            }
+            else
+            {
+                _imageOutputText = OutputFolderBox.Text;
+            }
+        }
+
+        // 画面を指定の向きに切り替える。変換元の一覧・出力先・表示する設定欄が向きごとに入れ替わる
+        private void SetDirection(ConvertDirection next, bool storeCurrent = true)
+        {
+            if (storeCurrent)
+            {
+                StoreOutputText();
+            }
+            _direction = next;
+            _applyingDirection = true;
+            ToImagesRadio.IsChecked = next == ConvertDirection.EpubToImages;
+            ToEpubRadio.IsChecked = next == ConvertDirection.ImagesToEpub;
+            _applyingDirection = false;
+            OutputFolderBox.Text = next == ConvertDirection.EpubToImages ? _epubOutputText : _imageOutputText;
+            RefreshSourceList();
+            UpdateDirectionTexts();
+        }
+
+        private void DirectionRadio_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_applyingDirection)
+            {
+                return;
+            }
+            SetDirection(ToEpubRadio.IsChecked == true ? ConvertDirection.ImagesToEpub : ConvertDirection.EpubToImages);
+        }
+
+        private void UpdateDirectionTexts()
+        {
+            bool toEpub = _direction == ConvertDirection.ImagesToEpub;
+            PageSettingsPanel.Visibility = toEpub ? Visibility.Collapsed : Visibility.Visible;
+            ReadingDirectionPanel.Visibility = toEpub ? Visibility.Visible : Visibility.Collapsed;
+            // 文字のページを描くプレビューは、EPUB → PNG のときだけ使う
+            PreviewGroup.Visibility = toEpub ? Visibility.Collapsed : Visibility.Visible;
+
+            if (toEpub)
+            {
+                SourceList.ToolTip = "ここに登録した画像のフォルダ・zip・cbz を、1冊ずつEPUBにします(サブフォルダの中の画像のフォルダも対象にできます)。"
+                    + "画像ファイルを入れると、それが入っているフォルダを追加します。ドラッグ＆ドロップでも追加できます";
+                OutputFolderBox.ToolTip = "この下に、フォルダ名(zipならzipの名前)の「本の名前.epub」を1冊ずつ作ります。ページは画像のファイル名の順(2 は 10 より前)です。"
+                    + "エクスプローラーからフォルダをこの欄へドラッグ＆ドロップしても設定できます";
+                OverwriteCheck.Content = "同じ名前のEPUBがあれば作り直す";
+                OverwriteCheck.ToolTip = "オフのときは、出力先に同じ名前のEPUBがすでにある本を飛ばします。オンのときは前のEPUBをごみ箱へ移してから作り直します";
+                NoteText.Text = "画像のフォルダ(PNG・JPEG・GIF・WebP)かzip・cbzを、1ファイルの固定レイアウトEPUBにまとめます。"
+                    + "PNG・JPEG・GIFは作り直さずそのまま入れるので画質は変わらず、サイズもほぼ同じです(WebPだけPNGにします)。元の画像はそのまま残します。";
+            }
+            else
+            {
+                SourceList.ToolTip = "ここに登録したEPUBと、フォルダ(とそのサブフォルダ)の中のEPUBを変換します。ドラッグ＆ドロップでも追加できます";
+                OutputFolderBox.ToolTip = "この下に、EPUBのファイル名のフォルダを本ごとに作り、0001.png から順にページを書き出します。"
+                    + "エクスプローラーからフォルダをこの欄へドラッグ＆ドロップしても設定できます";
+                OverwriteCheck.Content = "同じ名前のフォルダがあれば作り直す";
+                OverwriteCheck.ToolTip = "オフのときは、出力先に同じ名前のフォルダがすでにある本を飛ばします。オンのときは前のフォルダをごみ箱へ移してから作り直します";
+                NoteText.Text = "画像だけのページは中の画像をそのまま取り出し、文字のページは組版して撮ります。元のEPUBはそのまま残します。";
+            }
         }
 
         // *******************************************************************************
@@ -199,9 +333,10 @@ namespace EpubToPng
 
         private async Task StartConvertAsync()
         {
+            bool toEpub = _direction == ConvertDirection.ImagesToEpub;
             if (_sources.Count == 0)
             {
-                ShowInputError("変換元のEPUBかフォルダを追加してください。", AddFileButton);
+                ShowInputError(toEpub ? "変換元の画像のフォルダかzipを追加してください。" : "変換元のEPUBかフォルダを追加してください。", AddFileButton);
                 return;
             }
             string outputFolder = OutputFolderBox.Text.Trim();
@@ -211,12 +346,15 @@ namespace EpubToPng
                 return;
             }
 
-            RenderOptions render;
-            string renderError = ReadRenderOptions(out render);
-            if (renderError != null)
+            RenderOptions render = null;
+            if (!toEpub)
             {
-                ShowInputError(renderError, PageWidthBox);
-                return;
+                string renderError = ReadRenderOptions(out render);
+                if (renderError != null)
+                {
+                    ShowInputError(renderError, PageWidthBox);
+                    return;
+                }
             }
             try
             {
@@ -229,28 +367,46 @@ namespace EpubToPng
             }
 
             AppSettings settings = CollectSettings();
-            var options = new ConvertOptions
-            {
-                Sources = settings.Sources,
-                IncludeSubfolders = settings.IncludeSubfolders,
-                OutputFolder = Path.GetFullPath(outputFolder),
-                Overwrite = settings.Overwrite,
-                Render = render,
-            };
+            string fullOutputFolder = Path.GetFullPath(outputFolder);
+            List<string> sources = _sources.ToList();
+            string target = toEpub ? "画像の本" : "EPUB";
 
             _cts = new CancellationTokenSource();
             _isConverting = true;
             UpdateControlState();
             WorkProgressBar.Value = 0;
             WorkProgressBar.IsIndeterminate = true;
-            StatusText.Text = "EPUBを探しています…";
-            AddLog(string.Format("{0:HH:mm:ss} 変換開始(変換元 {1} 件 → {2})", DateTime.Now, options.Sources.Count, options.OutputFolder));
-            var progress = new Progress<ConvertProgress>(ShowProgress);
+            StatusText.Text = target + "を探しています…";
+            AddLog(string.Format("{0:HH:mm:ss} 変換開始({1}: 変換元 {2} 件 → {3})", DateTime.Now,
+                toEpub ? "画像 → EPUB" : "EPUB → PNG", sources.Count, fullOutputFolder));
+            var progress = new Progress<ConvertProgress>(p => ShowProgress(p, toEpub));
             try
             {
-                ConvertResult result = await EpubConverter.RunAsync(options, new OnDemandRenderer(this), progress, _cts.Token);
+                ConvertResult result;
+                if (toEpub)
+                {
+                    result = await ImageEpubConverter.RunAsync(new ImageEpubOptions
+                    {
+                        Sources = sources,
+                        IncludeSubfolders = settings.IncludeSubfolders,
+                        OutputFolder = fullOutputFolder,
+                        Overwrite = settings.Overwrite,
+                        RightToLeft = settings.RightToLeft,
+                    }, progress, _cts.Token);
+                }
+                else
+                {
+                    result = await EpubConverter.RunAsync(new ConvertOptions
+                    {
+                        Sources = sources,
+                        IncludeSubfolders = settings.IncludeSubfolders,
+                        OutputFolder = fullOutputFolder,
+                        Overwrite = settings.Overwrite,
+                        Render = render,
+                    }, new OnDemandRenderer(this), progress, _cts.Token);
+                }
                 _isConverting = false;
-                ShowResult(result);
+                ShowResult(result, toEpub);
             }
             finally
             {
@@ -299,7 +455,7 @@ namespace EpubToPng
             focusTarget.Focus();
         }
 
-        private void ShowProgress(ConvertProgress progress)
+        private void ShowProgress(ConvertProgress progress, bool toEpub)
         {
             // 変換が終わった後に、遅れて届いた通知で表示を上書きしない
             if (!_isConverting)
@@ -309,7 +465,7 @@ namespace EpubToPng
             if (progress.Enumerating)
             {
                 WorkProgressBar.IsIndeterminate = true;
-                StatusText.Text = string.Format("EPUBを探しています… {0:N0} 件  {1}", progress.BookCount, progress.CurrentPath);
+                StatusText.Text = string.Format("{0}を探しています… {1:N0} 件  {2}", toEpub ? "画像の本" : "EPUB", progress.BookCount, progress.CurrentPath);
                 return;
             }
 
@@ -317,11 +473,12 @@ namespace EpubToPng
             double bookRatio = progress.ItemCount == 0 ? 0 : (double)progress.ItemsDone / progress.ItemCount;
             double ratio = progress.BookCount == 0 ? 1 : (progress.BookNumber - 1 + bookRatio) / progress.BookCount;
             WorkProgressBar.Value = ratio * WorkProgressBar.Maximum;
-            StatusText.Text = string.Format("変換中… {0:N0} / {1:N0} 冊目  {2:N0} 枚書き出し  {3}",
-                progress.BookNumber, progress.BookCount, progress.PagesWritten, Path.GetFileName(progress.CurrentPath));
+            StatusText.Text = string.Format("変換中… {0:N0} / {1:N0} 冊目  {2:N0} {3}  {4}",
+                progress.BookNumber, progress.BookCount, progress.PagesWritten, toEpub ? "ページ入れた" : "枚書き出し",
+                Path.GetFileName(progress.CurrentPath.TrimEnd('\\')));
         }
 
-        private void ShowResult(ConvertResult result)
+        private void ShowResult(ConvertResult result, bool toEpub)
         {
             WorkProgressBar.IsIndeterminate = false;
             if (!result.Cancelled)
@@ -337,8 +494,9 @@ namespace EpubToPng
             {
                 AddLog("  失敗: " + failure);
             }
-            string summary = string.Format("{0}: 対象 {1:N0} 冊 / 変換 {2:N0} 冊({3:N0} 枚) / スキップ(フォルダあり) {4:N0} 冊 / 失敗 {5:N0} 冊",
-                result.Cancelled ? "中止" : "完了", result.Total, result.Converted, result.PagesWritten, result.Skipped, result.Failures.Count);
+            string summary = string.Format("{0}: 対象 {1:N0} 冊 / 変換 {2:N0} 冊({3:N0} {4}) / スキップ({5}あり) {6:N0} 冊 / 失敗 {7:N0} 冊",
+                result.Cancelled ? "中止" : "完了", result.Total, result.Converted, result.PagesWritten, toEpub ? "ページ" : "枚",
+                toEpub ? "EPUB" : "フォルダ", result.Skipped, result.Failures.Count);
             AddLog(string.Format("{0:HH:mm:ss} {1}", DateTime.Now, summary));
             StatusText.Text = summary;
 
@@ -349,7 +507,9 @@ namespace EpubToPng
             }
             if (result.Total == 0 && !result.Cancelled && result.Failures.Count == 0)
             {
-                MessageBox.Show(this, "EPUBファイル(.epub)が見つかりませんでした。", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, toEpub
+                    ? "画像(PNG・JPEG・GIF・WebP)の入ったフォルダか、zip・cbz が見つかりませんでした。"
+                    : "EPUBファイル(.epub)が見つかりませんでした。", Title, MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else if (result.Failures.Count > 0)
             {
@@ -392,6 +552,10 @@ namespace EpubToPng
             BrowseOutputButton.IsEnabled = !busy;
             SubfolderCheck.IsEnabled = !busy;
             OverwriteCheck.IsEnabled = !busy;
+            ToImagesRadio.IsEnabled = !busy;
+            ToEpubRadio.IsEnabled = !busy;
+            RightToLeftRadio.IsEnabled = !busy;
+            LeftToRightRadio.IsEnabled = !busy;
             PageWidthBox.IsEnabled = !busy;
             PageHeightBox.IsEnabled = !busy;
             FontSizeBox.IsEnabled = !busy;
@@ -406,7 +570,10 @@ namespace EpubToPng
         private void AddFolderButton_Click(object sender, RoutedEventArgs e)
         {
             string last = _sources.LastOrDefault();
-            string folder = ChooseFolder("EPUBを探すフォルダを選んでください", last != null && File.Exists(last) ? Path.GetDirectoryName(last) : last);
+            string folder = ChooseFolder(_direction == ConvertDirection.ImagesToEpub
+                    ? "画像のフォルダ(またはその親フォルダ)を選んでください"
+                    : "EPUBを探すフォルダを選んでください",
+                last != null && File.Exists(last) ? Path.GetDirectoryName(last) : last);
             if (folder != null)
             {
                 AddSources(new[] { folder });
@@ -415,7 +582,10 @@ namespace EpubToPng
 
         private void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
         {
-            string folder = ChooseFolder("PNGを書き出すフォルダを選んでください(この下に本ごとのフォルダを作ります)", OutputFolderBox.Text.Trim());
+            string folder = ChooseFolder(_direction == ConvertDirection.ImagesToEpub
+                    ? "EPUBを書き出すフォルダを選んでください(この下に本ごとの .epub を作ります)"
+                    : "PNGを書き出すフォルダを選んでください(この下に本ごとのフォルダを作ります)",
+                OutputFolderBox.Text.Trim());
             if (folder != null)
             {
                 OutputFolderBox.Text = folder;
@@ -437,10 +607,13 @@ namespace EpubToPng
 
         private void AddFileButton_Click(object sender, RoutedEventArgs e)
         {
+            bool toEpub = _direction == ConvertDirection.ImagesToEpub;
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "変換するEPUBを選んでください(複数可)",
-                Filter = "EPUB (*.epub)|*.epub|すべてのファイル (*.*)|*.*",
+                Title = toEpub ? "変換する画像のzip・cbzか画像を選んでください(複数可)" : "変換するEPUBを選んでください(複数可)",
+                Filter = toEpub
+                    ? "画像のzip・cbz・画像 (*.zip;*.cbz;*.png;*.jpg;*.jpeg;*.gif;*.webp)|*.zip;*.cbz;*.png;*.jpg;*.jpeg;*.gif;*.webp|すべてのファイル (*.*)|*.*"
+                    : "EPUB (*.epub)|*.epub|すべてのファイル (*.*)|*.*",
                 Multiselect = true,
             };
             if (dialog.ShowDialog(this) == true)
@@ -449,9 +622,17 @@ namespace EpubToPng
             }
         }
 
-        // リストの末尾に足す(同じパスは足さない)
+        // いまの向きのリストの末尾に足す(同じパスは足さない)
         private void AddSources(IEnumerable<string> paths)
         {
+            AddSourcesTo(_sources, paths);
+            RefreshSourceList();
+        }
+
+        // 画像 → EPUB のときは、画像ファイルを入れると、それが入っているフォルダ(1冊分)を足す
+        private void AddSourcesTo(List<string> target, IEnumerable<string> paths)
+        {
+            bool imagesToEpub = ReferenceEquals(target, _imageSources);
             foreach (string path in paths.Where(p => !string.IsNullOrWhiteSpace(p)))
             {
                 string normalized;
@@ -468,12 +649,15 @@ namespace EpubToPng
                 {
                     continue;
                 }
-                if (!_sources.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                if (imagesToEpub && File.Exists(normalized) && ImageEpubConverter.IsImage(normalized))
                 {
-                    _sources.Add(normalized);
+                    normalized = Path.GetDirectoryName(normalized);
+                }
+                if (!target.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                {
+                    target.Add(normalized);
                 }
             }
-            RefreshSourceList();
         }
 
         private void RefreshSourceList()
@@ -597,7 +781,7 @@ namespace EpubToPng
         {
             if (_isConverting)
             {
-                MessageBoxResult answer = MessageBox.Show(this, "変換中です。中止して閉じますか？(書き出し途中の本のフォルダは消します。終わった本は残ります)",
+                MessageBoxResult answer = MessageBox.Show(this, "変換中です。中止して閉じますか？(書き出し途中の本は消します。終わった本は残ります)",
                     Title, MessageBoxButton.YesNo, MessageBoxImage.Question);
                 // 今すぐ閉じると書きかけの「.part」フォルダと作業フォルダが残るので、中止を待ってから閉じ直す(StartConvertAsync の finally)
                 e.Cancel = true;

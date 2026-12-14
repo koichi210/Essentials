@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\EpubToPng\EpubToPng.csproj" />
+    <ProjectReference Include="..\..\EpubImageConverter\EpubImageConverter.csproj" />
   </ItemGroup>
 
 </Project>

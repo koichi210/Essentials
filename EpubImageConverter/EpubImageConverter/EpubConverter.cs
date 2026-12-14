@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ImageMagick;
 
-namespace EpubToPng
+namespace EpubImageConverter
 {
     /// <summary>文字のページの組版(ページの大きさはピクセル)</summary>
     internal sealed class RenderOptions
@@ -296,7 +296,7 @@ namespace EpubToPng
             }
 
             string partFolder = bookFolder + PartSuffix;
-            string workFolder = Path.Combine(Path.GetTempPath(), "EpubToPng", Guid.NewGuid().ToString("N"));
+            string workFolder = Path.Combine(Path.GetTempPath(), "EpubImageConverter", Guid.NewGuid().ToString("N"));
             bool opened = false;
             try
             {

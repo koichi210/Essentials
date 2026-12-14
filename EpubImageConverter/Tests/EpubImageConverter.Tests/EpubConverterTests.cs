@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using ImageMagick;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace EpubToPng.Tests
+namespace EpubImageConverter.Tests
 {
     [TestClass]
     public class EpubConverterTests
@@ -19,7 +19,7 @@ namespace EpubToPng.Tests
         [TestInitialize]
         public void Setup()
         {
-            _root = Path.Combine(Path.GetTempPath(), "EpubToPngTests", Guid.NewGuid().ToString("N"));
+            _root = Path.Combine(Path.GetTempPath(), "EpubImageConverterTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
             // テストではごみ箱を使わずに消す
             EpubConverter.RemoveOldOutput = folder => Directory.Delete(folder, true);

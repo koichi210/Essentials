@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace EpubToPng
+namespace EpubImageConverter
 {
     internal enum PageKind
     {
