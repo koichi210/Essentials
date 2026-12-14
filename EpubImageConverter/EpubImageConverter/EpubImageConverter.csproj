@@ -35,6 +35,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 右クリックメニューは ShellMenu(Essentials\ShellMenu)の DLL が出す。DLL と、メニューの設定(ShellMenu.json)を exe と同じ場所へ置く -->
+    <None Include="..\..\ShellMenu\ShellMenu.dll" Link="ShellMenu.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ShellMenu.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\..\_Common\Wpf\WpfListBoxEx.cs" Link="_Common\Wpf\WpfListBoxEx.cs" />
     <Compile Include="..\..\_Common\StcWpfExceptionGuard.cs" Link="_Common\StcWpfExceptionGuard.cs" />
     <Compile Include="..\..\_Common\UserDataLocation.cs" Link="_Common\UserDataLocation.cs" />

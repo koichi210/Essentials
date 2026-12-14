@@ -1,0 +1,9 @@
+{
+  "clsid": "{0B08692B-DE31-4273-8383-74D7EF3CADA4}",
+  "exe": "EpubImageConverter.exe",
+  "items": [
+    { "text": "EpubImageConverter を開く", "target": ["folder", ".epub", ".zip", ".cbz", ".png", ".jpg", ".jpeg", ".gif", ".webp"], "args": "open", "separatorBefore": true },
+    { "text": "EPUBをPNGにする", "target": ["folder", ".epub"], "args": "topng" },
+    { "text": "画像をEPUBにまとめる", "target": ["folder", ".zip", ".cbz", ".png", ".jpg", ".jpeg", ".gif", ".webp"], "args": "toepub", "separatorAfter": true }
+  ]
+}

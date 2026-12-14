@@ -31,6 +31,14 @@ namespace EpubImageConverter
         private string _epubOutputText = "";
         private string _imageOutputText = "";
         private ConvertDirection _direction = ConvertDirection.EpubToImages;
+        // 起動直後の設定の反映中は、チェックの変更を右クリックの登録・解除として扱わない
+        private bool _loading = true;
+        // 右クリックから開いたときの変換元・出力先は一時的なものなので、閉じるときに前回の分を書き戻す
+        private readonly LaunchArguments _launch;
+        private List<string> _savedEpubSources = new List<string>();
+        private List<string> _savedImageSources = new List<string>();
+        private string _savedEpubOutput = "";
+        private string _savedImageOutput = "";
         // 向きのラジオを設定で切り替えている間は、切り替えの処理を走らせない
         private bool _applyingDirection;
         private List<string> _sources => _direction == ConvertDirection.EpubToImages ? _epubSources : _imageSources;
@@ -53,19 +61,125 @@ namespace EpubImageConverter
         private bool _autoRun;
         private string _autoRunLogPath;
 
-        public MainWindow()
+        internal MainWindow(LaunchArguments launch)
         {
+            _launch = launch ?? new LaunchArguments();
             // 設定の読み込み(初回は Newtonsoft.Json の読み込みと準備に時間がかかる)を、画面の組み立てと並行して進める
             MigrateLegacySettings();
             Task<AppSettings> settingsTask = Task.Run(() => AppSettings.Load(SettingsPath));
             InitializeComponent();
 
             ApplySettings(settingsTask.GetAwaiter().GetResult());
-            ApplyCommandLine(Environment.GetCommandLineArgs().Skip(1).ToArray());
+            if (_launch.FromContextMenu)
+            {
+                ApplyLaunchArguments();
+            }
+            else
+            {
+                ApplyCommandLine(Environment.GetCommandLineArgs().Skip(1).ToArray());
+            }
             UpdateControlState();
 
             WpfDataFolderMenu.Attach(this, ChangeDataFolder);
             StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
+            ShowContextMenuState();
+            _loading = false;
+        }
+
+        // 右クリックから開いたときは、選んだものだけを変換元にする(前回のリスト・出力先は閉じるときに書き戻す)。
+        // 「PNGにする」「EPUBにまとめる」は確認なしですぐ変換を始めるので、出力先は選んだものの隣にする
+        // (EPUB・zip・画像ならそのフォルダ、フォルダなら 画像 → EPUB はその親フォルダ・EPUB → PNG はそのフォルダ自身)
+        private void ApplyLaunchArguments()
+        {
+            StoreOutputText();
+            _savedEpubSources = _epubSources.ToList();
+            _savedImageSources = _imageSources.ToList();
+            _savedEpubOutput = _epubOutputText;
+            _savedImageOutput = _imageOutputText;
+
+            ConvertDirection? direction = _launch.ResolveDirection();
+            if (direction.HasValue)
+            {
+                SetDirection(direction.Value);
+            }
+            _sources.Clear();
+            AddSources(_launch.Paths);
+
+            if (_launch.StartsImmediately)
+            {
+                string output = DefaultOutputFolder(_sources.FirstOrDefault());
+                if (output != null)
+                {
+                    OutputFolderBox.Text = output;
+                }
+            }
+        }
+
+        private string DefaultOutputFolder(string firstSource)
+        {
+            if (string.IsNullOrEmpty(firstSource))
+            {
+                return null;
+            }
+            if (File.Exists(firstSource))
+            {
+                return Path.GetDirectoryName(firstSource);
+            }
+            if (_direction == ConvertDirection.ImagesToEpub)
+            {
+                // 画像のフォルダの隣(親フォルダ)に「フォルダ名.epub」を作る。ドライブ直下などで親が無ければそのフォルダの中
+                DirectoryInfo parent = Directory.GetParent(firstSource);
+                return parent != null ? parent.FullName : firstSource;
+            }
+            return firstSource;
+        }
+
+        // *******************************************************************************
+        // 右クリックメニューの登録(チェックを変えたらすぐ反映する)
+
+        private void ShowContextMenuState()
+        {
+            // 登録済みなのにexeの場所が変わっていたら、新しい場所で登録し直す(右クリックが古い場所を指したままにしない)
+            try
+            {
+                if (ContextMenuRegistrar.NeedsRefresh())
+                {
+                    ContextMenuRegistrar.Refresh();
+                }
+                ContextMenuCheck.IsChecked = ContextMenuRegistrar.IsRegistered();
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException
+                || ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
+            {
+                ContextMenuCheck.IsChecked = false;
+                StatusText.Text = "右クリックメニューの状態を確認できませんでした: " + ex.Message;
+            }
+        }
+
+        private void ContextMenuCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+            {
+                return;
+            }
+            try
+            {
+                if (ContextMenuCheck.IsChecked == true)
+                {
+                    ContextMenuRegistrar.Register();
+                    StatusText.Text = "右クリックメニューに追加しました(Windows 11では「その他のオプションを確認」の中です)。";
+                }
+                else
+                {
+                    ContextMenuRegistrar.Unregister();
+                    StatusText.Text = "右クリックメニューから外しました。";
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException
+                || ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException)
+            {
+                StatusText.Text = "右クリックメニューを変更できませんでした: " + ex.Message;
+            }
         }
 
         // 改名前(EpubToPng)の設定が残っていて、新しい名前の設定がまだ無いときは、前の設定をそのまま引き継ぐ
@@ -323,6 +437,11 @@ namespace EpubImageConverter
                 await StartConvertAsync();
                 WriteAutoRunLog();
                 Close();
+            }
+            else if (_launch.StartsImmediately && _sources.Count > 0)
+            {
+                // 「PNGにする」「EPUBにまとめる」: 画面で確認は挟まず、開いたらすぐ変換を始める
+                await StartConvertAsync();
             }
         }
 
@@ -799,7 +918,15 @@ namespace EpubImageConverter
             }
             try
             {
-                CollectSettings().Save(SettingsPath);
+                AppSettings settings = CollectSettings();
+                if (_launch.FromContextMenu)
+                {
+                    settings.Sources = _savedEpubSources;
+                    settings.ImageSources = _savedImageSources;
+                    settings.OutputFolder = _savedEpubOutput.Trim();
+                    settings.EpubOutputFolder = _savedImageOutput.Trim();
+                }
+                settings.Save(SettingsPath);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
