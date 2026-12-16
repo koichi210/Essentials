@@ -35,7 +35,7 @@ namespace FiddleAroundString
         private readonly StcFileInputOutput _fio = new StcFileInputOutput();
         internal WpfSaveRestore SaveRestore { get; } = new WpfSaveRestore();
 
-        // デバッグモード中は、取得したHTMLと抽出結果をexeの場所へ連番ファイルで書き出す(StcDebug)。
+        // デバッグモード中は、取得したHTMLと抽出結果をデータ保存先の debug フォルダへ連番ファイルで書き出す(WriteDebugFile)。
         // 画面の余白をダブルクリックするたびに切り替わる(WinForms版と同じ隠し機能)
         internal Boolean IsDebug { get; private set; } = false;
 
