@@ -79,7 +79,7 @@
             <StackPanel Margin="6">
                 <CheckBox x:Name="ContextMenuCheck" Content="エクスプローラの右クリックメニューに追加する"
                           Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
-                          ToolTip="フォルダに「ZipToolを使って圧縮」、zip・rarに「ZipToolを使って解凍」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
+                          ToolTip="フォルダに「ZipToolを起動」「個別に圧縮」「まとめて1ファイルに圧縮」、zip・rarに「ZipToolを起動」「ここに解凍」を追加します。Windows 11では「その他のオプションを確認」の中に出ます" />
                 <CheckBox x:Name="CloseWhenDoneCheck" Content="右クリックから開いたときは、成功したら自動で閉じる" Margin="0,6,0,0" />
                 <CheckBox x:Name="DarkModeCheck" Content="ダークモード" Margin="0,6,0,0"
                           Checked="DarkModeCheck_Changed" Unchecked="DarkModeCheck_Changed"

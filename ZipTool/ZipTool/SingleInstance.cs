@@ -9,7 +9,8 @@ using System.Threading;
 namespace ZipTool
 {
     /// <summary>
-    /// 旧形式の右クリックメニューは、複数選択すると選んだ数だけexeが別々に起動される。
+    /// 右クリックメニュー(ShellMenu のシェル拡張)は、複数選択しても選んだものを全部まとめて1回の起動で渡すので、通常はここで集める必要はない。
+    /// それでも exe が選んだ数だけ別々に起動された場合(each 指定、移行前に残った旧 verb 方式の登録など)の保険として、
     /// 最初の1つが他の起動からパスを受け取って、画面を1つにまとめる。
     /// </summary>
     internal static class SingleInstance
