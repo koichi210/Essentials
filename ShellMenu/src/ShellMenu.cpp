@@ -31,7 +31,6 @@ static LONG g_objects = 0;
 static LONG g_locks = 0;
 static HMODULE g_module = nullptr;
 static HBITMAP g_icon = nullptr;
-static bool g_iconTried = false;
 
 // コマンドラインの長さの上限(32767文字)に収まるよう、このくらいで区切って複数回に分けて起動する
 static const size_t kMaxCommandLine = 30000;
@@ -373,8 +372,9 @@ extern "C" HRESULT STDAPICALLTYPE ShellMenuIsRegistered() {
 
 // メニューに出す小さなアイコン(exeのアイコン)。一度作ったら使い回す
 static HBITMAP MenuIcon(const std::wstring& exe) {
-  if (g_iconTried) return g_icon;
-  g_iconTried = true;
+  // 作れたものだけ使い回す。失敗(アイコン無しのexe)は記憶せず次回また取り直す
+  // (後からexeにアイコンが付いても、エクスプローラを再起動せずに反映されるように)
+  if (g_icon) return g_icon;
   HICON icon = nullptr;
   ExtractIconExW(exe.c_str(), 0, nullptr, &icon, 1);
   if (!icon) return nullptr;

@@ -384,10 +384,28 @@ namespace EpubImageConverter
             }
         }
 
+        private const string NotZipMessage = "EPUB(zip)として開けません(ファイルが壊れているか、中身がEPUBではありません)";
+
+        /// <summary>
+        /// EPUB(zip)を開く。zipとして読めないときは、.NETの英語/OS言語のメッセージではなく日本語で固定の文言にする
+        /// (日本語Windowsだと「中央ディレクトリの終わりレコードが見つかりません。」のような zip の語が無い文が出るため)
+        /// </summary>
+        private static ZipArchive OpenEpubZip(string epubPath)
+        {
+            try
+            {
+                return ZipFile.OpenRead(epubPath);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException(NotZipMessage, ex);
+            }
+        }
+
         /// <summary>EPUBを作業フォルダに展開して、ページの並びを読む</summary>
         public static EpubBook ExtractBook(string epubPath, string workFolder, CancellationToken token)
         {
-            using (ZipArchive zip = ZipFile.OpenRead(epubPath))
+            using (ZipArchive zip = OpenEpubZip(epubPath))
             {
                 EpubBook book = EpubBook.Read(zip);
                 string root = Path.GetFullPath(workFolder).TrimEnd('\\') + "\\";
@@ -484,7 +502,7 @@ namespace EpubImageConverter
             }
             if (ex is InvalidDataException && ex.Message.IndexOf("zip", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                return "EPUB(zip)として開けません(ファイルが壊れているか、中身がEPUBではありません)";
+                return NotZipMessage;
             }
             return ex.Message;
         }

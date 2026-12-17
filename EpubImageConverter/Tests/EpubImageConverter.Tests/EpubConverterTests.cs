@@ -464,6 +464,8 @@ namespace EpubImageConverter.Tests
             Assert.AreEqual(1, result.PagesWritten);
             Assert.AreEqual(1, result.Failures.Count);
             StringAssert.StartsWith(result.Failures[0], brokenPath);
+            // zipとして読めない理由は、OSの言語に関係なく日本語の固定文言で出る
+            StringAssert.Contains(result.Failures[0], "EPUB(zip)として開けません");
             Assert.IsTrue(File.Exists(Path.Combine(_root, "out", "good", "0001.png")));
         }
 
