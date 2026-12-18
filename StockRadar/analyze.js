@@ -521,7 +521,7 @@ function analyzeShort(quote, bars, nowSec) {
     dividendYen: quote.dividendYield > 0 ? Math.round((c * LOT * quote.dividendYield) / 100) : 0,
     reasons,
     warnings,
-    stats: { rsi: rr14, dev25: round1(dev25 * 100), per: num(quote.forwardPE ?? quote.trailingPE), pbr: Number.isFinite(quote.priceToBook) ? round2(quote.priceToBook) : null, roe: num(f.roe), dividend: num(quote.dividendYield) },
+    stats: { rsi: rr14, dev25: round1(dev25 * 100), per: num(perOf(quote)), pbr: Number.isFinite(quote.priceToBook) ? round2(quote.priceToBook) : null, roe: num(f.roe), dividend: num(quote.dividendYield) },
   };
 }
 

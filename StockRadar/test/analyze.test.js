@@ -105,6 +105,14 @@ test('短期: 決算の直前・売買代金が少ない・日足が足りない
   assert.strictEqual(a.analyzeShort(quoteOf(), bars.slice(-50), now).excluded, 'データ不足');
 });
 
+test('短期: カードの PER も絞り込みと同じ perOf(予想PERが正ならそれ、マイナスなら実績PER)を使う', () => {
+  const bars = makeBars(pullbackCloses());
+  const now = lastSec(bars);
+  assert.strictEqual(a.analyzeShort(quoteOf({ forwardPE: 8, trailingPE: 12 }), bars, now).stats.per, 8);
+  assert.strictEqual(a.analyzeShort(quoteOf({ forwardPE: -5, trailingPE: 12 }), bars, now).stats.per, 12);
+  assert.strictEqual(a.analyzeShort(quoteOf({ forwardPE: -5, trailingPE: -3 }), bars, now).stats.per, null);
+});
+
 test('短期: 下降トレンドは点が低い', () => {
   const bars = makeBars(Array.from({ length: 100 }, (_, i) => 2000 - i * 5));
   const r = a.analyzeShort(quoteOf(), bars, lastSec(bars));
