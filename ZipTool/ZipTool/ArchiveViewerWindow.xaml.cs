@@ -57,6 +57,8 @@ namespace ZipTool
             _archivePath = archivePath;
             _readOnly = string.Equals(Path.GetExtension(archivePath), ".rar", StringComparison.OrdinalIgnoreCase);
             InitializeComponent();
+            // ドラッグは「エクスプローラへ取り出す」に使うので、ListViewEx のドラッグ範囲選択は切る(複数選択は Ctrl/Shift+クリック)
+            StandardTemplate.Wpf.ListBoxDragSelect.SetEnabled(ItemList, false);
             // 中身を見る画面には設定画面が無いので、タイトルバー左上のメニューで切り替える
             StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
             Title = Path.GetFileName(archivePath) + " - ZipTool(中身を見る)";
