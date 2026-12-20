@@ -436,15 +436,25 @@ namespace Launcher.Services
         /// <summary>項目を追加する。tag が null ならタグなし。戻り値は新しい id</summary>
         public string AddItem(string tag, string name, string path)
         {
+            return AddItem(string.IsNullOrWhiteSpace(tag) ? null : new[] { tag }, name, path, "", "");
+        }
+
+        /// <summary>項目を追加する(タグは複数・先頭が置き場所。未登録のタグは色付きで自動的にできる)。戻り値は新しい id</summary>
+        public string AddItem(IEnumerable<string> tags, string name, string path, string emoji, string note)
+        {
             string p = StripQuotes(path);
             if (p.Length == 0)
             {
                 throw new ConfigException("リンク先が空です");
             }
             var tagList = new List<string>();
-            if (!string.IsNullOrWhiteSpace(tag))
+            foreach (string t in tags ?? Enumerable.Empty<string>())
             {
-                tagList.Add(tag.Trim());
+                string trimmed = (t ?? "").Trim();
+                if (trimmed.Length > 0 && !tagList.Contains(trimmed))
+                {
+                    tagList.Add(trimmed);
+                }
             }
             return Mutate(data =>
             {
@@ -457,8 +467,8 @@ namespace Launcher.Services
                     ["name"] = (name ?? "").Trim(),
                     ["path"] = p,
                     ["tags"] = ToJsonArray(tagList),
-                    ["emoji"] = "",
-                    ["note"] = "",
+                    ["emoji"] = (emoji ?? "").Trim(),
+                    ["note"] = note ?? "",
                 });
                 return id;
             });

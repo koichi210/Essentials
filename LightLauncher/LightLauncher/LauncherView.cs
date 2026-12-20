@@ -12,6 +12,7 @@ namespace LightLauncher
     internal enum ElementKind
     {
         MenuButton,
+        AddButton,
         Error,
         Circle,
         Section,
@@ -35,7 +36,7 @@ namespace LightLauncher
         public string Text { get; init; }
 
         /// <summary>クリック・右クリック・ドラッグの相手になるか(それ以外の所は「何もない所」)</summary>
-        public bool IsHittable => Kind == ElementKind.MenuButton || Kind == ElementKind.Circle || Kind == ElementKind.Section || Kind == ElementKind.Item;
+        public bool IsHittable => Kind == ElementKind.MenuButton || Kind == ElementKind.AddButton || Kind == ElementKind.Circle || Kind == ElementKind.Section || Kind == ElementKind.Item;
     }
 
     /// <summary>ドラッグで落としたときの操作(MagicLauncher のドラッグと同じ4種類)</summary>
@@ -173,6 +174,9 @@ namespace LightLauncher
 
         /// <summary>右上の ≡ を押した(位置は画面の座標。メニューを出す所)</summary>
         public event Action<Point> MenuButtonClicked;
+
+        /// <summary>＋(新規登録)を押した。引数は出す場所(画面の座標)</summary>
+        public event Action<Point> AddButtonClicked;
 
         /// <summary>ドラッグして落とした(元・先・操作)</summary>
         public event Action<Element, Element, DropKind> DropRequested;
@@ -543,7 +547,9 @@ namespace LightLauncher
             int rowHeight = Math.Max(fh + S(6), _search.PreferredHeight);
             var menuSize = new Size(fh + S(14), rowHeight);
             list.Add(new Element { Kind = ElementKind.MenuButton, Bounds = new Rectangle(width - pad - menuSize.Width, y, menuSize.Width, menuSize.Height), Text = "≡" });
-            _searchBounds = new Rectangle(pad, y, Math.Max(S(40), width - pad * 2 - menuSize.Width - S(4)), rowHeight);
+            var addBounds = new Rectangle(width - pad - menuSize.Width * 2 - S(2), y, menuSize.Width, menuSize.Height);
+            list.Add(new Element { Kind = ElementKind.AddButton, Bounds = addBounds, Text = "＋" });
+            _searchBounds = new Rectangle(pad, y, Math.Max(S(40), addBounds.Left - pad - S(4)), rowHeight);
             y += menuSize.Height + S(4);
 
             if (!string.IsNullOrEmpty(_error))
@@ -591,7 +597,7 @@ namespace LightLauncher
                     int xStart = x0 + S(18);
                     if (shown.Count == 0)
                     {
-                        list.Add(new Element { Kind = ElementKind.EmptyNote, Bounds = new Rectangle(xStart, y, Math.Max(0, width - xStart - pad), fh + S(4)), Text = "（項目なし。見出しを右クリック →「項目を追加」）" });
+                        list.Add(new Element { Kind = ElementKind.EmptyNote, Bounds = new Rectangle(xStart, y, Math.Max(0, width - xStart - pad), fh + S(4)), Text = "（項目なし。＋ か見出しの右クリックから「項目を追加」）" });
                         y += fh + S(4) + gap;
                         continue;
                     }
@@ -645,6 +651,7 @@ namespace LightLauncher
                 }
                 switch (el.Kind)
                 {
+                    case ElementKind.AddButton:
                     case ElementKind.MenuButton:
                         if (hover)
                         {
@@ -870,6 +877,7 @@ namespace LightLauncher
             {
                 ElementKind.Item => hit.Item.ToolTipText,
                 ElementKind.MenuButton => "メニュー\n設定ファイル: " + _configToolTip,
+                ElementKind.AddButton => "項目を登録",
                 _ => null,
             };
             _toolTip.SetToolTip(this, tip);
@@ -908,6 +916,10 @@ namespace LightLauncher
                     case ElementKind.Section:
                         SectionToggled?.Invoke(hit.Section);
                         break;
+                    case ElementKind.AddButton:
+                        Rectangle ar = hit.Bounds;
+                        AddButtonClicked?.Invoke(PointToScreen(new Point(ar.Left, ar.Bottom + AutoScrollPosition.Y)));
+                        break;
                     case ElementKind.MenuButton:
                         Rectangle r = hit.Bounds;
                         MenuButtonClicked?.Invoke(PointToScreen(new Point(r.Left, r.Bottom + AutoScrollPosition.Y)));
@@ -917,7 +929,7 @@ namespace LightLauncher
             else if (e.Button == MouseButtons.Right && !_dragging)
             {
                 Element hit = HitTest(e.Location);
-                if (hit != null && hit.Kind != ElementKind.MenuButton)
+                if (hit != null && hit.Kind != ElementKind.MenuButton && hit.Kind != ElementKind.AddButton)
                 {
                     ElementMenuRequested?.Invoke(hit, PointToScreen(e.Location));
                 }

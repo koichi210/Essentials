@@ -57,6 +57,7 @@ namespace LightLauncher
             _view.ElementMenuRequested += ShowElementMenu;
             _view.EmptyRightClicked += () => HideToTray();
             _view.MenuButtonClicked += p => ShowMenu(CreateAppMenu(false), p);
+            _view.AddButtonClicked += p => RegisterItem("");
             _view.DropRequested += Drop;
             Controls.Add(_view);
             WinFormsDarkTheme.Attach(this);
@@ -622,6 +623,16 @@ namespace LightLauncher
                 startup.Checked = StartupRegistration.IsRegistered();
                 darkMode.Checked = WinFormsDarkTheme.IsDark;
             };
+            menu.Items.Add(Item("＋ 項目を登録...", () => RegisterItem("")));
+            var addMore = new ToolStripMenuItem("セクション・魔法陣を追加");
+            addMore.DropDownOpening += (s, e) =>
+            {
+                addMore.DropDownItems.Clear();
+                FillAddMenu(addMore.DropDownItems);
+            };
+            addMore.DropDownItems.Add(new ToolStripMenuItem("…"));
+            menu.Items.Add(addMore);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(gesture);
             menu.Items.Add(recordGesture);
             menu.Items.Add(hideOnDeactivate);
@@ -670,6 +681,52 @@ namespace LightLauncher
                 _settings.Gesture = true;
             }
             GestureSettingChanged?.Invoke();
+        }
+
+        // ---------------------------------------------------------------- 新規登録
+
+        /// <summary>セクション・魔法陣の追加メニューの中身(項目は ＋ の1画面で登録する)</summary>
+        private void FillAddMenu(ToolStripItemCollection items)
+        {
+            List<CircleView> circles = _view.Circles.ToList();
+
+            // セクション: どの魔法陣に置くかを選ぶ
+            var addSection = new ToolStripMenuItem("セクションを追加");
+            foreach (CircleView circle in circles)
+            {
+                CircleView target = circle;
+                addSection.DropDownItems.Add(Item("🔮 " + circle.Name, () => AddSection(target)));
+            }
+            if (circles.Count > 0)
+            {
+                addSection.DropDownItems.Add(new ToolStripSeparator());
+            }
+            addSection.DropDownItems.Add(Item("新しい魔法陣に...", AddCircle));
+            items.Add(addSection);
+
+            items.Add(Item("魔法陣を追加...", AddCircle));
+        }
+
+        // 新しい魔法陣を作る(魔法陣は最初のセクションと一緒に作られる。設定ファイルの上で魔法陣は「セクションの置き場」のため)
+        private void AddCircle()
+        {
+            using var circleDialog = new TextInputDialog("魔法陣を追加", "新しい魔法陣の名前");
+            if (WithModal(() => circleDialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            string circle = circleDialog.InputText;
+            if (_view.Circles.Any(c => string.Equals(c.Name, circle, StringComparison.OrdinalIgnoreCase)))
+            {
+                WithModal(() => MessageBox.Show(this, $"「{circle}」という魔法陣はもうあります。", "確認", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+                return;
+            }
+            using var sectionDialog = new TextInputDialog("魔法陣を追加", $"「{circle}」の最初のセクションの名前（魔法陣はセクションと一緒に作られます）", circle);
+            if (WithModal(() => sectionDialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            RunChange(() => _config.AddTag(sectionDialog.InputText, circle));
         }
 
         // ---------------------------------------------------------------- 編集
@@ -727,12 +784,20 @@ namespace LightLauncher
 
         private void AddItem(SectionView section)
         {
-            using var dialog = new ItemEditDialog($"「{section.Name}」に項目を追加");
+            RegisterItem(section.IsUntagged ? "" : section.Name);
+        }
+
+        /// <summary>項目の新規登録(1画面)。initialTag は最初から入れておくタグ</summary>
+        private void RegisterItem(string initialTag)
+        {
+            var known = _view.Circles.SelectMany(c => c.Sections).Where(s => !s.IsUntagged)
+                .Select(s => new KeyValuePair<string, Color>(s.Name, s.Color)).ToList();
+            using var dialog = new ItemRegisterDialog(known, initialTag);
             if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
             {
                 return;
             }
-            RunChange(() => _config.AddItem(section.IsUntagged ? null : section.Name, dialog.ItemTitle, dialog.ItemPath));
+            RunChange(() => _config.AddItem(dialog.ItemTags, dialog.ItemName, dialog.ItemPath, dialog.ItemEmoji, dialog.ItemNote));
         }
 
         private void EditItem(ItemView item)
