@@ -102,7 +102,7 @@ namespace LightLauncher
 
         public ItemRegisterDialog(IEnumerable<KeyValuePair<string, Color>> knownTags, string initialTag) : base("登録")
         {
-            ClientSize = new Size(520, 400);
+            ClientSize = new Size(520, 390);
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoSize = false };
             // 列: 見出し / 入力欄 / 参照ボタン(パスの行だけ。ほかの行の入力欄は2列ぶち抜き)
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
@@ -125,10 +125,14 @@ namespace LightLauncher
                 {
                     Text = name,
                     AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    MinimumSize = new Size(0, 26),
+                    Padding = new Padding(6, 0, 6, 0),
                     FlatStyle = FlatStyle.Flat,
                     ForeColor = tag.Value,
-                    Margin = new Padding(0, 0, 6, 4),
+                    Margin = new Padding(0, 0, 6, 6),
                     TabStop = false,
+                    Cursor = Cursors.Hand,
                 };
                 chip.FlatAppearance.BorderColor = tag.Value;
                 chip.Click += (s, e) => AddTagText(name);
@@ -151,7 +155,7 @@ namespace LightLauncher
             layout.Controls.Add(browse, 2, 0);
             Row("名前", _name, 34, true);
             Row("タグ", _tags, 34, true);
-            Row("既存のタグ", chips, 76, true);
+            Row("既存のタグ", chips, 66, true);
             Row("絵文字", _emoji, 34, false);
             Row("メモ", _note, 90, true);
             _emoji.Dock = DockStyle.Left;
