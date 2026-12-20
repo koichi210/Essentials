@@ -74,6 +74,7 @@
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" IsTabStop="False" />
 
             <stc:ListViewEx x:Name="ItemList" Grid.Column="2" TabIndex="1" MouseDown="ItemList_MouseDown" SelectionMode="Extended"
+                      PreviewMouseLeftButtonDown="ItemList_PreviewMouseLeftButtonDown" PreviewMouseMove="ItemList_PreviewMouseMove"
                       MouseDoubleClick="ItemList_MouseDoubleClick" KeyDown="ItemList_KeyDown"
                       SelectionChanged="ItemList_SelectionChanged"
                       GridViewColumnHeader.Click="ItemList_HeaderClick">

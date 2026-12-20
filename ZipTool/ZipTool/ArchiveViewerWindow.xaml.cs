@@ -465,37 +465,12 @@ namespace ZipTool
                 return;
             }
 
-            // 選んだ項目(フォルダなら中身も)を、いま見ているフォルダからの相対位置のまま書き出す
-            string prefix = _currentDir.Length == 0 ? "" : _currentDir + "/";
-            List<string> roots = sel.Select(r => r.Item.Path).ToList();
-            List<ArchiveItem> targets = _archive.Items
-                .Where(i => roots.Any(r => i.Path == r || i.Path.StartsWith(r + "/", StringComparison.Ordinal)))
-                .ToList();
-            ArchiveFile archive = _archive;
-
             SetBusy(true, "取り出しています…");
             try
             {
                 var logs = new List<string>();
-                int written = await Task.Run(() =>
-                {
-                    var service = new ZipService { Log = logs.Add };
-                    int count = 0;
-                    foreach (ArchiveItem item in targets)
-                    {
-                        string relative = item.Path.StartsWith(prefix, StringComparison.Ordinal) ? item.Path.Substring(prefix.Length) : item.Path;
-                        var shifted = new ArchiveItem
-                        {
-                            Path = relative, IsDirectory = item.IsDirectory, Size = item.Size,
-                            CompressedSize = item.CompressedSize, LastWriteTime = item.LastWriteTime, Tag = item.Tag,
-                        };
-                        if (service.ExtractItem(archive, shifted, dest, CancellationToken.None) != null && !item.IsDirectory)
-                        {
-                            count++;
-                        }
-                    }
-                    return count;
-                });
+                List<ViewerRow> rows = sel;
+                int written = await Task.Run(() => ExtractRows(rows, dest, logs.Add));
                 StatusText.Text = "取り出しました: ファイル " + written + " 個 → " + dest;
                 if (logs.Count > 0)
                 {
@@ -509,6 +484,120 @@ namespace ZipTool
             finally
             {
                 SetBusy(false, null);
+            }
+        }
+
+        /// <summary>選んだ項目(フォルダなら中身も)を、いま見ているフォルダからの相対位置のまま dest へ書き出す。書き出したファイル数を返す</summary>
+        private int ExtractRows(List<ViewerRow> rows, string dest, Action<string> log)
+        {
+            string prefix = _currentDir.Length == 0 ? "" : _currentDir + "/";
+            List<string> roots = rows.Select(r => r.Item.Path).ToList();
+            ArchiveFile archive = _archive;
+            List<ArchiveItem> targets = archive.Items
+                .Where(i => roots.Any(r => i.Path == r || i.Path.StartsWith(r + "/", StringComparison.Ordinal)))
+                .ToList();
+            var service = new ZipService { Log = log };
+            int count = 0;
+            foreach (ArchiveItem item in targets)
+            {
+                string relative = item.Path.StartsWith(prefix, StringComparison.Ordinal) ? item.Path.Substring(prefix.Length) : item.Path;
+                var shifted = new ArchiveItem
+                {
+                    Path = relative, IsDirectory = item.IsDirectory, Size = item.Size,
+                    CompressedSize = item.CompressedSize, LastWriteTime = item.LastWriteTime, Tag = item.Tag,
+                };
+                if (service.ExtractItem(archive, shifted, dest, CancellationToken.None) != null && !item.IsDirectory)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        // *******************************************************************************
+        // ドラッグで取り出す(一覧の項目をエクスプローラへドロップ)
+
+        private Point _dragStart;
+        private List<ViewerRow> _dragRows; // 押した瞬間の選択(押すと選択が1つに変わるので、複数選択ごと運べるように控えておく)
+        private bool _dragging;
+
+        private static ListViewItem RowAt(DependencyObject source)
+        {
+            while (source != null && !(source is ListViewItem))
+            {
+                source = source is Visual || source is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
+            }
+            return source as ListViewItem;
+        }
+
+        private void ItemList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _dragRows = null;
+            ListViewItem row = RowAt(e.OriginalSource as DependencyObject);
+            if (row == null || _busy)
+            {
+                return;
+            }
+            _dragStart = e.GetPosition(null);
+            ViewerRow pressed = row.DataContext as ViewerRow;
+            bool ctrlOrShift = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
+            List<ViewerRow> sel = Selected();
+            _dragRows = !ctrlOrShift && sel.Contains(pressed) ? sel : new List<ViewerRow> { pressed };
+        }
+
+        private void ItemList_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || _dragRows == null || _dragging || _busy)
+            {
+                return;
+            }
+            Point now = e.GetPosition(null);
+            if (Math.Abs(now.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance
+                && Math.Abs(now.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            {
+                return;
+            }
+            List<ViewerRow> rows = _dragRows;
+            _dragRows = null;
+            StartDragOut(rows);
+        }
+
+        private void StartDragOut(List<ViewerRow> rows)
+        {
+            // ドロップ先が決まる前に実物が要るので、一時フォルダへ先に取り出してから、そのファイルを運ぶ
+            string tempDir = Path.Combine(_tempRoot, "drag-" + Guid.NewGuid().ToString("N"));
+            var logs = new List<string>();
+            _dragging = true;
+            try
+            {
+                SetBusy(true, "ドラッグ用に取り出しています…");
+                Directory.CreateDirectory(tempDir);
+                ExtractRows(rows, tempDir, logs.Add);
+                string[] paths = rows
+                    .Select(r => Path.Combine(tempDir, r.Item.Name))
+                    .Where(p => File.Exists(p) || Directory.Exists(p))
+                    .ToArray();
+                if (paths.Length == 0)
+                {
+                    return;
+                }
+                SetBusy(false, "ドロップ先のフォルダへ離してください");
+                var data = new DataObject(DataFormats.FileDrop, paths);
+                DragDropEffects effect = DragDrop.DoDragDrop(ItemList, data, DragDropEffects.Copy);
+                StatusText.Text = effect == DragDropEffects.None ? "ドラッグをやめました" : "取り出しました: " + paths.Length + " 個";
+            }
+            catch (Exception ex) when (IsExpected(ex))
+            {
+                MessageBox.Show(this, "取り出せませんでした。\n" + ex.Message, "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _dragging = false;
+                if (_busy)
+                {
+                    SetBusy(false, null);
+                }
             }
         }
 
