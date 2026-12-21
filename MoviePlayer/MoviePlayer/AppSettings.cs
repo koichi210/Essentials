@@ -12,6 +12,7 @@ namespace MoviePlayer
 
         public bool Loop { get; set; }
         public double Speed { get; set; } = 1.0;
+        public double Volume { get; set; } = 80;
         public string LastFolder { get; set; } = "";
 
         public static AppSettings Load(string filePath)

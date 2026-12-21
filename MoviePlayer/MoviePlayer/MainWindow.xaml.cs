@@ -26,6 +26,7 @@ namespace MoviePlayer
         private string SettingsPath => Path.Combine(_userDataFolder, AppSettings.FileName);
 
         private VideoSource _source;
+        private AudioPlayer _audio;
         private WriteableBitmap _bitmap;
         private AppSettings _settings = new AppSettings();
 
@@ -79,6 +80,7 @@ namespace MoviePlayer
         {
             _settings = settings;
             LoopCheck.IsChecked = settings.Loop;
+            VolumeSlider.Value = settings.Volume;
             int speedIndex = Array.IndexOf(_speedChoices, settings.Speed);
             SpeedCombo.SelectedIndex = speedIndex >= 0 ? speedIndex : Array.IndexOf(_speedChoices, 1.0);
         }
@@ -157,7 +159,10 @@ namespace MoviePlayer
             }
 
             _source?.Dispose();
+            _audio?.Dispose();
             _source = opened;
+            _audio = AudioPlayer.TryOpen(path);
+            ApplyVolume();
             _bitmap = null;
             _settings.LastFolder = Path.GetDirectoryName(path);
             HintText.Visibility = Visibility.Collapsed;
@@ -175,7 +180,8 @@ namespace MoviePlayer
                 FitWindow(1.0, true);
             }
             SetStatus("開いたよ: " + path + "  (" + _source.Width + "x" + _source.Height + ", "
-                + _source.Fps.ToString("0.##") + "fps, " + _source.FrameCount + "フレーム)  ※音は出ません");
+                + _source.Fps.ToString("0.##") + "fps, " + _source.FrameCount + "フレーム)"
+                + (_audio != null ? "" : "  ※この動画の音は出せません(音声なし・または未対応の形式)"));
         }
 
         private void Window_PreviewDragOver(object sender, DragEventArgs e)
@@ -263,7 +269,44 @@ namespace MoviePlayer
         {
             _anchorFrame = frame;
             _anchorTime = _clock.Elapsed.TotalSeconds;
+            ResyncAudio();
         }
+
+        // 音は「順方向・等速で再生中」だけ鳴らす(それ以外は止める)
+        private void ResyncAudio()
+        {
+            if (_audio == null)
+            {
+                return;
+            }
+            if (_playing && _direction > 0 && _speed == 1.0 && _source != null)
+            {
+                _audio.Start(_anchorFrame / _source.Fps);
+            }
+            else
+            {
+                _audio.Stop();
+            }
+        }
+
+        private void ApplyVolume()
+        {
+            if (_audio != null)
+            {
+                _audio.Volume = MuteCheck.IsChecked == true ? 0f : (float)(VolumeSlider.Value / 100.0);
+            }
+        }
+
+        private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (VolumeSlider != null && MuteCheck != null)
+            {
+                _settings.Volume = VolumeSlider.Value;
+                ApplyVolume();
+            }
+        }
+
+        private void MuteCheck_Changed(object sender, RoutedEventArgs e) { ApplyVolume(); }
 
         private void Play(int direction)
         {
@@ -281,8 +324,8 @@ namespace MoviePlayer
                 ShowIndex(_source.FrameCount - 1);
             }
             _direction = direction;
-            SetAnchor(_source.Current);
             _playing = true;
+            SetAnchor(_source.Current);
             UpdateControlState();
         }
 
@@ -291,6 +334,7 @@ namespace MoviePlayer
             if (_playing)
             {
                 _playing = false;
+                _audio?.Stop();
                 UpdateControlState();
                 UpdateInfo();
             }
@@ -325,7 +369,10 @@ namespace MoviePlayer
                 return;
             }
 
-            double elapsed = (_clock.Elapsed.TotalSeconds - _anchorTime) * _speed;
+            // 音が鳴っているときは音の再生位置を時計にして、音ズレを防ぐ。鳴っていなければ経過時間で進める
+            double elapsed = _audio != null && _audio.IsPlaying
+                ? _audio.PlayedSeconds - _anchorFrame / _source.Fps
+                : (_clock.Elapsed.TotalSeconds - _anchorTime) * _speed;
             long target = _anchorFrame + _direction * (long)(elapsed * _source.Fps);
             bool loop = LoopCheck.IsChecked == true;
 
@@ -410,6 +457,7 @@ namespace MoviePlayer
                 case Key.End: Step(int.MaxValue / 2); break;
                 case Key.Up: ChangeSpeed(1); break;
                 case Key.Down: ChangeSpeed(-1); break;
+                case Key.M: MuteCheck.IsChecked = MuteCheck.IsChecked != true; break;
                 case Key.L: LoopCheck.IsChecked = LoopCheck.IsChecked != true; break;
                 case Key.F:
                 case Key.F11: ToggleFullscreen(); break;
@@ -668,6 +716,8 @@ namespace MoviePlayer
             {
                 // 設定が保存できなくても終了は妨げない
             }
+            _audio?.Dispose();
+            _audio = null;
             _source?.Dispose();
             _source = null;
         }

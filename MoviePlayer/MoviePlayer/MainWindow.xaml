@@ -40,6 +40,11 @@
                                   ToolTip="最後まで行ったら最初から繰り返す(Lキー)。逆再生では最初まで行ったら最後から繰り返す" />
                         <TextBlock Text="速度" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="#FFDDDDDD" />
                         <ComboBox x:Name="SpeedCombo" Width="70" Focusable="False" SelectionChanged="SpeedCombo_SelectionChanged" ToolTip="再生速度(↑↓キー)" />
+                        <TextBlock Text="音量" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="#FFDDDDDD" />
+                        <Slider x:Name="VolumeSlider" Width="70" Minimum="0" Maximum="100" Value="80" VerticalAlignment="Center" Focusable="False"
+                                IsMoveToPointEnabled="True" ValueChanged="VolumeSlider_ValueChanged" ToolTip="音量" />
+                        <CheckBox x:Name="MuteCheck" Content="ミュート" Foreground="#FFDDDDDD" VerticalAlignment="Center" Margin="6,0,0,0" Focusable="False"
+                                  Checked="MuteCheck_Changed" Unchecked="MuteCheck_Changed" ToolTip="音を消す(Mキー)" />
                         <Button Content="50%" Padding="8,2" Margin="12,0,0,0" Focusable="False" Click="ScaleButton_Click" Tag="0.5" ToolTip="ウィンドウを動画の0.5倍の大きさにする(5キー)" />
                         <Button Content="100%" Padding="8,2" Margin="4,0,0,0" Focusable="False" Click="ScaleButton_Click" Tag="1" ToolTip="ウィンドウを動画の等倍にする(1キー)" />
                         <Button Content="200%" Padding="8,2" Margin="4,0,0,0" Focusable="False" Click="ScaleButton_Click" Tag="2" ToolTip="ウィンドウを動画の2倍にする(2キー)。Ctrl+ホイールで少しずつ拡大縮小" />
@@ -49,7 +54,7 @@
                     </WrapPanel>
                 </DockPanel>
                 <TextBlock x:Name="StatusText" Margin="0,4,0,0" Foreground="Gray" TextTrimming="CharacterEllipsis"
-                           Text="←→:コマ送り  Shift+←→:10コマ  スペース:再生/停止  R:逆再生  L:ループ  F:全画面  C:キャプチャ  1/2/5:ウィンドウ倍率  ↑↓:速度" />
+                           Text="←→:コマ送り  Shift+←→:10コマ  スペース:再生/停止  R:逆再生  L:ループ  M:ミュート  F:全画面  C:キャプチャ  1/2/5:ウィンドウ倍率  ↑↓:速度(音は等速のときだけ)" />
             </StackPanel>
         </Border>
     </Grid>

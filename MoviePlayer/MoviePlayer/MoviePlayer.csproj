@@ -19,6 +19,8 @@
     <!-- 「データ保存先を変更」のフォルダ選択ダイアログ(DataFolderChooser)で使う -->
     <PackageReference Include="WindowsAPICodePack-Shell" Version="1.1.1" />
     <!-- 動画の読み込み(FFmpeg内蔵)。フレーム番号を指定して読めるので、コマ送り・逆コマ送りに向く -->
+    <!-- 音。動画ファイルの音声トラックをWindows標準(Media Foundation)でデコードして鳴らす -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260627" />
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
   </ItemGroup>
