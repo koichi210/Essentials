@@ -256,7 +256,7 @@ namespace StepCounter
             return options;
         }
 
-        private void Include_Click(object sender, RoutedEventArgs e)
+        private void Include_Changed(object sender, RoutedEventArgs e)
         {
             if (_report != null)
             {

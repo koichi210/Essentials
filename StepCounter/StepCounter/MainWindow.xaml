@@ -37,11 +37,11 @@
         <GroupBox Grid.Row="1" Header="ステップ数に含める行" Margin="0,8,0,0">
             <StackPanel Margin="6">
                 <StackPanel Orientation="Horizontal">
-                    <CheckBox x:Name="IncludeCode" Content="コード行" IsChecked="True" Margin="0,0,16,0" Click="Include_Click"
+                    <CheckBox x:Name="IncludeCode" Content="コード行" IsChecked="True" Margin="0,0,16,0" Checked="Include_Changed" Unchecked="Include_Changed"
                               ToolTip="コードが1文字でもある行(行末にコメントが付いた行も、こちらに数えます)" />
-                    <CheckBox x:Name="IncludeComment" Content="コメント行" IsChecked="True" Margin="0,0,16,0" Click="Include_Click"
+                    <CheckBox x:Name="IncludeComment" Content="コメント行" IsChecked="True" Margin="0,0,16,0" Checked="Include_Changed" Unchecked="Include_Changed"
                               ToolTip="コメントだけの行(/* */ の中の行、Python の docstring を含む)" />
-                    <CheckBox x:Name="IncludeBlank" Content="空行" IsChecked="True" Click="Include_Click"
+                    <CheckBox x:Name="IncludeBlank" Content="空行" IsChecked="True" Checked="Include_Changed" Unchecked="Include_Changed"
                               ToolTip="空白だけの行" />
                 </StackPanel>
                 <TextBlock Foreground="Gray" Margin="0,4,0,0"
