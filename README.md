@@ -17,6 +17,7 @@
 | [ImageWebpConverter](ImageWebpConverter) | PNG・JPEG ⇄ WebP の相互変換（WebP は PNG に戻す）。フォルダごとまとめて変換でき、zip の中の画像も変換できる（画像だけ差し替えて元と同じ名前で作り、元の zip は「名前_org.zip」に改名して残す） | .NET Framework 4.8 / x64 |
 | [EpubImageConverter](EpubImageConverter) | EPUB ⇄ 画像（PNG/JPEG）の相互変換。EPUB の各ページを、本ごとのフォルダに 1 ページ 1 枚の PNG で書き出す（画像のページはそのまま取り出し、文字のページは縦書きのまま組版して撮る）。逆に、画像のフォルダ・zip・cbz を 1 ファイルの EPUB（固定レイアウト）にまとめる（画像は作り直さずそのまま入れる）。エクスプローラの右クリックからも使える | .NET Framework 4.8 / x64、WebView2 ランタイム |
 | [ZipTool](ZipTool) | フォルダの zip 圧縮、zip・rar の解凍、zip・rar の中身をエクスプローラのように見る（名前変更・削除は zip のみ）。圧縮率は3段階・複数フォルダはまとめて／個別を選べる | .NET 10（ランタイムが必要） |
+| [StepCounter](StepCounter) | ソースコードのステップ数（行数）を数える。全行・コード・コメント・空行を分けて出し、ステップ数に含める行をチェックで選べる。C/C++・C#・Python・JS・TS ほか約25言語、言語別・ファイル別の表、CSV 保存 | .NET 10（ランタイムが必要） |
 | [VsCodePets](VsCodePets) | VS Code のパネルでペットが飛び回る拡張機能（vscode-pets の改造版・画像はすべてオリジナル） | VS Code 1.73 以上 |
 | [Launcher](Launcher) | よく使う exe や URL を登録して、ワンクリックで起動する（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
 | [LightLauncher](LightLauncher) | タスクトレイに常駐し、右ボタンを押しながら時計回りに円（記録した好きな形にも変えられる）を描くとマウスの位置に出てくる軽量ランチャー（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
