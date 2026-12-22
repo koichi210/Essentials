@@ -30,6 +30,8 @@ namespace MoviePlayer
         private AudioPlayer _audio;
         private bool _mediaReady;
         private bool _mediaPlaying;
+        private double _mediaStartSeconds;
+        private double _mediaStartClock;
         private string _openInfo = "";
         private WriteableBitmap _bitmap;
         private AppSettings _settings = new AppSettings();
@@ -308,7 +310,7 @@ namespace MoviePlayer
             if (sameShape)
             {
                 _mediaReady = true;
-                SetStatus(_openInfo + "  [再生: Windows標準(GPU・音つき)]");
+                SetStatus(_openInfo + "  [再生: Windows標準" + (VideoMedia.HasAudio ? "・音つき" : "・音声なし") + "]");
                 ApplyVolume();
             }
             else
@@ -354,8 +356,9 @@ namespace MoviePlayer
             }
             else
             {
-                Pause();
-                ShowIndex(_source.FrameCount - 1);
+                // 終わったままの状態だと、次に再生位置を指定しても先頭から始まってしまう。Stop で巻き戻しておく
+                PauseMedia(_source.FrameCount - 1);
+                VideoMedia.Stop();
             }
         }
 
@@ -364,6 +367,16 @@ namespace MoviePlayer
         {
             int index = (int)Math.Round(VideoMedia.Position.TotalSeconds * _source.Fps);
             return Math.Max(0, Math.Min(index, _source.FrameCount - 1));
+        }
+
+        /// <summary>MediaElementでの再生を終え、止めた位置のフレームをOpenCVで正確に出し直す(コマ送りの起点になる)</summary>
+        private void PauseMedia(int stopped)
+        {
+            _mediaPlaying = false;
+            _playing = false;
+            ShowIndex(stopped);
+            VideoMedia.Visibility = Visibility.Collapsed;
+            UpdateControlState();
         }
 
         private void PlayMedia()
@@ -375,10 +388,15 @@ namespace MoviePlayer
             _direction = 1;
             _playing = true;
             _mediaPlaying = true;
-            VideoMedia.SpeedRatio = _speed;
-            VideoMedia.Position = TimeSpan.FromSeconds(_source.Current / _source.Fps);
+            _mediaStartSeconds = _source.Current / _source.Fps;
+            _mediaStartClock = _clock.Elapsed.TotalSeconds;
+            // 指定の位置から動き出すまでは透明にして、前に止めた場所の絵が一瞬出るのを防ぐ(OnRendering で見せる)
+            VideoMedia.Opacity = 0;
             VideoMedia.Visibility = Visibility.Visible;
+            // Play のあとに位置を指定する(止まっている間の指定は、効かずに先頭から始まることがある)
             VideoMedia.Play();
+            VideoMedia.SpeedRatio = _speed;
+            VideoMedia.Position = TimeSpan.FromSeconds(_mediaStartSeconds);
             UpdateControlState();
         }
 
@@ -437,15 +455,9 @@ namespace MoviePlayer
         {
             if (_mediaPlaying)
             {
-                // 止めた位置のフレームを、OpenCVで正確に出し直す(コマ送りの起点になる)
                 VideoMedia.Pause();
-                int stopped = MediaFrameIndex();
-                _mediaPlaying = false;
-                _playing = false;
-                ShowIndex(stopped);
-                VideoMedia.Visibility = Visibility.Collapsed;
-                UpdateControlState();
-                UpdateInfo();
+                // まだ動き出していなければ、始める前のフレームのまま
+                PauseMedia(VideoMedia.Opacity > 0 ? MediaFrameIndex() : _source.Current);
             }
             else if (_playing)
             {
@@ -483,6 +495,15 @@ namespace MoviePlayer
         {
             if (_mediaPlaying && _source != null)
             {
+                if (VideoMedia.Opacity == 0)
+                {
+                    bool started = VideoMedia.Position.TotalSeconds > _mediaStartSeconds;
+                    if (!started && _clock.Elapsed.TotalSeconds - _mediaStartClock < 2.0)
+                    {
+                        return;
+                    }
+                    VideoMedia.Opacity = 1;
+                }
                 _source.MarkCurrent(MediaFrameIndex());
                 UpdateInfo();
                 return;
