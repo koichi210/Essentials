@@ -508,9 +508,10 @@ void OthelloDlg::OnKifuRead()
 	Invalidate();
 }
 
+// 棋譜を読み込んだ直後(開始前)でも使えるよう、終局後だけ止める(UpdateUndoRedoMenus の条件と同じ)
 void OthelloDlg::OnRedo()
 {
-	if (game_.GetGameState() == GameState::kPlay || game_.GetGameState() == GameState::kStop)
+	if (game_.GetGameState() != GameState::kEnd && game_.CanRedo())
 	{
 		OnGameStop();
 		game_.Redo();
@@ -522,7 +523,7 @@ void OthelloDlg::OnRedo()
 
 void OthelloDlg::OnUndo()
 {
-	if (game_.GetGameState() == GameState::kPlay || game_.GetGameState() == GameState::kStop)
+	if (game_.GetGameState() != GameState::kEnd && game_.CanUndo())
 	{
 		OnGameStop();
 		game_.Undo();
