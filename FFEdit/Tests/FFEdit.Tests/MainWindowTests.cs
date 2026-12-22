@@ -93,6 +93,23 @@ namespace FFEdit.Tests
         }
 
         [TestMethod]
+        public void タイムスタンプのタブで復元を押すと_戻せないことを知らせる()
+        {
+            // 以前は何も起きず、何も言わなかった
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow();
+                string message = null;
+                window.ShowMessage = text => message = text;
+
+                window.tabControl.SelectedIndex = 1;
+                window.button_Restore.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+                Assert.AreEqual("タイムスタンプの変更は復元できません", message);
+            });
+        }
+
+        [TestMethod]
         public void 機能タブの移動コピーでだけフォルダ指定が有効になる()
         {
             StaRunner.Run(() =>

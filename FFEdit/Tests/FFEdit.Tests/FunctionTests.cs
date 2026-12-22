@@ -125,9 +125,8 @@ namespace FFEdit.Tests
         public void Copyの後にRestoreを呼んでも複製されたファイルは残る()
         {
             // Function.Execute の Copy ケースは「コピーのときは処理を覚えない」とコメントされており、
-            // 復元リストに何も登録していない。ただし Execute() は種類に関わらず末尾で
-            // IncrementSerialNumber を呼ぶため、Restore() の DecrementSerialNumber 自体は成功し、
-            // Restore() の戻り値は true になる（実際に戻す対象が無くても、という点は現状の仕様）。
+            // 復元リストに何も登録していない。戻すものが無いので Restore() は false を返す
+            // （画面では「これ以上復元できません」と出る）。
             CreateFile("a.txt");
 
             var fs = new Function
@@ -139,8 +138,41 @@ namespace FFEdit.Tests
             };
             fs.Execute();
 
-            Assert.IsTrue(fs.Restore(), "Increment/Decrementの帳尻自体は合うので true が返る");
+            Assert.IsFalse(fs.Restore(), "戻すものが無い");
             Assert.IsTrue(File.Exists(Path.Combine(targetDirectory, "a.txt")), "実際には何も戻されず複製はそのまま残る");
+        }
+
+        [TestMethod]
+        public void 移動のあとにコピーや空フォルダ削除をしても_1回目のRestoreで移動が元に戻る()
+        {
+            // 以前は、記録の無い実行(コピー・空フォルダ削除)も1回分と数えていたため、
+            // その直後のRestoreの1回目は、何も戻さないのに成功扱いになっていた
+            CreateFile("a.txt");
+            CreateFile("b.txt");
+            Directory.CreateDirectory(Path.Combine(tempDirectory, "parent", "empty"));
+
+            var fs = new Function
+            {
+                BaseDir = tempDirectory,
+                DestDir = targetDirectory,
+                FileList = new List<string> { "a.txt" },
+                Type = Function.FunctionType.Move,
+            };
+            fs.Execute();
+
+            fs.FileList = new List<string> { "b.txt" };
+            fs.Type = Function.FunctionType.Copy;
+            fs.Execute();
+
+            fs.FileList = new List<string> { "parent" };
+            fs.Type = Function.FunctionType.DelEmptyDir;
+            fs.Execute();
+
+            Assert.IsTrue(fs.Restore());
+            Assert.IsTrue(File.Exists(Path.Combine(tempDirectory, "a.txt")), "1回目で移動が元に戻る");
+            Assert.IsFalse(File.Exists(Path.Combine(targetDirectory, "a.txt")));
+            Assert.IsTrue(File.Exists(Path.Combine(targetDirectory, "b.txt")), "コピーした方はそのまま");
+            Assert.IsFalse(fs.Restore(), "もう戻すものは無い");
         }
 
         [TestMethod]

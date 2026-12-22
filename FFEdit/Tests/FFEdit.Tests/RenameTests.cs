@@ -251,6 +251,32 @@ namespace FFEdit.Tests
         }
 
         [TestMethod]
+        public void 何も変わらない実行を挟んでも_1回目のRestoreで前の変更が元に戻る()
+        {
+            CreateFile("original.txt");
+
+            var rename = new Rename
+            {
+                BaseDir = tempDirectory,
+                FileList = new List<string> { "original.txt" },
+                Type = Rename.ChangeType.Add,
+                Param1 = "renamed_",
+            };
+            rename.Execute();
+
+            // 該当する文字が無いので、名前は変わらない
+            rename.FileList = new List<string> { "renamed_original.txt" };
+            rename.Type = Rename.ChangeType.Replace;
+            rename.Param1 = "無い文字";
+            rename.Param2 = "x";
+            rename.Execute();
+
+            Assert.IsTrue(rename.Restore());
+            Assert.IsTrue(Exists("original.txt"), "1回目で元の名前に戻る");
+            Assert.IsFalse(rename.Restore(), "もう戻すものは無い");
+        }
+
+        [TestMethod]
         public void 一度もExecuteしていない状態でRestoreすると失敗する()
         {
             var rename = new Rename();

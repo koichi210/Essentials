@@ -412,6 +412,9 @@ namespace FFEdit
             UpdateListBox();
         }
 
+        // 復元の結果のお知らせ。テストでは差し替えて、文言を確かめる
+        internal Action<String> ShowMessage { get; set; } = text => MessageBox.Show(text);
+
         private void button_Restore_Click(object sender, RoutedEventArgs e)
         {
             Boolean isSuccess = true;
@@ -420,6 +423,9 @@ namespace FFEdit
                 case _tabIdxChangeName:
                     isSuccess = _rename.Restore();
                     break;
+                case _tabIdxTimeStamp:
+                    ShowMessage("タイムスタンプの変更は復元できません");
+                    return;
                 case _tabIdxFunction:
                     isSuccess = _function.Restore();
                     break;
@@ -427,7 +433,7 @@ namespace FFEdit
 
             if (!isSuccess)
             {
-                MessageBox.Show("これ以上復元できません");
+                ShowMessage("これ以上復元できません");
                 return;
             }
             UpdateListBox();

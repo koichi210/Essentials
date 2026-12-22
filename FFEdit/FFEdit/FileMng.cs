@@ -10,6 +10,16 @@ namespace FFEdit
         private readonly StcUtils _util = new StcUtils();
         private readonly StcFileInputOutput _fileIO = new StcFileInputOutput();
 
+        // 今回の実行を1回分として区切る。戻せる記録が無い実行(コピー・空フォルダ削除・名前が変わらなかった等)は数えない。
+        // 以前はそれも1回分と数えていたため、直後の「復元」の1回目は、何も戻さないのに成功扱いになっていた
+        public void FinishExecution()
+        {
+            if (HasRestoreItem())
+            {
+                IncrementSerialNumber();
+            }
+        }
+
         // 直前の操作1回分を、記録しておいた移動元へ戻す。
         // Rename/Functionの両方に同じ実装が置かれていたためここへ集約した
         public Boolean RestoreAll()

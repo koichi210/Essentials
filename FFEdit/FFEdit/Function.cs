@@ -66,7 +66,7 @@ namespace FFEdit
                     errorList.Append(FileMng.GetErrorText(srcName, destName));
                 }
             }
-            _fm.IncrementSerialNumber();
+            _fm.FinishExecution();
 
             return errorList.ToString();
         }

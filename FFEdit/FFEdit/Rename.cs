@@ -52,7 +52,7 @@ namespace FFEdit
                 catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentOutOfRangeException)
                 {
                     // 削除する文字数が数値でない・名前より長い等。以前は例外でループごと抜けてしまい、
-                    // それまでに済んだ分の復元用の番号(IncrementSerialNumber)が進まず、次回の実行と
+                    // それまでに済んだ分の復元用の番号(FinishExecution)が進まず、次回の実行と
                     // 一緒くたに復元されていた。この1件だけエラーにして続ける
                     errorList.Append("Src=" + srcName + Environment.NewLine
                         + "Error=" + ex.Message + Environment.NewLine
@@ -77,7 +77,7 @@ namespace FFEdit
                     errorList.Append(FileMng.GetErrorText(srcName, destName));
                 }
             }
-            _fm.IncrementSerialNumber();
+            _fm.FinishExecution();
 
             return errorList.ToString();
         }
