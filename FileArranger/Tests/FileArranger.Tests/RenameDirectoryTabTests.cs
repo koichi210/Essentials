@@ -87,6 +87,32 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
+        public void 何も変わらないリネームを挟んでも_1回目の復元で前のリネームが元に戻る()
+        {
+            string parent = Path.Combine(tempDirectory, "parent");
+            Directory.CreateDirectory(Path.Combine(parent, "Folder01"));
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.rd_comboBox_RenameDir.Text = parent;
+                Click(window.rd_button_Listup_Target);
+
+                // 1回目は名前を変える、2回目は同じ名前なので何も変わらない
+                for (int i = 0; i < 2; i++)
+                {
+                    window.rd_listView_Target.SelectAll();
+                    ((ListViewRow)window.rd_listView_Target.Items[0])[_renameDestIdx] = "Folder02";
+                    Click(window.rd_button_RenameDir);
+                }
+                Assert.IsTrue(Directory.Exists(Path.Combine(parent, "Folder02")), "前提: 名前が変わっている");
+
+                Click(window.rd_button_RenameDirRestore);
+                Assert.IsTrue(Directory.Exists(Path.Combine(parent, "Folder01")), "1回目で元の名前に戻る");
+            });
+        }
+
+        [TestMethod]
         public void 別の名前ならその名前に変える()
         {
             CollectionAssert.AreEqual(new[] { "Folder02" }, RenameOnlyFolder("Folder01", "Folder02"));

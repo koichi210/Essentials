@@ -72,6 +72,30 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
+        public void 削除は格納先フォルダが無くてもできて_格納先は作らない()
+        {
+            // 以前は、削除では使わない格納先を「作成しますか？」と先に聞き、断ると削除できなかった
+            string source = Path.Combine(tempDirectory, "source");
+            string target = Path.Combine(tempDirectory, "target_not_exist");
+            Directory.CreateDirectory(Path.Combine(source, "A"));
+            File.WriteAllText(Path.Combine(source, "A", "a.txt"), "dummy");
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.md_textBox_SourceDir.Text = source;
+                window.md_comboBox_TargetDir.Text = target;
+                Click(window.md_button_Listup);
+                window.md_listBox_Listup.SelectAll();
+                window.ConfirmDelete = text => true;
+                Click(window.md_button_Delete);
+
+                Assert.IsFalse(Directory.Exists(Path.Combine(source, "A")), "削除できる");
+                Assert.IsFalse(Directory.Exists(target), "格納先は作らない");
+            });
+        }
+
+        [TestMethod]
         public void 削除は確認を出し_いいえなら消さない()
         {
             string source = Path.Combine(tempDirectory, "source");

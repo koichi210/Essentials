@@ -83,7 +83,7 @@ namespace FileArranger
                     _renameDirMemory.AddRestoreItem(srcName, destName);
                 }
             }
-            _renameDirMemory.IncrementSerialNumber();
+            _renameDirMemory.CommitBatch();
 
             // 最後にリネームした項目の位置が見えるようにしておく
             ListupRenameTargetDirectory(selectedIndices[selectedIndices.Count - 1]);

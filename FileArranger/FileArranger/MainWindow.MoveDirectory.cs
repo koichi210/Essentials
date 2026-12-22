@@ -78,16 +78,10 @@ namespace FileArranger
             UpdateSelectedCountLabel(md_label_TotalNum, md_listBox_Listup.SelectedItems.Count);
         }
 
-        // 削除/移動の前提チェック(格納先フォルダの確保と選択有無)
-        private Boolean CanOperateSelectedDirectories()
-        {
-            return _fio.EnsureDirectory(md_comboBox_TargetDir.Text)
-                && HasSelectedItems(md_listBox_Listup.SelectedItems.Count);
-        }
-
         private void md_button_Delete_Click(object sender, RoutedEventArgs e)
         {
-            if (!CanOperateSelectedDirectories())
+            // 削除では格納先フォルダを使わないので、有無は見ない(以前は無いと「作成しますか？」と聞き、断ると削除できなかった)
+            if (!HasSelectedItems(md_listBox_Listup.SelectedItems.Count))
             {
                 return;
             }
@@ -119,7 +113,8 @@ namespace FileArranger
         // 以前あった「トップディレクトリを移動」は、「最下層から N 番目を表示」で上の階層を表示して移動する形に置き換えた
         private void MoveSelectedDirectories()
         {
-            if (!CanOperateSelectedDirectories())
+            // 格納先フォルダの確保と、選択有無のチェック
+            if (!_fio.EnsureDirectory(md_comboBox_TargetDir.Text) || !HasSelectedItems(md_listBox_Listup.SelectedItems.Count))
             {
                 return;
             }

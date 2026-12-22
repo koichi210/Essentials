@@ -68,19 +68,15 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
-        public void SortFolder_空フォルダのあとCommitしてもRestoreはtrueを返す()
+        public void SortFolder_空フォルダのあとCommitしても戻すものが無いのでRestoreはfalseを返す()
         {
-            // 記録するものが何も無いので、実際に元へ戻す対象は無い。それでも
-            // DecrementSerialNumber 自体は成功する（CommitBatchでCurrentIdxを1つ
-            // 進めているので）ため、Restore() の戻り値は true になる。
-            // 「戻せた」ではなく「巻き戻しの帳尻は合った」という意味の true であることに注意。
-            // FFEdit の Function.Copy 後の Restore と同じ仕様（呼び出し元は判断できない）。
+            // 何も変えていない実行は1回分と数えない(画面では「これ以上復元できません」と出る)
             var sorter = new FileSorter();
 
             sorter.SortFolder(tempDirectory);
             sorter.CommitBatch();
 
-            Assert.IsTrue(sorter.Restore());
+            Assert.IsFalse(sorter.Restore());
         }
 
         [TestMethod]
@@ -238,6 +234,23 @@ namespace FileArranger.Tests
             var sorter = new FileSorter();
 
             Assert.IsFalse(sorter.Restore());
+        }
+
+        [TestMethod]
+        public void ファイルが無いフォルダの連番を挟んでも_1回目のRestoreで前の連番が元に戻る()
+        {
+            // 以前は、何も変えなかった実行も1回分と数えていたため、1回目は何も戻さないのに成功扱いになっていた
+            CreateFile("apple.txt");
+            string emptyFolder = Path.Combine(tempDirectory, "empty");
+            Directory.CreateDirectory(emptyFolder);
+
+            var sorter = new FileSorter();
+            sorter.SortFolders(new[] { tempDirectory });
+            sorter.SortFolders(new[] { emptyFolder });
+
+            Assert.IsTrue(sorter.Restore());
+            Assert.IsTrue(File.Exists(Path.Combine(tempDirectory, "apple.txt")), "1回目で元の名前に戻る");
+            Assert.IsFalse(sorter.Restore(), "もう戻すものは無い");
         }
 
         [TestMethod]

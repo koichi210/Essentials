@@ -79,7 +79,7 @@ namespace FileArranger
         /// <summary>SortFolder を1回以上呼んだあと、まとめて1回の「実行」として記録を確定する。</summary>
         public void CommitBatch()
         {
-            _pm.IncrementSerialNumber();
+            _pm.CommitBatch();
         }
 
         /// <summary>
