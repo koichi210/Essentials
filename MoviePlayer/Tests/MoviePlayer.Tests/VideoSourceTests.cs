@@ -52,6 +52,14 @@ namespace MoviePlayer.Tests
             return path;
         }
 
+        // 指定フレームを読んで、中に描いた番号を返す(読めなければ -1)
+        private static int Read(VideoSource v, int index)
+        {
+            int result = -1;
+            v.UseFrame(index, f => result = IndexOf(f));
+            return result;
+        }
+
         private static int IndexOf(Mat frame)
         {
             int index = 0;
@@ -78,7 +86,7 @@ namespace MoviePlayer.Tests
                 Assert.AreEqual(Frames, v.FrameCount);
                 for (int i = 0; i < Frames; i++)
                 {
-                    Assert.AreEqual(i, IndexOf(v.GetFrame(i)), "frame " + i);
+                    Assert.AreEqual(i, Read(v, i), "frame " + i);
                 }
             }
         }
@@ -88,10 +96,10 @@ namespace MoviePlayer.Tests
         {
             using (VideoSource v = VideoSource.Open(MakeVideo("rev.avi", "MJPG")))
             {
-                v.GetFrame(Frames - 1);
+                Read(v, Frames - 1);
                 for (int i = Frames - 1; i >= 0; i--)
                 {
-                    Assert.AreEqual(i, IndexOf(v.GetFrame(i)), "frame " + i);
+                    Assert.AreEqual(i, Read(v, i), "frame " + i);
                 }
             }
         }
@@ -103,8 +111,71 @@ namespace MoviePlayer.Tests
             {
                 foreach (int target in new[] { 50, 51, 49, 10, 11, 0, 89, 88, 40 })
                 {
-                    Assert.AreEqual(target, IndexOf(v.GetFrame(target)), "frame " + target);
+                    Assert.AreEqual(target, Read(v, target), "frame " + target);
                 }
+            }
+        }
+
+        // 先読みスレッド経由で、目標を1コマずつ進めて(戻して)表示していっても、表示されるコマの中身が番号どおりか
+        private static void PlayThrough(VideoSource v, int direction, int from, int to)
+        {
+            Read(v, from);
+            v.SetPrefetch(direction, from);
+            int target = from;
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            while (v.Current != to)
+            {
+                Assert.IsTrue(DateTime.UtcNow < deadline, "タイムアウト: Current=" + v.Current);
+                if (target != to)
+                {
+                    target += direction;
+                }
+                v.SetPrefetch(direction, target);
+                int shownIndex = -2;
+                int expected = -2;
+                if (v.TryUseLatest(target, direction, f => shownIndex = IndexOf(f)))
+                {
+                    expected = v.Current;
+                    Assert.AreEqual(expected, shownIndex, "表示したコマの中身が番号と違う");
+                }
+                System.Threading.Thread.Sleep(3);
+            }
+            v.SetPrefetch(0, 0);
+        }
+
+        [TestMethod]
+        public void 先読みで順方向に再生できる()
+        {
+            using (VideoSource v = VideoSource.Open(MakeVideo("pf.avi", "MJPG")))
+            {
+                PlayThrough(v, 1, 0, Frames - 1);
+                Assert.AreEqual(Frames - 1, Read(v, Frames - 1));
+            }
+        }
+
+        [TestMethod]
+        public void 先読みで逆方向に再生できる()
+        {
+            using (VideoSource v = VideoSource.Open(MakeVideo("pb.avi", "MJPG")))
+            {
+                PlayThrough(v, -1, Frames - 1, 0);
+                Assert.AreEqual(0, Read(v, 0));
+            }
+        }
+
+        [TestMethod]
+        public void 先読み中に飛んでも壊れない()
+        {
+            using (VideoSource v = VideoSource.Open(MakeVideo("pj.mp4", "mp4v")))
+            {
+                v.SetPrefetch(1, 0);
+                foreach (int target in new[] { 70, 5, 60, 30 })
+                {
+                    Assert.AreEqual(target, Read(v, target));
+                    v.SetPrefetch(1, target);
+                    System.Threading.Thread.Sleep(50);
+                }
+                Assert.AreEqual(31, Read(v, 31));
             }
         }
 
@@ -113,9 +184,9 @@ namespace MoviePlayer.Tests
         {
             using (VideoSource v = VideoSource.Open(MakeVideo("edge.avi", "MJPG")))
             {
-                Assert.AreEqual(Frames - 1, IndexOf(v.GetFrame(100000)));
+                Assert.AreEqual(Frames - 1, Read(v, 100000));
                 Assert.AreEqual(Frames - 1, v.Current);
-                Assert.AreEqual(0, IndexOf(v.GetFrame(-5)));
+                Assert.AreEqual(0, Read(v, -5));
                 Assert.AreEqual(0, v.Current);
             }
         }

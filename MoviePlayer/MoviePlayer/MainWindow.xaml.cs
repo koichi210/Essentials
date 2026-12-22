@@ -180,7 +180,8 @@ namespace MoviePlayer
                 FitWindow(1.0, true);
             }
             SetStatus("開いたよ: " + path + "  (" + _source.Width + "x" + _source.Height + ", "
-                + _source.Fps.ToString("0.##") + "fps, " + _source.FrameCount + "フレーム)"
+                + _source.Fps.ToString("0.##") + "fps, " + _source.FrameCount + "フレーム"
+                + (_source.HardwareDecoding ? ", GPUデコード" : "") + ")"
                 + (_audio != null ? "" : "  ※この動画の音は出せません(音声なし・または未対応の形式)"));
         }
 
@@ -208,12 +209,17 @@ namespace MoviePlayer
             {
                 return;
             }
-            Mat frame = _source.GetFrame(index);
-            if (frame == null)
+            if (!_source.UseFrame(index, DrawFrame))
             {
                 SetStatus("このフレームは読めませんでした。");
                 return;
             }
+            UpdateInfo();
+        }
+
+        /// <summary>フレームを画面のビットマップに書き込む(VideoSourceがフレームを守っている間に呼ばれる)</summary>
+        private void DrawFrame(Mat frame)
+        {
             if (_bitmap == null || _bitmap.PixelWidth != frame.Width || _bitmap.PixelHeight != frame.Height)
             {
                 _bitmap = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null);
@@ -221,7 +227,6 @@ namespace MoviePlayer
             }
             int stride = (int)frame.Step();
             _bitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Data, stride * frame.Height, stride);
-            UpdateInfo();
         }
 
         private void UpdateInfo()
@@ -326,6 +331,7 @@ namespace MoviePlayer
             _direction = direction;
             _playing = true;
             SetAnchor(_source.Current);
+            _source.SetPrefetch(direction, _source.Current);
             UpdateControlState();
         }
 
@@ -334,6 +340,7 @@ namespace MoviePlayer
             if (_playing)
             {
                 _playing = false;
+                _source?.SetPrefetch(0, 0);
                 _audio?.Stop();
                 UpdateControlState();
                 UpdateInfo();
@@ -382,7 +389,9 @@ namespace MoviePlayer
                 {
                     int restart = _direction > 0 ? 0 : _source.FrameCount - 1;
                     SetAnchor(restart);
-                    target = restart;
+                    ShowIndex(restart);
+                    _source.SetPrefetch(_direction, restart);
+                    return;
                 }
                 else
                 {
@@ -394,7 +403,12 @@ namespace MoviePlayer
 
             if (target != _source.Current)
             {
-                ShowIndex((int)target);
+                // 先読みスレッドに目標を伝え、読めているところまでを待たずに表示する(間に合わなければ次の描画で)
+                _source.SetPrefetch(_direction, (int)target);
+                if (_source.TryUseLatest((int)target, _direction, DrawFrame))
+                {
+                    UpdateInfo();
+                }
             }
         }
 
@@ -619,16 +633,24 @@ namespace MoviePlayer
             {
                 return;
             }
-            Mat frame = _source.GetFrame(_source.Current);
-            if (frame == null)
+            byte[] png = null;
+            int width = 0;
+            int height = 0;
+            // 日本語パスでも書けるよう、PNGのバイト列にしてから自分で書く
+            bool got = _source.UseFrame(_source.Current, frame =>
+            {
+                width = frame.Width;
+                height = frame.Height;
+                Cv2.ImEncode(".png", frame, out png);
+            });
+            if (!got)
             {
                 SetStatus("キャプチャできませんでした(フレームを読めません)。");
                 return;
             }
-            // 日本語パスでも書けるよう、PNGのバイト列にしてから自分で書く
-            Cv2.ImEncode(".png", frame, out byte[] png);
+            int frameNumber = _source.Current + 1;
 
-            string name = Path.GetFileNameWithoutExtension(_source.Path) + "_" + (_source.Current + 1).ToString("000000") + ".png";
+            string name = Path.GetFileNameWithoutExtension(_source.Path) + "_" + frameNumber.ToString("000000") + ".png";
             string saved = null;
             foreach (string folder in new[]
             {
@@ -650,7 +672,7 @@ namespace MoviePlayer
                 }
             }
             SetStatus(saved != null
-                ? "キャプチャを保存したよ: " + saved + "  (" + frame.Width + "x" + frame.Height + ")"
+                ? "キャプチャを保存したよ: " + saved + "  (" + width + "x" + height + ")"
                 : "キャプチャを保存できませんでした。");
         }
 
@@ -680,19 +702,22 @@ namespace MoviePlayer
             {
                 return;
             }
-            Mat frame = _source.GetFrame(_source.Current);
-            if (frame == null)
+            BitmapSource image = null;
+            _source.UseFrame(_source.Current, frame =>
+            {
+                int stride = (int)frame.Step();
+                image = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null,
+                    frame.Data, stride * frame.Height, stride);
+                image.Freeze();
+            });
+            if (image == null)
             {
                 return;
             }
-            int stride = (int)frame.Step();
-            BitmapSource image = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null,
-                frame.Data, stride * frame.Height, stride);
-            image.Freeze();
             try
             {
                 Clipboard.SetImage(image);
-                SetStatus("クリップボードにコピーしたよ(" + frame.Width + "x" + frame.Height + ")");
+                SetStatus("クリップボードにコピーしたよ(" + image.PixelWidth + "x" + image.PixelHeight + ")");
             }
             catch (System.Runtime.InteropServices.COMException)
             {
