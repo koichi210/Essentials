@@ -14,7 +14,7 @@
 | [FiddleAroundString](FiddleAroundString) | 文字の削除・全角→半角・重複行の削除、ファイルや Web ページから検索ワードを含む行の抜き出しを、4つのタブで切り替えて行う | .NET Framework |
 | [FileArranger](FileArranger) | フォルダの移動や名前変更、ファイルの移動・振り分けをまとめて行う | .NET Framework |
 | [HeifToPng](HeifToPng) | iPhone などの HEIF 画像（.heic / .heif / .hif）を、フォルダごとまとめて PNG に変換する | .NET Framework 4.8 / x64 |
-| [MoviePlayer](MoviePlayer) | 動画をコマ送り・逆コマ送り（キー1つで1フレーム）、逆再生、ループ再生で見るプレイヤー。映っているフレームを元の画角（表示の大きさではなく動画そのままの大きさ）の PNG でキャプチャでき、ウィンドウの拡大縮小・全画面にも対応（mp4・mov・mpg・avi・mkv・wmv・webm ほか。音は順方向の等速再生のときに出る） | .NET Framework 4.8 / x64 |
+| [MoviePlayer](MoviePlayer) | 動画をコマ送り・逆コマ送り（キー1つで1フレーム）、逆再生、ループ再生で見るプレイヤー。映っているフレームを元の画角（表示の大きさではなく動画そのままの大きさ）の PNG でキャプチャでき、ウィンドウの拡大縮小・全画面にも対応（mp4・mov・mpg・avi・mkv・wmv・webm ほか。音は順方向の再生のときに出る） | .NET Framework 4.8 / x64 |
 | [ImageWebpConverter](ImageWebpConverter) | PNG・JPEG ⇄ WebP の相互変換（WebP は PNG に戻す）。フォルダごとまとめて変換でき、zip の中の画像も変換できる（画像だけ差し替えて元と同じ名前で作り、元の zip は「名前_org.zip」に改名して残す） | .NET Framework 4.8 / x64 |
 | [EpubImageConverter](EpubImageConverter) | EPUB ⇄ 画像（PNG/JPEG）の相互変換。EPUB の各ページを、本ごとのフォルダに 1 ページ 1 枚の PNG で書き出す（画像のページはそのまま取り出し、文字のページは縦書きのまま組版して撮る）。逆に、画像のフォルダ・zip・cbz を 1 ファイルの EPUB（固定レイアウト）にまとめる（画像は作り直さずそのまま入れる）。エクスプローラの右クリックからも使える | .NET Framework 4.8 / x64、WebView2 ランタイム |
 | [ZipTool](ZipTool) | フォルダの zip 圧縮、zip・rar の解凍、zip・rar の中身をエクスプローラのように見る（名前変更・削除は zip のみ）。圧縮率は3段階・複数フォルダはまとめて／個別を選べる | .NET 10（ランタイムが必要） |
