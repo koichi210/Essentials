@@ -624,6 +624,7 @@ namespace LightLauncher
                 darkMode.Checked = WinFormsDarkTheme.IsDark;
             };
             menu.Items.Add(Item("＋ 項目を登録...", () => RegisterItem("")));
+            menu.Items.Add(Item("スタートのピン留めを一括登録...", RegisterStartPins));
             var addMore = new ToolStripMenuItem("セクション・魔法陣を追加");
             addMore.DropDownOpening += (s, e) =>
             {
@@ -798,6 +799,20 @@ namespace LightLauncher
                 return;
             }
             RunChange(() => _config.AddItem(dialog.ItemTags, dialog.ItemName, dialog.ItemPath, dialog.ItemEmoji, dialog.ItemNote));
+        }
+
+        /// <summary>スタートメニューのピン留めを、選んでまとめて登録する</summary>
+        private void RegisterStartPins()
+        {
+            LoadConfig(); // 隠れている間は読み直していないので、登録済みの判定の前に最新にする
+            List<SectionView> sections = _view.Circles.SelectMany(c => c.Sections).ToList();
+            using var dialog = new StartPinsDialog(StartPins.Load,
+                sections.SelectMany(s => s.Items).Select(i => i.Path), sections.Where(s => !s.IsUntagged).Select(s => s.Name));
+            if (WithModal(() => dialog.ShowDialog(this)) != DialogResult.OK)
+            {
+                return;
+            }
+            RunChange(() => _config.AddItems(dialog.SectionName, dialog.SelectedPins.Select(p => new KeyValuePair<string, string>(p.Name, p.Path))));
         }
 
         private void EditItem(ItemView item)

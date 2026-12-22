@@ -458,20 +458,47 @@ namespace Launcher.Services
             }
             return Mutate(data =>
             {
-                JsonArray items = (JsonArray)data["items"];
-                string id = NewId(items);
-                // 項目の形は server.js の POST /api/item と同じ並び
-                items.Add(new JsonObject
-                {
-                    ["id"] = id,
-                    ["name"] = (name ?? "").Trim(),
-                    ["path"] = p,
-                    ["tags"] = ToJsonArray(tagList),
-                    ["emoji"] = (emoji ?? "").Trim(),
-                    ["note"] = note ?? "",
-                });
-                return id;
+                return AppendItem((JsonArray)data["items"], tagList, name, p, emoji, note);
             });
+        }
+
+        /// <summary>項目(名前・リンク先)をまとめて追加する。書き込みは1回なので、.bak にはまとめて追加する前の内容が残る</summary>
+        public void AddItems(string tag, IEnumerable<KeyValuePair<string, string>> namesAndPaths)
+        {
+            var tagList = new List<string>();
+            if (!string.IsNullOrWhiteSpace(tag))
+            {
+                tagList.Add(tag.Trim());
+            }
+            var additions = namesAndPaths.Select(a => (Name: a.Key, Path: StripQuotes(a.Value))).ToList();
+            if (additions.Any(a => a.Path.Length == 0))
+            {
+                throw new ConfigException("リンク先が空です");
+            }
+            Mutate(data =>
+            {
+                foreach (var a in additions)
+                {
+                    AppendItem((JsonArray)data["items"], tagList, a.Name, a.Path, "", "");
+                }
+                return 0;
+            });
+        }
+
+        // 項目の形は server.js の POST /api/item と同じ並び
+        private static string AppendItem(JsonArray items, List<string> tags, string name, string path, string emoji, string note)
+        {
+            string id = NewId(items);
+            items.Add(new JsonObject
+            {
+                ["id"] = id,
+                ["name"] = (name ?? "").Trim(),
+                ["path"] = path,
+                ["tags"] = ToJsonArray(tags),
+                ["emoji"] = (emoji ?? "").Trim(),
+                ["note"] = note ?? "",
+            });
+            return id;
         }
 
         /// <summary>項目の名前とリンク先を変える(タグ・絵文字・メモなどはそのまま)</summary>

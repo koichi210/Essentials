@@ -204,6 +204,29 @@ namespace Launcher.Tests
         }
 
         [TestMethod]
+        public void AddItems_WritesAllAtOnce_AndBackupIsBeforeThem()
+        {
+            ConfigService service = CreateService("messy.expected.json");
+            string before = File.ReadAllText(_configPath);
+            int count = ReadConfig()["items"].AsArray().Count;
+
+            service.AddItems(" 新しい ", new[]
+            {
+                new System.Collections.Generic.KeyValuePair<string, string>("A", @"%APPDATA%\a.lnk"),
+                new System.Collections.Generic.KeyValuePair<string, string>("電卓", @"shell:AppsFolder\Calc!App"),
+            });
+
+            JsonArray items = ReadConfig()["items"].AsArray();
+            Assert.AreEqual(count + 2, items.Count);
+            Assert.AreEqual(@"%APPDATA%\a.lnk", (string)items[count]["path"]);
+            Assert.AreEqual("電卓", (string)items[count + 1]["name"]);
+            Assert.AreEqual("[\"新しい\"]", JsJson.StringifyCompact(items[count + 1]["tags"]));
+            Assert.AreNotEqual((string)items[count]["id"], (string)items[count + 1]["id"]);
+            Assert.IsNotNull(ReadConfig()["tags"]["新しい"]);
+            Assert.AreEqual(before, File.ReadAllText(_configPath + ".bak"));
+        }
+
+        [TestMethod]
         public void UpdateItem_ChangesOnlyNameAndPath()
         {
             ConfigService service = CreateService("messy.expected.json");
