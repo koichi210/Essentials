@@ -26,7 +26,11 @@ namespace MoviePlayer
         private string SettingsPath => Path.Combine(_userDataFolder, AppSettings.FileName);
 
         private VideoSource _source;
+        // 順方向の再生はMediaElementに任せる(使えない動画は _audio+OpenCV の従来方式に戻す)
         private AudioPlayer _audio;
+        private bool _mediaReady;
+        private bool _mediaPlaying;
+        private string _openInfo = "";
         private WriteableBitmap _bitmap;
         private AppSettings _settings = new AppSettings();
 
@@ -160,10 +164,13 @@ namespace MoviePlayer
 
             _source?.Dispose();
             _audio?.Dispose();
+            _audio = null;
             _source = opened;
-            _audio = AudioPlayer.TryOpen(path);
-            ApplyVolume();
+            _mediaReady = false;
             _bitmap = null;
+            // MediaElementで開けるか試す(結果は MediaOpened / MediaFailed で届く)
+            VideoMedia.Source = new Uri(path);
+            VideoMedia.Pause();
             _settings.LastFolder = Path.GetDirectoryName(path);
             HintText.Visibility = Visibility.Collapsed;
             Title = _appName + " - " + Path.GetFileName(path);
@@ -179,10 +186,10 @@ namespace MoviePlayer
             {
                 FitWindow(1.0, true);
             }
-            SetStatus("開いたよ: " + path + "  (" + _source.Width + "x" + _source.Height + ", "
+            _openInfo = "開いたよ: " + path + "  (" + _source.Width + "x" + _source.Height + ", "
                 + _source.Fps.ToString("0.##") + "fps, " + _source.FrameCount + "フレーム"
-                + (_source.HardwareDecoding ? ", GPUデコード" : "") + ")"
-                + (_audio != null ? "" : "  ※この動画の音は出せません(音声なし・または未対応の形式)"));
+                + (_source.HardwareDecoding ? ", GPUデコード" : "") + ")";
+            SetStatus(_openInfo);
         }
 
         private void Window_PreviewDragOver(object sender, DragEventArgs e)
@@ -294,8 +301,90 @@ namespace MoviePlayer
             }
         }
 
+        private void VideoMedia_MediaOpened(object sender, RoutedEventArgs e)
+        {
+            // スマホの縦撮り動画などは、MediaElementが回転を反映せず向きが食い違うことがある。その動画は従来方式で再生する
+            bool sameShape = _source != null && VideoMedia.NaturalVideoWidth == _source.Width && VideoMedia.NaturalVideoHeight == _source.Height;
+            if (sameShape)
+            {
+                _mediaReady = true;
+                SetStatus(_openInfo + "  [再生: Windows標準(GPU・音つき)]");
+                ApplyVolume();
+            }
+            else
+            {
+                EnableFallbackAudio("向きや大きさが食い違うため");
+            }
+        }
+
+        private void VideoMedia_MediaFailed(object sender, ExceptionRoutedEventArgs e)
+        {
+            if (_mediaPlaying)
+            {
+                // 再生の途中で失敗した。止めて従来方式に戻す
+                Pause();
+            }
+            EnableFallbackAudio("Windows標準のプレーヤーでは開けないため");
+        }
+
+        // MediaElementが使えない動画: 映像はOpenCV、音はNAudioで鳴らす従来方式
+        private void EnableFallbackAudio(string reason)
+        {
+            _mediaReady = false;
+            if (_source == null)
+            {
+                return;
+            }
+            _audio?.Dispose();
+            _audio = AudioPlayer.TryOpen(_source.Path);
+            ApplyVolume();
+            SetStatus(_openInfo + "  [" + reason + "OpenCVで再生" + (_audio != null ? "(音は等速の順方向のみ)" : "。この動画の音は出せません") + "]");
+        }
+
+        private void VideoMedia_MediaEnded(object sender, RoutedEventArgs e)
+        {
+            if (!_mediaPlaying || _source == null)
+            {
+                return;
+            }
+            if (LoopCheck.IsChecked == true)
+            {
+                VideoMedia.Position = TimeSpan.Zero;
+                VideoMedia.Play();
+            }
+            else
+            {
+                Pause();
+                ShowIndex(_source.FrameCount - 1);
+            }
+        }
+
+        /// <summary>MediaElementの再生位置から、いまのフレーム番号を出す</summary>
+        private int MediaFrameIndex()
+        {
+            int index = (int)Math.Round(VideoMedia.Position.TotalSeconds * _source.Fps);
+            return Math.Max(0, Math.Min(index, _source.FrameCount - 1));
+        }
+
+        private void PlayMedia()
+        {
+            if (_source.Current >= _source.FrameCount - 1)
+            {
+                ShowIndex(0);
+            }
+            _direction = 1;
+            _playing = true;
+            _mediaPlaying = true;
+            VideoMedia.SpeedRatio = _speed;
+            VideoMedia.Position = TimeSpan.FromSeconds(_source.Current / _source.Fps);
+            VideoMedia.Visibility = Visibility.Visible;
+            VideoMedia.Play();
+            UpdateControlState();
+        }
+
         private void ApplyVolume()
         {
+            VideoMedia.Volume = MuteCheck.IsChecked == true ? 0.0 : VolumeSlider.Value / 100.0;
             if (_audio != null)
             {
                 _audio.Volume = MuteCheck.IsChecked == true ? 0f : (float)(VolumeSlider.Value / 100.0);
@@ -319,6 +408,15 @@ namespace MoviePlayer
             {
                 return;
             }
+            if (_mediaPlaying)
+            {
+                Pause();
+            }
+            if (direction > 0 && _mediaReady)
+            {
+                PlayMedia();
+                return;
+            }
             // 端にいるときは、反対側の端から始める
             if (direction > 0 && _source.Current >= _source.FrameCount - 1)
             {
@@ -337,7 +435,19 @@ namespace MoviePlayer
 
         private void Pause()
         {
-            if (_playing)
+            if (_mediaPlaying)
+            {
+                // 止めた位置のフレームを、OpenCVで正確に出し直す(コマ送りの起点になる)
+                VideoMedia.Pause();
+                int stopped = MediaFrameIndex();
+                _mediaPlaying = false;
+                _playing = false;
+                ShowIndex(stopped);
+                VideoMedia.Visibility = Visibility.Collapsed;
+                UpdateControlState();
+                UpdateInfo();
+            }
+            else if (_playing)
             {
                 _playing = false;
                 _source?.SetPrefetch(0, 0);
@@ -371,6 +481,12 @@ namespace MoviePlayer
 
         private void OnRendering(object sender, EventArgs e)
         {
+            if (_mediaPlaying && _source != null)
+            {
+                _source.MarkCurrent(MediaFrameIndex());
+                UpdateInfo();
+                return;
+            }
             if (!_playing || _source == null)
             {
                 return;
@@ -419,6 +535,11 @@ namespace MoviePlayer
                 return;
             }
             int index = (int)Math.Round(SeekSlider.Value);
+            if (_mediaPlaying)
+            {
+                VideoMedia.Position = TimeSpan.FromSeconds(index / _source.Fps);
+                return;
+            }
             ShowIndex(index);
             if (_playing)
             {
@@ -439,7 +560,11 @@ namespace MoviePlayer
             }
             _speed = _speedChoices[SpeedCombo.SelectedIndex];
             _settings.Speed = _speed;
-            if (_playing && _source != null)
+            if (_mediaPlaying)
+            {
+                VideoMedia.SpeedRatio = _speed;
+            }
+            else if (_playing && _source != null)
             {
                 SetAnchor(_source.Current);
             }
@@ -741,6 +866,8 @@ namespace MoviePlayer
             {
                 // 設定が保存できなくても終了は妨げない
             }
+            _mediaPlaying = false;
+            VideoMedia.Close();
             _audio?.Dispose();
             _audio = null;
             _source?.Dispose();

@@ -300,6 +300,15 @@ namespace MoviePlayer
             }
         }
 
+        /// <summary>別の仕組み(MediaElement)で再生している間の、いまのフレーム番号を知らせる(表示のための記録)</summary>
+        public void MarkCurrent(int index)
+        {
+            lock (_cacheLock)
+            {
+                Current = Math.Max(0, Math.Min(index, FrameCount - 1));
+            }
+        }
+
         /// <summary>再生中の先読みを始める/目標フレームを更新する(direction=0で止める)</summary>
         public void SetPrefetch(int direction, int target)
         {

@@ -16,6 +16,10 @@
         <Border x:Name="VideoHost" Grid.Row="0" Background="Black" MouseLeftButtonDown="VideoHost_MouseLeftButtonDown">
             <Grid>
                 <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                <!-- 順方向の再生だけ、Windows標準のプレーヤー(GPU・音つき)に任せる。止めたら消して、下のImageにOpenCVの正確なフレームを出す -->
+                <MediaElement x:Name="VideoMedia" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform"
+                              Visibility="Collapsed" IsHitTestVisible="False" ScrubbingEnabled="False"
+                              MediaOpened="VideoMedia_MediaOpened" MediaFailed="VideoMedia_MediaFailed" MediaEnded="VideoMedia_MediaEnded" />
                 <TextBlock x:Name="HintText" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray"
                            FontSize="16" TextAlignment="Center"
                            Text="動画ファイルをここにドラッグ＆ドロップ&#x0a;または「開く…」(Ctrl+O)" />
