@@ -137,7 +137,8 @@ export function renderHUD(store, actions) {
   const now = new Date();
   const conn = el.querySelector('.conn');
   conn.className = `conn ${store.connected ? 'ok' : 'ng'}`;
-  conn.textContent = store.connected ? '● 接続中' : '● サーバ停止中';
+  const loading = store.connected && store.state && store.state.loading;
+  conn.textContent = loading ? `● 読込中 ${loading.done}/${loading.total}` : store.connected ? '● 接続中' : '● サーバ停止中';
   el.querySelector('.clock').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
   el.querySelector('.clock-mini').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   el.querySelector('.date').textContent = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}（${WEEK[now.getDay()]}）`;

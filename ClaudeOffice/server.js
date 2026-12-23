@@ -391,6 +391,17 @@ function parseLines(rec, lines) {
 
 // 前回読んだ位置から追記分だけ読む。末尾の改行なし断片は次回へ持ち越し、サイズが縮んだら最初から
 function readIncrement(rec) {
+  const steps = readSteps(rec);
+  let r = steps.next();
+  while (!r.done) {
+    r = steps.next();
+  }
+  return r.value;
+}
+
+// readIncrement の中身。1塊(READ_CHUNK)読むごとに yield するので、起動時の読み込みは塊の合間に要求へ応えられる。
+// 途中の rec は読みかけなので、読み終わるまで sessions に入れないこと
+function* readSteps(rec) {
   let st;
   try {
     st = fs.statSync(rec.file);
@@ -430,6 +441,7 @@ function readIncrement(rec) {
       const lines = (rec.carry + decoder.write(chunk.subarray(0, n))).split('\n');
       rec.carry = lines.pop() || '';
       parseLines(rec, lines);
+      yield;
     }
     rec.carry += decoder.end();
     rec.offset = st.size;
@@ -503,6 +515,10 @@ function scan(force) {
       const file = path.join(dir, f);
       let rec = sessions.get(id);
       if (!rec) {
+        // 起動時の読み込みがまだの会話は、そちらに任せる(ここで読むと、読み終わるまで画面が固まる)
+        if (loading && !force) {
+          continue;
+        }
         let st;
         try {
           st = fs.statSync(file);
@@ -531,6 +547,68 @@ function scan(force) {
       rec.transcriptGone = true;
       archiveDirty = true;
     }
+  }
+}
+
+// 起動時の読み込み。記録が多いと最初の1回は1分を超えるので、新しい会話から少しずつ読み(大きい記録は後回し)、読み終えたものから画面に出す
+const BIG_FILE = 100 * 1024 * 1024; // これより大きい記録は1件で何十秒もかかるので、ほかの会話を先に出す
+let loading = null; // 読み込み中だけ { done, total }
+
+async function initialLoad() {
+  const minMtime = HISTORY_DAYS > 0 ? Date.now() - HISTORY_DAYS * 86400000 : 0;
+  const root = path.join(CLAUDE_DIR, 'projects');
+  const files = [];
+  for (const ws of listDir(root)) {
+    for (const f of listDir(path.join(root, ws))) {
+      const id = f.slice(0, -6);
+      if (!f.endsWith('.jsonl') || !UUID_RE.test(id) || sessions.has(id)) {
+        continue;
+      }
+      const file = path.join(root, ws, f);
+      try {
+        const st = fs.statSync(file);
+        if (st.mtimeMs >= minMtime) {
+          files.push({ id, file, ws, mtime: st.mtimeMs, big: st.size > BIG_FILE });
+        }
+      } catch {
+        // 一覧を取ってから消えたもの
+      }
+    }
+  }
+  files.sort((a, b) => a.big - b.big || b.mtime - a.mtime);
+  loading = { done: 0, total: files.length };
+  try {
+    for (const { id, file, ws } of files) {
+      // 読んでいる間に scan(true) が先に読み終えていたら、そちらを使う
+      if (!sessions.has(id)) {
+        const rec = newRecord(id, file, ws);
+        try {
+          for (const step of readSteps(rec)) {
+            await new Promise(setImmediate);
+          }
+          readSubagents(rec);
+          if (!sessions.has(id)) {
+            sessions.set(id, rec);
+          }
+        } catch (e) {
+          log(`会話記録を1件読めませんでした: ${e.code || e.name}`);
+        }
+      }
+      loading.done++;
+      await new Promise(setImmediate);
+    }
+  } finally {
+    loading = null;
+    unreadSummaries.clear();
+  }
+  scan(true);
+}
+
+function listDir(dir) {
+  try {
+    return fs.readdirSync(dir);
+  } catch {
+    return [];
   }
 }
 
@@ -833,7 +911,7 @@ function stateResponse(dateKey, wantArchive) {
     }
   }
   day.sort((a, b) => a.start - b.start);
-  const out = { now: Date.now(), date: range, live: liveList, day, stats };
+  const out = { now: Date.now(), date: range, live: liveList, day, stats, loading };
   if (wantArchive) {
     out.archive = [...sessions.values()]
       .filter((r) => r.start)
@@ -880,6 +958,7 @@ function sessionResponse(id) {
 
 // 続きから読むための目印。読み終えた位置の直前 256 バイトと先頭 256 バイトの要約(別の内容に置き換わっていたら一致しない)
 const FP_BYTES = 256;
+const unreadSummaries = new Map(); // id -> 前回の要約。起動時の読み込みが済むまでの間、途中で保存しても消えないように持っておく
 const fpCache = new Map(); // id -> { file, at, fp }。保存のたびに読み直さないよう、位置が変わったときだけ計算する
 
 function fingerprint(file, at) {
@@ -951,6 +1030,8 @@ function loadArchive() {
           rec.subagents = [];
           readSubagents(rec);
           restored++;
+        } else {
+          unreadSummaries.set(s.id, s);
         }
         continue;
       }
@@ -986,6 +1067,11 @@ function saveArchive(force) {
       rest.resume = resume;
     }
     list.push(rest);
+  }
+  for (const [id, s] of unreadSummaries) {
+    if (!sessions.has(id)) {
+      list.push(s);
+    }
   }
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -2392,7 +2478,7 @@ async function handle(req, res) {
 module.exports = {
   mask, looksRandom, humanPrompt, toolLabel, endsWithQuestion, progressOf, newRecord, parseLine, normalizeNotify, inQuiet, stripJsonc, projectName, touch,
   renderLogEntry, newLogCache, readLogInto, logPieces, sliceLog, handle, talkOut, sendTalk, answerTalk, publicAsk,
-  readIncrement, resumeOf, restoreRecord,
+  readIncrement, resumeOf, restoreRecord, initialLoad, loadArchive, saveArchive, stateResponse, sessions,
 };
 
 if (require.main === module) {
@@ -2405,16 +2491,15 @@ if (require.main === module) {
       }
     });
   });
-  // 会話記録が多いと初回の読み込みに 30 秒以上かかる。先に待ち受けを始めて、
+  // 会話記録が多いと初回の読み込みに 1 分以上かかる。先に待ち受けを始めて、
   // 起動を待つ側(秘書さん等)がポートの開通で「起動した」と分かるようにしてから読む。
-  // 読み込み中に来た要求は読み終わるまで待たされるだけ。
+  // 読み込みは少しずつ進めるので、その間に来た要求にも応える(読み終えた会話だけが入る)。
   server.listen(PORT, HOST, () => {
     log(`Claude Office: http://${HOST}:${PORT}/ (待ち受け開始、会話記録を読み込み中)`);
-    setImmediate(() => {
-      scan(true);
+    initialLoad().then(() => {
       saveArchive(true);
       log(`会話記録の読み込み完了 (${sessions.size} 件)`);
-    });
+    }).catch((e) => log(`会話記録の読み込みに失敗: ${e.code || e.message}`));
   });
   const shutdown = () => {
     saveArchive(true);

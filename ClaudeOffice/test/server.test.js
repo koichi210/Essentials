@@ -3,6 +3,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+// 本物の会話記録(数 GB になることがある)と保存先には触らず、空の一時フォルダを見せる
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-office-test-home-'));
+process.env.CLAUDE_CONFIG_DIR = path.join(tmpRoot, 'claude');
+process.env.CLAUDE_OFFICE_DATA = path.join(tmpRoot, 'data');
+test.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
 const s = require('../server.js');
 
 test('秘密のマスク: キーの後ろ・Bearer・ランダムな長い語・32字以上の16進', () => {
@@ -82,9 +92,6 @@ test('JSONC(コメント・末尾カンマ)を読める', () => {
 
 // ---------------------------------------------------------------- 会話ログ
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 
 // ANSI の色を外して中身だけ比べる
 const strip = (t) => String(t).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
@@ -251,9 +258,6 @@ test('箱庭で話す: 承認の問い合わせと答え(許可・この会話�
 });
 
 test('記録の読み込み: 4MB ずつ読んでも一括で読んだのと同じ・前回の位置から続きを読める', (tt) => {
-  const fs = require('fs');
-  const os = require('os');
-  const path = require('path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-office-test-'));
   tt.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const id = '22222222-2222-2222-2222-222222222222';
@@ -303,4 +307,43 @@ test('記録の読み込み: 4MB ずつ読んでも一括で読んだのと同�
   // 縮んだときも同じ
   fs.writeFileSync(file, lines[0]);
   assert.strictEqual(s.restoreRecord(saved, 0), null);
+});
+
+test('起動時の読み込み: 新しい会話から順に入り、途中でも画面の要求に応え、途中で保存しても前回の要約が消えない', async () => {
+  const ws = path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', 'ws');
+  fs.mkdirSync(ws, { recursive: true });
+  const idOf = (n) => `${String(n).repeat(8)}-0000-0000-0000-000000000000`;
+  const now = Date.now();
+  for (const n of [1, 2, 3]) {
+    const file = path.join(ws, `${idOf(n)}.jsonl`);
+    const at = now - n * 60000; // 1 が一番新しい
+    fs.writeFileSync(file, `${JSON.stringify({ type: 'user', timestamp: new Date(at).toISOString(), cwd: 'D:/x/Proj', message: { content: `依頼${n}` } })}\n`);
+    fs.utimesSync(file, new Date(at), new Date(at));
+  }
+  // 続きの位置を持たない古い形の保存(3 だけ)。読み直しが要る
+  const archive = path.join(process.env.CLAUDE_OFFICE_DATA, 'archive.json');
+  fs.mkdirSync(path.dirname(archive), { recursive: true });
+  const { offset, carry, size, lineEnd, ...old } = s.newRecord(idOf(3), path.join(ws, `${idOf(3)}.jsonl`), 'ws');
+  fs.writeFileSync(archive, JSON.stringify({ version: 1, sessions: [{ ...old, start: now, end: now, title: '前回の要約' }] }));
+  const savedIds = () => JSON.parse(fs.readFileSync(archive, 'utf8')).sessions.map((r) => r.id).sort();
+
+  s.loadArchive();
+  assert.strictEqual(s.sessions.size, 0);
+  const done = s.initialLoad();
+  while (s.sessions.size === 0) {
+    await new Promise(setImmediate);
+  }
+  assert.deepStrictEqual([...s.sessions.keys()], [idOf(1)]);
+  const state = s.stateResponse('', false);
+  assert.strictEqual(state.loading.total, 3);
+  assert.strictEqual(s.sessions.size, 1, '画面の要求で残りを一気に読まない');
+  s.saveArchive(true);
+  assert.deepStrictEqual(savedIds(), [idOf(1), idOf(3)]);
+
+  await done;
+  assert.deepStrictEqual([...s.sessions.keys()], [idOf(1), idOf(2), idOf(3)]);
+  assert.strictEqual(s.sessions.get(idOf(3)).firstPrompt, '依頼3');
+  assert.strictEqual(s.stateResponse('', false).loading, null);
+  s.saveArchive(true);
+  assert.deepStrictEqual(savedIds(), [idOf(1), idOf(2), idOf(3)]);
 });

@@ -777,6 +777,9 @@ async function poll() {
     } else if (store.state && store.state.archive) {
       s.archive = store.state.archive;
     }
+    if (store.state && store.state.loading && !s.loading) {
+      lastArchive = 0; // 過去の会話を読み終えたので、次の回で本棚をそろえる
+    }
     store.state = s;
   } catch {
     store.connected = false;
