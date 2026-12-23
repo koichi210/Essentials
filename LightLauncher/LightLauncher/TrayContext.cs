@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using LightLauncher.Gesture;
@@ -30,7 +32,7 @@ namespace LightLauncher
 
             _icon = CreateIcon(SystemInformation.SmallIconSize.Width);
             _form = new LauncherForm(_settings) { Icon = _icon };
-            _ = _form.Handle; // 隠れたままでもホットキーを受けられるよう、窓を作っておく
+            _ = _form.Handle; // 隠れたままでもショートカットキーを受けられるよう、窓を作っておく
             _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _form.ExitRequested += ExitThread;
             _form.GestureSettingChanged += ApplyGesture;
@@ -52,10 +54,20 @@ namespace LightLauncher
             };
 
             ApplyGesture();
+            var troubles = new List<string>();
             if (!_form.HotkeyRegistered && !string.IsNullOrWhiteSpace(_settings.Hotkey))
             {
-                _tray.ShowBalloonTip(5000, "LightLauncher", $"ホットキー {_settings.Hotkey} を使えませんでした（ほかのアプリが使っているかも）。≡ かトレイのメニューの「設定」→「ホットキーを変更...」で変えられます。", ToolTipIcon.Warning);
+                troubles.Add($"ショートカットキー {_settings.Hotkey} を使えませんでした（ほかのアプリが使っているかも）。≡ かトレイのメニューの「設定」→「ショートカットキーを変更...」で変えられます。");
             }
+            if (_form.UnavailableLaunchHotkeys.Count > 0)
+            {
+                troubles.Add($"ホットキー {string.Join("、", _form.UnavailableLaunchHotkeys.Select(h => h.Key))} を使えませんでした。メニューの「ホットキー...」で変えられます。");
+            }
+            if (troubles.Count > 0)
+            {
+                _tray.ShowBalloonTip(5000, "LightLauncher", string.Join("\n", troubles), ToolTipIcon.Warning);
+            }
+            _form.LaunchHotkeyFailed += text => _tray.ShowBalloonTip(5000, "LightLauncher", text, ToolTipIcon.Warning);
 
             // 二重に起動されたら(秘書さん・ダブルクリック)、こちらの窓を出す
             _showWait = ThreadPool.RegisterWaitForSingleObject(showRequest, (state, timedOut) =>
@@ -93,7 +105,7 @@ namespace LightLauncher
                 {
                     _hook.Dispose();
                     _hook = null;
-                    _tray?.ShowBalloonTip(5000, "LightLauncher", "マウスジェスチャーを使えませんでした。トレイのアイコンかホットキーで出してください。", ToolTipIcon.Warning);
+                    _tray?.ShowBalloonTip(5000, "LightLauncher", "マウスジェスチャーを使えませんでした。トレイのアイコンかショートカットキーで出してください。", ToolTipIcon.Warning);
                 }
             }
             else if (!_settings.Gesture && _hook != null)

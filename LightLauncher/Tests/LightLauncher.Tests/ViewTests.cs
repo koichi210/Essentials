@@ -9,7 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LightLauncher.Tests
 {
-    /// <summary>画面に並べる中身・ドラッグの組み合わせ・ホットキー・この PC の設定のテスト</summary>
+    /// <summary>画面に並べる中身・ドラッグの組み合わせ・ショートカットキー・この PC の設定のテスト</summary>
     [TestClass]
     public class ViewTests
     {
@@ -20,21 +20,27 @@ namespace LightLauncher.Tests
         // ---------------------------------------------------------------- メニュー
 
         [TestMethod]
-        public void AppMenu_PutsTheTogglesUnderSettings()
+        public void AppMenu_GroupsSettingsAndConfigFileIntoSubmenus()
         {
             string dir = Path.Combine(Path.GetTempPath(), "LightLauncherTests-" + Guid.NewGuid().ToString("N"));
             using var form = new LauncherForm(new LocalSettings(Path.Combine(dir, "settings.json")));
             foreach (bool withShow in new[] { true, false })
             {
                 using ContextMenuStrip menu = form.CreateAppMenu(withShow);
-                ToolStripMenuItem options = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "設定");
-                string[] heads = { "マウスジェスチャー", "ジェスチャーを記録", "ほかの窓を", "起動したら隠す", "ホットキー", "PC 起動時", "ダークモード" };
-                Assert.AreEqual(heads.Length, options.DropDownItems.Count);
-                for (int i = 0; i < heads.Length; i++)
-                {
-                    StringAssert.StartsWith(options.DropDownItems[i].Text, heads[i]);
-                    Assert.IsFalse(menu.Items.Cast<ToolStripItem>().Any(m => m.Text.StartsWith(heads[i])), heads[i] + " は1段目に残っていない");
-                }
+                AssertSubmenu(menu, "設定", "マウスジェスチャー", "ジェスチャーを記録", "ほかの窓を", "起動したら隠す", "ショートカットキー", "PC 起動時", "ダークモード");
+                AssertSubmenu(menu, "設定ファイル", "再読み込み", "設定ファイルを開く", "設定ファイルの場所を変更", "この PC の設定を開く");
+            }
+        }
+
+        // parent の子メニューが heads の順に並び、1段目には残っていないこと
+        private static void AssertSubmenu(ContextMenuStrip menu, string parent, params string[] heads)
+        {
+            ToolStripMenuItem sub = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == parent);
+            Assert.AreEqual(heads.Length, sub.DropDownItems.Count, parent);
+            for (int i = 0; i < heads.Length; i++)
+            {
+                StringAssert.StartsWith(sub.DropDownItems[i].Text, heads[i]);
+                Assert.IsFalse(menu.Items.Cast<ToolStripItem>().Any(m => m.Text.StartsWith(heads[i])), heads[i] + " は1段目に残っていない");
             }
         }
 
@@ -170,7 +176,7 @@ namespace LightLauncher.Tests
             Assert.AreEqual(0, view.Suggestions.Count);
         }
 
-        // ---------------------------------------------------------------- ホットキー
+        // ---------------------------------------------------------------- ショートカットキー
 
         [TestMethod]
         public void Hotkey_PressedKeys_AreWrittenSoTheyCanBeParsed()
@@ -178,7 +184,7 @@ namespace LightLauncher.Tests
             Assert.AreEqual("Ctrl+Alt+Space", HotkeyDialog.Format(Keys.Control | Keys.Alt | Keys.Space, false));
             Assert.AreEqual("Ctrl+Shift+F12", HotkeyDialog.Format(Keys.Shift | Keys.Control | Keys.F12, false));
             Assert.AreEqual("Win+L", HotkeyDialog.Format(Keys.L, true));
-            Assert.AreEqual("Alt+D1", HotkeyDialog.Format(Keys.Alt | Keys.D1, false));
+            Assert.AreEqual("Alt+1", HotkeyDialog.Format(Keys.Alt | Keys.D1, false));
             Assert.AreEqual("Ctrl+Alt+", HotkeyDialog.Format(Keys.Control | Keys.Alt | Keys.Menu, false), "修飾キーだけの間は途中の形");
             Assert.AreEqual("", HotkeyDialog.Format(Keys.A, false), "修飾キーなしは使わない");
             foreach (Keys keys in new[] { Keys.Control | Keys.Alt | Keys.Space, Keys.Control | Keys.OemSemicolon, Keys.Alt | Keys.Shift | Keys.NumPad5, Keys.Control | Keys.Oemcomma })
@@ -255,7 +261,7 @@ namespace LightLauncher.Tests
 
                 settings = new LocalSettings(file);
                 CollectionAssert.AreEqual(new[] { "game.exe" }, settings.GestureExcludeProcesses);
-                Assert.AreEqual("", settings.Hotkey, "空ならホットキーを使わない");
+                Assert.AreEqual("", settings.Hotkey, "空ならショートカットキーを使わない");
                 settings.SetExpanded("Web", false);
                 settings.SetExpanded(ViewData.UntaggedKey, false);
                 settings.Rename("Web", "ウェブ");

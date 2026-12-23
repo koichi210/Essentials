@@ -7,7 +7,7 @@ using System.Windows.Forms;
 namespace LightLauncher
 {
     /// <summary>
-    /// 出し入れのホットキーを変えるダイアログ。入れる欄で使いたいキーをそのまま押してもらう(Ctrl・Alt・Shift・Win のどれかと、ほかのキー1つ)。
+    /// 出し入れのショートカットキーを変えるダイアログ。入れる欄で使いたいキーをそのまま押してもらう(Ctrl・Alt・Shift・Win のどれかと、ほかのキー1つ)。
     /// OK で apply を呼び、ほかのアプリが使っていて登録できなかったら、その理由を出して閉じない。
     /// </summary>
     internal sealed class HotkeyDialog : SmallDialog
@@ -15,9 +15,9 @@ namespace LightLauncher
         private readonly HotkeyBox _box;
         private readonly Label _status;
 
-        /// <param name="current">いまのホットキー(空なら使っていない)</param>
-        /// <param name="apply">新しいホットキーを登録してみる。できたら null、できなかったら理由</param>
-        public HotkeyDialog(string current, Func<string, string> apply) : base("ホットキーの変更")
+        /// <param name="current">いまのショートカットキー(空なら使っていない)</param>
+        /// <param name="apply">新しいショートカットキーを登録してみる。できたら null、できなかったら理由</param>
+        public HotkeyDialog(string current, Func<string, string> apply) : base("ショートカットキーの変更")
         {
             ClientSize = new Size(440, 160);
             var prompt = new Label
@@ -79,7 +79,7 @@ namespace LightLauncher
             Shown += (s, e) => _box.Focus();
         }
 
-        /// <summary>OK で決まったホットキー(空なら使わない)</summary>
+        /// <summary>OK で決まったショートカットキー(空なら使わない)</summary>
         public string Result { get; private set; }
 
         private void UpdateStatus()
@@ -87,7 +87,7 @@ namespace LightLauncher
             string text = _box.HotkeyText;
             if (text.Length == 0)
             {
-                _status.Text = "ホットキーを使いません（ジェスチャーかトレイのアイコンで出します）。";
+                _status.Text = "ショートカットキーを使いません（ジェスチャーかトレイのアイコンで出します）。";
             }
             else if (!LauncherForm.TryParseHotkey(text, out _, out _))
             {
@@ -130,11 +130,11 @@ namespace LightLauncher
             {
                 return "";
             }
-            return string.Join("+", parts) + "+" + (modifierOnly ? "" : key.ToString());
+            return string.Join("+", parts) + "+" + (modifierOnly ? "" : key >= Keys.D0 && key <= Keys.D9 ? ((char)key).ToString() : key.ToString());
         }
 
         /// <summary>押したキーをそのまま受け取る欄(文字は打たせない。Alt+Space でシステムメニューも出さない)</summary>
-        private sealed class HotkeyBox : TextBox
+        internal sealed class HotkeyBox : TextBox
         {
             private string _hotkey = "";
 
@@ -149,6 +149,11 @@ namespace LightLauncher
 
             public event Action Changed;
 
+            /// <summary>空のときに見せる文字</summary>
+            [Browsable(false)]
+            [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+            public string EmptyText { get; set; } = "（使わない）";
+
             [Browsable(false)]
             [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
             public string HotkeyText
@@ -157,7 +162,7 @@ namespace LightLauncher
                 set
                 {
                     _hotkey = value ?? "";
-                    Text = _hotkey.Length == 0 ? "（使わない）" : _hotkey;
+                    Text = _hotkey.Length == 0 ? EmptyText : _hotkey;
                     Select(0, 0);
                     Changed?.Invoke();
                 }
@@ -195,7 +200,7 @@ namespace LightLauncher
             protected override void OnKeyUp(KeyEventArgs e)
             {
                 base.OnKeyUp(e);
-                // 修飾キーだけ押して離したら、途中の形を消して、決まっているホットキーの表示に戻す
+                // 修飾キーだけ押して離したら、途中の形を消して、決まっているショートカットキーの表示に戻す
                 if (Text.EndsWith("+", StringComparison.Ordinal) && Control.ModifierKeys == Keys.None)
                 {
                     HotkeyText = _hotkey;

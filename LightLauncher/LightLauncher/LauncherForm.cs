@@ -11,7 +11,7 @@ using StandardTemplate;
 namespace LightLauncher
 {
     /// <summary>
-    /// ランチャーの窓。ふだんは隠れていて(タスクトレイに常駐)、ジェスチャー・ホットキー・トレイから呼ばれたら出る。
+    /// ランチャーの窓。ふだんは隠れていて(タスクトレイに常駐)、ジェスチャー・ショートカットキー・トレイから呼ばれたら出る。
     /// 設定ファイルは MagicLauncher(魔法陣ランチャー)・WPF 版 Launcher と共通。画面は「読む → 組み立てる」だけで、
     /// 変更は毎回 ConfigService がディスクの内容を読み直して差分だけ当てる(魔法陣側の変更を消さない)。
     ///
@@ -29,6 +29,7 @@ namespace LightLauncher
         private readonly LocalSettings _settings;
         private readonly LauncherView _view;
         private readonly Timer _pollTimer;
+        private readonly LaunchHotkeys _launchHotkeys = new LaunchHotkeys();
 
         private string _loadedVersion;
         private int _modal;
@@ -74,11 +75,17 @@ namespace LightLauncher
         /// <summary>ジェスチャーの使う・使わないを切り替えた</summary>
         public event Action GestureSettingChanged;
 
-        /// <summary>ホットキーを変えた(トレイの説明を書き直す)</summary>
+        /// <summary>ショートカットキーを変えた(トレイの説明を書き直す)</summary>
         public event Action HotkeyChanged;
 
-        /// <summary>ホットキーを登録できたか(使っていない・ほかのアプリが使っているときは false)</summary>
+        /// <summary>ショートカットキーを登録できたか(使っていない・ほかのアプリが使っているときは false)</summary>
         public bool HotkeyRegistered { get; private set; }
+
+        /// <summary>ホットキーのうち、登録できなかったもの</summary>
+        public IReadOnlyList<LaunchHotkey> UnavailableLaunchHotkeys => _launchHotkeys.Unavailable;
+
+        /// <summary>ホットキーで起動できなかった(窓は隠れているので、トレイから知らせる)</summary>
+        public event Action<string> LaunchHotkeyFailed;
 
         // ---------------------------------------------------------------- 出す・隠す
 
@@ -163,11 +170,13 @@ namespace LightLauncher
         {
             base.OnHandleCreated(e);
             RegisterHotkey();
+            RegisterLaunchHotkeys();
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
         {
             UnregisterHotkey();
+            _launchHotkeys.Unregister(Handle);
             base.OnHandleDestroyed(e);
         }
 
@@ -183,6 +192,11 @@ namespace LightLauncher
                 {
                     ShowAt(Cursor.Position);
                 }
+                return;
+            }
+            if (m.Msg == Native.WM_HOTKEY && _launchHotkeys.Find((int)m.WParam) is LaunchHotkey hotkey)
+            {
+                RunLaunchHotkey(hotkey);
                 return;
             }
             base.WndProc(ref m);
@@ -275,11 +289,12 @@ namespace LightLauncher
             }
         }
 
-        // ホットキーを変える(≡・トレイの「ホットキーを変更...」)。入れる間は今のキーを外しておく(押したキーが欄に届くように)
+        // ショートカットキーを変える(≡・トレイの「ショートカットキーを変更...」)。入れる間は今のキーを外しておく(押したキーが欄に届くように)
         private void ChangeHotkey()
         {
             string before = _settings.Hotkey;
             UnregisterHotkey();
+            _launchHotkeys.Unregister(Handle); // 欄で押したときに起動してしまわないように
             bool changed = false;
             try
             {
@@ -291,7 +306,12 @@ namespace LightLauncher
                     }
                     if (!TryParseHotkey(text, out uint modifiers, out uint key))
                     {
-                        return $"「{text}」はホットキーにできません。";
+                        return $"「{text}」はショートカットキーにできません。";
+                    }
+                    LaunchHotkey same = _settings.LaunchHotkeys.FirstOrDefault(h => LaunchHotkeys.SameKey(h.Key, text));
+                    if (same != null)
+                    {
+                        return $"{text} は、ホットキーで「{LaunchHotkeys.DisplayName(same.Path)}」に使っています。別のキーにしてください。";
                     }
                     if (!Native.RegisterHotKey(Handle, HotkeyId, modifiers | Native.MOD_NOREPEAT, key))
                     {
@@ -312,17 +332,56 @@ namespace LightLauncher
                 {
                     RegisterHotkey();
                 }
+                RegisterLaunchHotkeys();
             }
             HotkeyChanged?.Invoke();
+        }
+
+        // ---------------------------------------------------------------- ホットキー(exe・bat の起動)
+
+        private void RegisterLaunchHotkeys() => _launchHotkeys.Register(Handle, _settings.LaunchHotkeys);
+
+        private void RunLaunchHotkey(LaunchHotkey hotkey)
+        {
+            try
+            {
+                LaunchHotkeys.Launch(hotkey.Path);
+            }
+            catch (Exception ex)
+            {
+                LaunchHotkeyFailed?.Invoke($"{hotkey.Key} で起動できませんでした。\n{hotkey.Path}\n{ex.Message}");
+            }
+        }
+
+        // ホットキーの一覧を開く。開いている間は自分のキーを全部外しておく(押したキーが欄に届き、起動もしないように)
+        private void EditLaunchHotkeys()
+        {
+            List<LaunchHotkey> unavailable = _launchHotkeys.Unavailable.ToList();
+            UnregisterHotkey();
+            _launchHotkeys.Unregister(Handle);
+            try
+            {
+                using var dialog = new LaunchHotkeysDialog(_settings.LaunchHotkeys, unavailable,
+                    (key, others) => LaunchHotkeys.Check(Handle, key, others, _settings.Hotkey));
+                if (WithModal(() => dialog.ShowDialog(this)) == DialogResult.OK)
+                {
+                    _settings.LaunchHotkeys = dialog.Result;
+                }
+            }
+            finally
+            {
+                RegisterHotkey();
+                RegisterLaunchHotkeys();
+            }
         }
 
         private string HotkeyMenuText()
         {
             string current = _settings.Hotkey;
-            return "ホットキーを変更...（いま: " + (current.Length == 0 ? "使わない" : current + (HotkeyRegistered ? "" : "。使えていません")) + "）";
+            return "ショートカットキーを変更...（いま: " + (current.Length == 0 ? "使わない" : current + (HotkeyRegistered ? "" : "。使えていません")) + "）";
         }
 
-        /// <summary>「Ctrl+Alt+Space」のような書き方をホットキーにする。空・読めないなら false</summary>
+        /// <summary>「Ctrl+Alt+Space」のような書き方をショートカットキーにする。空・読めないなら false</summary>
         public static bool TryParseHotkey(string text, out uint modifiers, out uint key)
         {
             modifiers = 0;
@@ -349,6 +408,11 @@ namespace LightLauncher
                     case "win":
                         modifiers |= Native.MOD_WIN;
                         continue;
+                }
+                // 数字はキーの名前(D1)でなく「1」と書く。そのまま Enum に渡すと番号とみなされて別のキーになる
+                if (part.Length > 0 && part.All(char.IsAsciiDigit))
+                {
+                    part = part.Length == 1 ? "D" + part : "";
                 }
                 if (key != 0 || !Enum.TryParse(part, true, out Keys k) || k == Keys.None || (k & Keys.Modifiers) != 0)
                 {
@@ -386,7 +450,7 @@ namespace LightLauncher
             else
             {
                 _view.SetContent(_view.Circles.ToList(), label, location.FullPath,
-                    $"⚠ 設定ファイルを読めません（直してから ≡ →「再読み込み」してください。読めるまで変更は保存しません）\n{snapshot.Error}");
+                    $"⚠ 設定ファイルを読めません（直してから ≡ →「設定ファイル」→「再読み込み」してください。読めるまで変更は保存しません）\n{snapshot.Error}");
             }
         }
 
@@ -634,6 +698,7 @@ namespace LightLauncher
             addMore.DropDownItems.Add(new ToolStripMenuItem("…"));
             menu.Items.Add(addMore);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Item("ホットキー...（キーで exe・bat を起動する）", EditLaunchHotkeys));
             var options = new ToolStripMenuItem("設定");
             options.DropDownItems.Add(gesture);
             options.DropDownItems.Add(recordGesture);
@@ -643,11 +708,12 @@ namespace LightLauncher
             options.DropDownItems.Add(startup);
             options.DropDownItems.Add(darkMode);
             menu.Items.Add(options);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Item("再読み込み", LoadConfig));
-            menu.Items.Add(Item("設定ファイルを開く", OpenConfigFile));
-            menu.Items.Add(Item("設定ファイルの場所を変更...", ChangeConfigPath));
-            menu.Items.Add(Item("この PC の設定を開く（除外するアプリなど。変えたら再起動）", OpenLocalSettings));
+            var configFile = new ToolStripMenuItem("設定ファイル");
+            configFile.DropDownItems.Add(Item("再読み込み", LoadConfig));
+            configFile.DropDownItems.Add(Item("設定ファイルを開く", OpenConfigFile));
+            configFile.DropDownItems.Add(Item("設定ファイルの場所を変更...", ChangeConfigPath));
+            configFile.DropDownItems.Add(Item("この PC の設定を開く（除外するアプリなど。変えたら再起動）", OpenLocalSettings));
+            menu.Items.Add(configFile);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("終了", () => ExitRequested?.Invoke()));
             WinFormsDarkTheme.AttachMenu(menu);

@@ -4,7 +4,7 @@ using System.Text;
 
 namespace LightLauncher
 {
-    /// <summary>Win32 API(マウスのフック・入力の送り直し・ホットキー・前面化・メモリの返却)</summary>
+    /// <summary>Win32 API(マウスのフック・入力の送り直し・ショートカットキー・前面化・メモリの返却)</summary>
     internal static class Native
     {
         public const int WH_MOUSE_LL = 14;

@@ -21,7 +21,7 @@
 | [StepCounter](StepCounter) | ソースコードのステップ数（行数）を数える。全行・コード・コメント・空行を分けて出し、ステップ数に含める行をチェックで選べる。C/C++・C#・Python・JS・TS ほか約25言語、言語別・ファイル別の表、CSV 保存 | .NET 10（ランタイムが必要） |
 | [VsCodePets](VsCodePets) | VS Code のパネルでペットが飛び回る拡張機能（vscode-pets の改造版・画像はすべてオリジナル） | VS Code 1.73 以上 |
 | [Launcher](Launcher) | よく使う exe や URL を登録して、ワンクリックで起動する（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
-| [LightLauncher](LightLauncher) | タスクトレイに常駐し、右ボタンを押しながら時計回りに円（記録した好きな形にも変えられる）を描くとマウスの位置に出てくる軽量ランチャー（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
+| [LightLauncher](LightLauncher) | タスクトレイに常駐し、右ボタンを押しながら時計回りに円（記録した好きな形にも変えられる）を描くとマウスの位置に出てくる軽量ランチャー。キーで exe・bat を起動するホットキーも登録できる（設定ファイルは MagicLauncher と共通） | .NET 10（ランタイムが必要） |
 | [MagicLauncher](MagicLauncher) | よく開く Web ページ・フォルダ・ファイルを、ブラウザの中の光る魔法陣の上に並べてクリックで開くランチャー（登録データは JSON 1 つで複数 PC 共有可） | Node.js 18 以上 |
 | [Mailer](Mailer) | 宛先・件名・本文を決めておいて、ブラウザのメール作成画面を開く | .NET Framework |
 | [Othello](Othello) | オセロ（人対人・人対COM・COM対COM） | .NET Framework |

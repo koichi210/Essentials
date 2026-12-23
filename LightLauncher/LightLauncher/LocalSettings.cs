@@ -90,11 +90,33 @@ namespace LightLauncher
             set => Set("hideAfterLaunch", value);
         }
 
-        /// <summary>出し入れのホットキー(例: Ctrl+Alt+Space。空なら使わない)。管理者のアプリの上などジェスチャーが届かない所用</summary>
+        /// <summary>出し入れのショートカットキー(例: Ctrl+Alt+Space。空なら使わない)。管理者のアプリの上などジェスチャーが届かない所用</summary>
         public string Hotkey
         {
             get => _data.TryGetPropertyValue("hotkey", out JsonNode v) ? ConfigService.Str(v).Trim() : DefaultHotkey;
             set => Set("hotkey", value ?? "");
+        }
+
+        /// <summary>ホットキー(どのアプリを使っていても、キーで exe・bat を起動する)。ファイルには [ { "key": 押すキー, "path": 起動するもの }, … ] で書く</summary>
+        public IReadOnlyList<LaunchHotkey> LaunchHotkeys
+        {
+            get
+            {
+                var result = new List<LaunchHotkey>();
+                if (_data["launchHotkeys"] is JsonArray array)
+                {
+                    foreach (JsonObject obj in array.OfType<JsonObject>())
+                    {
+                        string path = ConfigService.Str(obj["path"]).Trim();
+                        if (path.Length > 0)
+                        {
+                            result.Add(new LaunchHotkey(ConfigService.Str(obj["key"]).Trim(), path));
+                        }
+                    }
+                }
+                return result;
+            }
+            set => Set("launchHotkeys", new JsonArray(value.Select(h => (JsonNode)new JsonObject { ["key"] = h.Key, ["path"] = h.Path }).ToArray()));
         }
 
         /// <summary>この exe 名(例: game.exe)の窓の上ではジェスチャーを見ない</summary>
