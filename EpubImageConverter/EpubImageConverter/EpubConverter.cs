@@ -433,7 +433,15 @@ namespace EpubImageConverter
                         throw new InvalidDataException("作業フォルダの外を指すファイル名が入っています(" + entry.FullName + ")");
                     }
                     Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                    entry.ExtractToFile(destination, true);
+                    try
+                    {
+                        entry.ExtractToFile(destination, true);
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        // 目次は読めても中身だけ壊れているとき、.NETの分かりにくい文がそのまま出ないようにする
+                        throw new InvalidDataException("中のファイル(" + entry.FullName + ")が壊れていて取り出せません", ex);
+                    }
                 }
                 return book;
             }
@@ -499,10 +507,6 @@ namespace EpubImageConverter
             if (ex is MagickException)
             {
                 return "中の画像が読めません(EPUBが壊れているか、対応していない画像形式です)";
-            }
-            if (ex is InvalidDataException && ex.Message.IndexOf("zip", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return NotZipMessage;
             }
             return ex.Message;
         }

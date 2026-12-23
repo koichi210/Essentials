@@ -470,6 +470,53 @@ namespace EpubImageConverter.Tests
         }
 
         [TestMethod]
+        public async Task RunAsync_BrokenEntryInZip_ReportsFileNameInJapanese()
+        {
+            var book = new TestBook();
+            book.AddImage("i1", "a.jpg", MakeJpeg(10, 10, "red"));
+            book.AddPage("p1", "p1.xhtml", ImgPage("a.jpg"));
+            string path = NewEpub(book, "half.epub");
+            BreakZipEntry(path, "a.jpg");
+            var options = new ConvertOptions
+            {
+                Sources = new List<string> { path },
+                OutputFolder = Path.Combine(_root, "out"),
+                Render = SmallPages(),
+            };
+
+            ConvertResult result = await EpubConverter.RunAsync(options, new FakeRenderer(), null, CancellationToken.None);
+
+            Assert.AreEqual(1, result.Failures.Count);
+            StringAssert.Contains(result.Failures[0], "a.jpg)が壊れていて取り出せません");
+        }
+
+        // zipの目次はそのままで、指定した名前のファイルの中身だけを壊す
+        private static void BreakZipEntry(string zipPath, string entryName)
+        {
+            byte[] bytes = File.ReadAllBytes(zipPath);
+            for (int i = 0; i + 30 < bytes.Length; i++)
+            {
+                if (BitConverter.ToUInt32(bytes, i) != 0x04034b50)
+                {
+                    continue;
+                }
+                int nameLength = BitConverter.ToUInt16(bytes, i + 26);
+                string name = System.Text.Encoding.UTF8.GetString(bytes, i + 30, nameLength);
+                if (name.EndsWith(entryName, StringComparison.Ordinal))
+                {
+                    int data = i + 30 + nameLength + BitConverter.ToUInt16(bytes, i + 28);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        bytes[data + k] = 0xFF;
+                    }
+                    File.WriteAllBytes(zipPath, bytes);
+                    return;
+                }
+            }
+            Assert.Fail(entryName + " がzipの中に見つからない");
+        }
+
+        [TestMethod]
         public void PlanJobs_SameBookNameInTwoFolders_ConvertsFirstOnly()
         {
             Directory.CreateDirectory(Path.Combine(_root, "a"));
