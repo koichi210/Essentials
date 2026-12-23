@@ -54,7 +54,7 @@ namespace LightLauncher
             ApplyGesture();
             if (!_form.HotkeyRegistered && !string.IsNullOrWhiteSpace(_settings.Hotkey))
             {
-                _tray.ShowBalloonTip(5000, "LightLauncher", $"ホットキー {_settings.Hotkey} を使えませんでした（ほかのアプリが使っているかも）。≡ かトレイのメニューの「ホットキーを変更...」で変えられます。", ToolTipIcon.Warning);
+                _tray.ShowBalloonTip(5000, "LightLauncher", $"ホットキー {_settings.Hotkey} を使えませんでした（ほかのアプリが使っているかも）。≡ かトレイのメニューの「設定」→「ホットキーを変更...」で変えられます。", ToolTipIcon.Warning);
             }
 
             // 二重に起動されたら(秘書さん・ダブルクリック)、こちらの窓を出す

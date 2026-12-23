@@ -23,14 +23,17 @@ namespace LightLauncher.Gesture
         /// <summary>何回分まで記録するか</summary>
         public const int MaxSamples = 3;
 
-        /// <summary>ずれがこれ以下なら一致</summary>
-        public const double MatchThreshold = 0.30;
+        /// <summary>ずれがこれ以下なら一致(手描きのばらつきは 0.27 くらいまで、違う形はほとんど 0.5 以上)</summary>
+        public const double MatchThreshold = 0.45;
+
+        /// <summary>記録するとき、前に描いた形とのずれがこれ以下なら受け付ける。描き方の幅も覚えられるよう判定よりゆるくし、明らかに別の形だけを断る</summary>
+        public const double RecordThreshold = 0.75;
 
         /// <summary>これより小さい線(外枠の長い辺、物理ピクセル)は見ない(ふつうの右クリックの手ぶれと間違えないように)</summary>
         public const int MinSize = 40;
 
         /// <summary>描き始めと描き終わりの距離が、外枠の長い辺のこの割合以下なら閉じた形</summary>
-        private const double ClosedRatio = 0.2;
+        private const double ClosedRatio = 0.3;
 
         private readonly List<PointF[]> _samples;
 

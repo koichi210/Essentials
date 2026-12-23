@@ -118,12 +118,15 @@ namespace LightLauncher.Tests
             }
         }
 
-        // 見分けきれない組(ずれ 0.26〜0.27)。角を丸めると同じ道筋になる形どうしで、どちらで出ても困らない
+        // 見分けきれない組(ずれ 0.26〜0.43)。角を丸めると同じ道筋になる形どうしで、どちらで出ても困らない
         private static readonly HashSet<(string, string)> LookAlike = new HashSet<(string, string)>
         {
             ("四角(右回り)", "三角"),
             ("三角", "四角(右回り)"),
             ("四角(左回り)", "コの字"),
+            ("四角(右回り)", "山"),
+            ("三角", "山"),
+            ("四角(左回り)", "V"),
         };
 
         [TestMethod]
@@ -307,6 +310,25 @@ namespace LightLauncher.Tests
             Assert.AreEqual(System.Windows.Forms.DialogResult.OK, dialog.DialogResult);
             Assert.AreEqual(3, dialog.Result.Samples.Count);
             Assert.IsFalse(dialog.Result.Closed);
+        }
+
+        [TestMethod]
+        public void RecordDialog_AcceptsARoughSecondStroke()
+        {
+            using var dialog = new GestureRecordDialog(null);
+            dialog.CreateControl();
+            List<Point> first = Draw(Shapes["Z"], size: 160, x0: 60, y0: 40);
+            // かなり横につぶれた Z。判定(MatchThreshold)では外れるくらい違っても、記録には入る
+            List<Point> rough = Draw(Shapes["Z"], size: 160, aspect: 0.12f, x0: 60, y0: 40);
+            var one = new StrokeTemplate(new[] { StrokeTemplate.Normalize(first) }, StrokeTemplate.IsClosed(first));
+            double score = one.Score(rough);
+            Assert.IsTrue(score > StrokeTemplate.MatchThreshold && score <= StrokeTemplate.RecordThreshold, $"ずれ {score:0.000}");
+
+            dialog.Feed(first);
+            dialog.Feed(rough);
+            StringAssert.Contains(dialog.StatusText, "2 回目を記録");
+            dialog.ClickSave();
+            Assert.IsTrue(dialog.Result.Matches(rough, out _), "記録した描き方でも出る");
         }
 
         [TestMethod]

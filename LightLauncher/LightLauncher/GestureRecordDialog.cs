@@ -142,10 +142,10 @@ namespace LightLauncher
             if (_samples.Count > 0)
             {
                 double score = new StrokeTemplate(_samples, _closed).Score(points);
-                if (score > StrokeTemplate.MatchThreshold)
+                if (score > StrokeTemplate.RecordThreshold)
                 {
                     _canvas.ShowTest(points, false);
-                    SetStatus($"前に描いた形と違うので入れませんでした（ずれ {score:0.00}。{StrokeTemplate.MatchThreshold:0.00} までが同じ形）。\n同じ形・同じ向きでもう一度描くか、「描き直す」で最初から記録してください。", Color.Firebrick);
+                    SetStatus($"前に描いた形と違うので入れませんでした（ずれ {score:0.00}。{StrokeTemplate.RecordThreshold:0.00} までなら入ります）。\n同じ形・同じ向きでもう一度描くか、「描き直す」で最初から記録してください。", Color.Firebrick);
                     return;
                 }
             }

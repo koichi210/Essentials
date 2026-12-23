@@ -17,6 +17,27 @@ namespace LightLauncher.Tests
 
         private static JsonObject Messy() => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(_testData, "messy.expected.json")));
 
+        // ---------------------------------------------------------------- メニュー
+
+        [TestMethod]
+        public void AppMenu_PutsTheTogglesUnderSettings()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "LightLauncherTests-" + Guid.NewGuid().ToString("N"));
+            using var form = new LauncherForm(new LocalSettings(Path.Combine(dir, "settings.json")));
+            foreach (bool withShow in new[] { true, false })
+            {
+                using ContextMenuStrip menu = form.CreateAppMenu(withShow);
+                ToolStripMenuItem options = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "設定");
+                string[] heads = { "マウスジェスチャー", "ジェスチャーを記録", "ほかの窓を", "起動したら隠す", "ホットキー", "PC 起動時", "ダークモード" };
+                Assert.AreEqual(heads.Length, options.DropDownItems.Count);
+                for (int i = 0; i < heads.Length; i++)
+                {
+                    StringAssert.StartsWith(options.DropDownItems[i].Text, heads[i]);
+                    Assert.IsFalse(menu.Items.Cast<ToolStripItem>().Any(m => m.Text.StartsWith(heads[i])), heads[i] + " は1段目に残っていない");
+                }
+            }
+        }
+
         // ---------------------------------------------------------------- 並べ方(WPF 版 Launcher・MagicLauncher と同じ)
 
         [TestMethod]
