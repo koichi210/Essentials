@@ -73,6 +73,9 @@ namespace MoviePlayer
             };
             Loaded += (s, e) =>
             {
+                // 「■ 停止」に変わったときにボタンの幅が変わると、段の折り返しが変わって映像の大きさまで動く
+                PlayButton.MinWidth = PlayButton.ActualWidth;
+                ReverseButton.MinWidth = ReverseButton.ActualWidth;
                 string[] args = Environment.GetCommandLineArgs();
                 if (args.Length > 1 && File.Exists(args[1]))
                 {
@@ -182,6 +185,7 @@ namespace MoviePlayer
             SeekSlider.Value = 0;
             _updatingUi = false;
 
+            ReserveInfoWidth();
             ShowIndex(0);
             UpdateControlState();
             if (!_fullscreen && WindowState == WindowState.Normal)
@@ -245,15 +249,27 @@ namespace MoviePlayer
                 InfoText.Text = "--";
                 return;
             }
-            double seconds = _source.Current / _source.Fps;
-            double total = _source.FrameCount / _source.Fps;
-            InfoText.Text = FormatTime(seconds) + " / " + FormatTime(total)
-                + "  フレーム " + (_source.Current + 1) + " / " + _source.FrameCount
-                + (_playing ? (_direction > 0 ? "  ▶" : "  ◀") : "");
+            // MediaElementは「いま映しているコマ」を教えてくれず、再生位置からの計算は映像と数コマずれることがある。止めれば正確になる
+            InfoText.Text = FormatInfo(_source.Current, _mediaPlaying, _playing ? (_direction > 0 ? "  ▶" : "  ◀") : "");
             _updatingUi = true;
             SeekSlider.Maximum = Math.Max(1, _source.FrameCount - 1);
             SeekSlider.Value = _source.Current;
             _updatingUi = false;
+        }
+
+        private string FormatInfo(int index, bool approximate, string mark)
+        {
+            return FormatTime(index / _source.Fps) + " / " + FormatTime(_source.FrameCount / _source.Fps)
+                + "  フレーム " + (approximate ? "約" : "") + (index + 1) + " / " + _source.FrameCount + mark;
+        }
+
+        /// <summary>時間とコマ番号の欄を、いちばん長い表示に合わせた幅にしておく(再生のたびに幅が変わってボタンの段が折り返すのを防ぐ)</summary>
+        private void ReserveInfoWidth()
+        {
+            InfoText.MinWidth = 0;
+            InfoText.Text = FormatInfo(_source.FrameCount - 1, true, "  ▶");
+            InfoText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+            InfoText.MinWidth = InfoText.DesiredSize.Width - InfoText.Margin.Left;
         }
 
         private static string FormatTime(double seconds)
@@ -365,7 +381,8 @@ namespace MoviePlayer
         /// <summary>MediaElementの再生位置から、いまのフレーム番号を出す</summary>
         private int MediaFrameIndex()
         {
-            int index = (int)Math.Round(VideoMedia.Position.TotalSeconds * _source.Fps);
+            // 次のコマの時刻になるまでは前のコマが映っているので、切り捨てる(0.01は、時刻の端数で1コマ手前になるのを防ぐ分)
+            int index = (int)Math.Floor(VideoMedia.Position.TotalSeconds * _source.Fps + 0.01);
             return Math.Max(0, Math.Min(index, _source.FrameCount - 1));
         }
 
@@ -498,7 +515,8 @@ namespace MoviePlayer
                 if (VideoMedia.Opacity == 0)
                 {
                     bool started = VideoMedia.Position.TotalSeconds > _mediaStartSeconds;
-                    if (!started && _clock.Elapsed.TotalSeconds - _mediaStartClock < 2.0)
+                    // PCが混んでいると動き出すまで数秒かかる。早く見せすぎると真っ黒になるので、それまでは止まった絵のままにしておく
+                    if (!started && _clock.Elapsed.TotalSeconds - _mediaStartClock < 10.0)
                     {
                         return;
                     }
@@ -680,17 +698,32 @@ namespace MoviePlayer
             double videoW = _source.Width * scale / dpi.DpiScaleX;
             double videoH = _source.Height * scale / dpi.DpiScaleY;
             double chromeW = ActualWidth - VideoHost.ActualWidth;
-            double chromeH = ActualHeight - VideoHost.ActualHeight;
+            double frameH = ActualHeight - VideoHost.ActualHeight - ControlPanel.ActualHeight;
 
             Rect work = SystemParameters.WorkArea;
-            double fit = Math.Min(1.0, Math.Min((work.Width - chromeW) / videoW, (work.Height - chromeH) / videoH));
-            if (onlyShrinkToScreen)
+            double fit = 1.0;
+            double width = 0;
+            double chromeH = 0;
+            // 操作パネルは幅が狭いほどボタンの段が増えて高くなる。変えたあとの幅での高さを使わないと、映像の上下左右に黒い帯が残る
+            for (int i = 0; i < 4; i++)
             {
-                // 最初に開いたとき: 大きすぎる動画は画面の8割までに収める
-                fit = Math.Min(fit, Math.Min(work.Width * 0.8 / (videoW + chromeW), work.Height * 0.8 / (videoH + chromeH)));
-                fit = Math.Min(1.0, fit);
+                width = Math.Max(MinWidth, videoW * fit + chromeW);
+                ControlPanel.Measure(new System.Windows.Size(width - chromeW, double.PositiveInfinity));
+                chromeH = frameH + ControlPanel.DesiredSize.Height;
+                double next = Math.Min(1.0, Math.Min((work.Width - chromeW) / videoW, (work.Height - chromeH) / videoH));
+                if (onlyShrinkToScreen)
+                {
+                    // 最初に開いたとき: 大きすぎる動画は画面の8割までに収める
+                    next = Math.Min(next, Math.Min(work.Width * 0.8 / (videoW + chromeW), work.Height * 0.8 / (videoH + chromeH)));
+                }
+                if (Math.Abs(next - fit) < 0.0001)
+                {
+                    break;
+                }
+                fit = next;
             }
-            Width = Math.Max(MinWidth, videoW * fit + chromeW);
+            ControlPanel.InvalidateMeasure();
+            Width = width;
             Height = Math.Max(MinHeight, videoH * fit + chromeH);
             Left = Math.Max(work.Left, Math.Min(Left, work.Right - Width));
             Top = Math.Max(work.Top, Math.Min(Top, work.Bottom - Height));

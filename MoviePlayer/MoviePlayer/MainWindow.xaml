@@ -33,7 +33,7 @@
                         IsEnabled="False" ValueChanged="SeekSlider_ValueChanged" />
                 <DockPanel Margin="0,4,0,0">
                     <TextBlock x:Name="InfoText" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#FFDDDDDD"
-                               FontFamily="Consolas" Margin="12,0,0,0" Text="--" />
+                               FontFamily="Consolas" TextAlignment="Right" Margin="12,0,0,0" Text="--" />
                     <WrapPanel>
                         <Button Content="開く…" Padding="10,2" Focusable="False" Click="OpenButton_Click" ToolTip="動画を開く(Ctrl+O)。ドラッグ＆ドロップでも開けます" />
                         <Button x:Name="ReverseButton" Content="◀ 逆再生" Padding="10,2" Margin="12,0,0,0" Focusable="False" Click="ReverseButton_Click" ToolTip="逆再生/停止(Rキー)" />
