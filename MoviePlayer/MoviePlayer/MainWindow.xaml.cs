@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -19,7 +20,10 @@ namespace MoviePlayer
     public partial class MainWindow : System.Windows.Window
     {
         private const string _appName = "MoviePlayer";
-        private static readonly double[] _speedChoices = { 0.1, 0.25, 0.5, 1, 2, 4 };
+        private static readonly double[] _speedChoices = { 0.1, 0.25, 0.5, 1, 1.5, 2, 4 };
+        private const double _minSpeed = 0.1;
+        private const double _maxSpeed = 4.0;
+        private const double _volumeStep = 5;
 
         // 設定(settings.json)の置き場。システムメニューの「データ保存先を変更」で差し替わる
         private string _userDataFolder = UserDataLocation.GetUserDataFolder(_appName);
@@ -27,11 +31,20 @@ namespace MoviePlayer
 
         private VideoSource _source;
         // 順方向の再生はMediaElementに任せる(使えない動画は _audio+OpenCV の従来方式に戻す)
+        // MediaElementの音は100%までしか出せないので、100%を超える間は音だけ _audio で鳴らす(映像はMediaElementのまま)
         private AudioPlayer _audio;
+        private bool _audioTried;
+        private double _nextSyncCheck;
+        private int _outOfSync;
         private bool _mediaReady;
         private bool _mediaPlaying;
         private double _mediaStartSeconds;
         private double _mediaStartClock;
+        // 再生位置を変えた直後は、VideoMedia.Position がまだ前の位置を返すことがある。続けて押しても正しく足せるよう、行き先を覚えておく
+        private double _seekTarget = -1;
+        private double _seekClock;
+        // ドロップしたときなど、MediaElementの準備ができしだい再生を始める
+        private bool _playWhenOpened;
         private string _openInfo = "";
         private WriteableBitmap _bitmap;
         private AppSettings _settings = new AppSettings();
@@ -43,6 +56,8 @@ namespace MoviePlayer
         private double _anchorTime;
         private int _anchorFrame;
         private double _speed = 1.0;
+        private HotkeyMap _hotkeys = new HotkeyMap();
+        private int _wheelDelta;
 
         private bool _updatingUi;
         private bool _fullscreen;
@@ -50,6 +65,7 @@ namespace MoviePlayer
         private WindowState _savedState;
         private ResizeMode _savedResize;
         private readonly DispatcherTimer _hidePanelTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+        private readonly DispatcherTimer _noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
 
         public MainWindow()
         {
@@ -62,6 +78,11 @@ namespace MoviePlayer
             WpfDarkTheme.AttachSystemMenu(this);
 
             CompositionTarget.Rendering += OnRendering;
+            _noticeTimer.Tick += (s, e) =>
+            {
+                _noticeTimer.Stop();
+                NoticePanel.Visibility = Visibility.Collapsed;
+            };
             _hidePanelTimer.Tick += (s, e) =>
             {
                 _hidePanelTimer.Stop();
@@ -79,7 +100,7 @@ namespace MoviePlayer
                 string[] args = Environment.GetCommandLineArgs();
                 if (args.Length > 1 && File.Exists(args[1]))
                 {
-                    OpenFile(args[1]);
+                    OpenFile(args[1], true);
                 }
             };
             UpdateControlState();
@@ -90,8 +111,82 @@ namespace MoviePlayer
             _settings = settings;
             LoopCheck.IsChecked = settings.Loop;
             VolumeSlider.Value = settings.Volume;
-            int speedIndex = Array.IndexOf(_speedChoices, settings.Speed);
-            SpeedCombo.SelectedIndex = speedIndex >= 0 ? speedIndex : Array.IndexOf(_speedChoices, 1.0);
+            SetSpeed(settings.Speed);
+            ApplyHotkeys();
+        }
+
+        private void ApplyHotkeys()
+        {
+            _hotkeys = HotkeyMap.FromSettings(_settings.Hotkeys);
+            SetTip(OpenButton, "動画を開く。ドラッグ＆ドロップでも開けて、そのまま再生が始まります", PlayerAction.OpenFile);
+            SetTip(ReverseButton, "逆再生/一時停止", PlayerAction.Reverse);
+            SetTip(PrevButton, "1コマ戻る", PlayerAction.StepBack);
+            SetTip(PlayButton, "再生/一時停止", PlayerAction.PlayPause);
+            SetTip(NextButton, "1コマ進む", PlayerAction.StepForward);
+            SetTip(LoopCheck, "最後まで行ったら最初から繰り返す。逆再生では最初まで行ったら最後から繰り返す", PlayerAction.Loop);
+            SetTip(SpeedCombo, "再生速度", PlayerAction.SpeedDown, PlayerAction.SpeedUp, PlayerAction.SpeedReset);
+            SetTip(VolumeSlider, "音量。100%を超えると、元の音より大きくする", PlayerAction.VolumeUp, PlayerAction.VolumeDown);
+            SetTip(MuteCheck, "音を消す", PlayerAction.Mute);
+            SetTip(Scale50Button, "ウィンドウを動画の0.5倍の大きさにする", PlayerAction.Scale50);
+            SetTip(Scale100Button, "ウィンドウを動画の等倍にする", PlayerAction.Scale100);
+            SetTip(Scale200Button, "ウィンドウを動画の2倍にする", PlayerAction.Scale200);
+            SetTip(FullscreenButton, "全画面表示。映像のダブルクリックでもOK", PlayerAction.Fullscreen);
+            SetTip(CaptureButton, "いま映っているフレームを、元の画角(表示の大きさではなく動画そのままの大きさ)のPNGで保存する", PlayerAction.SaveSnapshot);
+            SetTip(SettingsButton, "送り・戻しの秒数、スナップショットの保存先、ホットキーを変える", PlayerAction.OpenSettings);
+            StatusText.Text = string.Join("  ", new[]
+            {
+                Hint(PlayerAction.SeekBackShort, PlayerAction.SeekForwardShort, ActionText.Duration(_settings.SeekShortSeconds) + "戻し/送り"),
+                Hint(PlayerAction.StepBack, PlayerAction.StepForward, "コマ送り"),
+                Hint(PlayerAction.PlayPause, null, "再生/一時停止"),
+                Hint(PlayerAction.SpeedDown, PlayerAction.SpeedUp, "速度"),
+                Hint(PlayerAction.VolumeUp, PlayerAction.VolumeDown, "音量"),
+                Hint(PlayerAction.SaveSnapshot, null, "スナップショット"),
+                Hint(PlayerAction.Fullscreen, null, "全画面"),
+            }.Where(x => x != null));
+        }
+
+        private void SetTip(FrameworkElement target, string text, params PlayerAction[] actions)
+        {
+            string keys = string.Join("、", actions.Select(_hotkeys.Describe).Where(k => k.Length > 0));
+            target.ToolTip = keys.Length > 0 ? text + "(" + keys + ")" : text;
+        }
+
+        private string Hint(PlayerAction first, PlayerAction? second, string text)
+        {
+            string key = _hotkeys.Get(first, 0)?.ToString();
+            string key2 = second.HasValue ? _hotkeys.Get(second.Value, 0)?.ToString() : null;
+            return key == null ? null : key + (key2 != null ? "・" + key2 : "") + ":" + text;
+        }
+
+        private void SettingsButton_Click(object sender, RoutedEventArgs e) { OpenSettings(); }
+
+        private void OpenSettings()
+        {
+            Mouse.OverrideCursor = null;
+            _hidePanelTimer.Stop();
+            var window = new SettingsWindow(_settings) { Owner = this };
+            if (window.ShowDialog() == true)
+            {
+                ApplyHotkeys();
+                SaveSettings();
+            }
+            if (_fullscreen)
+            {
+                _hidePanelTimer.Start();
+            }
+        }
+
+        private void SaveSettings()
+        {
+            try
+            {
+                _settings.Loop = LoopCheck.IsChecked == true;
+                _settings.Save(SettingsPath);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                SetStatus("設定を保存できませんでした: " + ex.Message);
+            }
         }
 
         private void ChangeDataFolder()
@@ -149,13 +244,12 @@ namespace MoviePlayer
             }
             if (dialog.ShowDialog(this) == true)
             {
-                OpenFile(dialog.FileName);
+                OpenFile(dialog.FileName, false);
             }
         }
 
-        private void OpenFile(string path)
+        private void OpenFile(string path, bool play)
         {
-            Pause();
             VideoSource opened;
             try
             {
@@ -167,11 +261,13 @@ namespace MoviePlayer
                 return;
             }
 
+            // 開けると分かってから、いまの動画を止める(開けなかったときは、いまの再生をそのまま続ける)
+            Pause();
             _source?.Dispose();
-            _audio?.Dispose();
-            _audio = null;
+            CloseAudio();
             _source = opened;
             _mediaReady = false;
+            _playWhenOpened = play;
             _bitmap = null;
             // MediaElementで開けるか試す(結果は MediaOpened / MediaFailed で届く)
             VideoMedia.Source = new Uri(path);
@@ -208,7 +304,7 @@ namespace MoviePlayer
         {
             if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0 && File.Exists(paths[0]))
             {
-                OpenFile(paths[0]);
+                OpenFile(paths[0], true);
             }
             e.Handled = true;
         }
@@ -302,21 +398,28 @@ namespace MoviePlayer
             ResyncAudio();
         }
 
-        // 音は「順方向・等速で再生中」だけ鳴らす(それ以外は止める)
+        // 従来方式(映像もOpenCV)の音。順方向の再生中だけ鳴らす
         private void ResyncAudio()
         {
             if (_audio == null)
             {
                 return;
             }
-            if (_playing && _direction > 0 && _speed == 1.0 && _source != null)
+            if (_playing && !_mediaPlaying && _direction > 0 && _source != null)
             {
-                _audio.Start(_anchorFrame / _source.Fps);
+                _audio.Start(_anchorFrame / _source.Fps, _speed, false);
             }
-            else
+            else if (!_mediaPlaying)
             {
                 _audio.Stop();
             }
+        }
+
+        private void CloseAudio()
+        {
+            _audio?.Dispose();
+            _audio = null;
+            _audioTried = false;
         }
 
         private void VideoMedia_MediaOpened(object sender, RoutedEventArgs e)
@@ -328,10 +431,19 @@ namespace MoviePlayer
                 _mediaReady = true;
                 SetStatus(_openInfo + "  [再生: Windows標準" + (VideoMedia.HasAudio ? "・音つき" : "・音声なし") + "]");
                 ApplyVolume();
+                PlayIfRequested();
             }
             else
             {
                 EnableFallbackAudio("向きや大きさが食い違うため");
+            }
+        }
+
+        private void PlayIfRequested()
+        {
+            if (_playWhenOpened)
+            {
+                Play(1);
             }
         }
 
@@ -353,10 +465,12 @@ namespace MoviePlayer
             {
                 return;
             }
-            _audio?.Dispose();
+            CloseAudio();
             _audio = AudioPlayer.TryOpen(_source.Path);
+            _audioTried = true;
             ApplyVolume();
-            SetStatus(_openInfo + "  [" + reason + "OpenCVで再生" + (_audio != null ? "(音は等速の順方向のみ)" : "。この動画の音は出せません") + "]");
+            SetStatus(_openInfo + "  [" + reason + "OpenCVで再生" + (_audio != null ? "(音は順方向のみ)" : "。この動画の音は出せません") + "]");
+            PlayIfRequested();
         }
 
         private void VideoMedia_MediaEnded(object sender, RoutedEventArgs e)
@@ -369,6 +483,8 @@ namespace MoviePlayer
             {
                 VideoMedia.Position = TimeSpan.Zero;
                 VideoMedia.Play();
+                RememberSeek(0);
+                SyncBoostAudio(0);
             }
             else
             {
@@ -378,11 +494,33 @@ namespace MoviePlayer
             }
         }
 
+        /// <summary>MediaElementの再生位置(秒)。位置を変えた直後で、まだ反映されていない間は行き先のほうを返す</summary>
+        private double MediaSeconds()
+        {
+            double position = VideoMedia.Position.TotalSeconds;
+            if (_seekTarget >= 0)
+            {
+                double passed = _clock.Elapsed.TotalSeconds - _seekClock;
+                if (passed < 1.0 && Math.Abs(position - _seekTarget) > passed * _speed + 0.3)
+                {
+                    return _seekTarget;
+                }
+                _seekTarget = -1;
+            }
+            return position;
+        }
+
+        private void RememberSeek(double seconds)
+        {
+            _seekTarget = seconds;
+            _seekClock = _clock.Elapsed.TotalSeconds;
+        }
+
         /// <summary>MediaElementの再生位置から、いまのフレーム番号を出す</summary>
         private int MediaFrameIndex()
         {
             // 次のコマの時刻になるまでは前のコマが映っているので、切り捨てる(0.01は、時刻の端数で1コマ手前になるのを防ぐ分)
-            int index = (int)Math.Floor(VideoMedia.Position.TotalSeconds * _source.Fps + 0.01);
+            int index = (int)Math.Floor(MediaSeconds() * _source.Fps + 0.01);
             return Math.Max(0, Math.Min(index, _source.FrameCount - 1));
         }
 
@@ -391,6 +529,7 @@ namespace MoviePlayer
         {
             _mediaPlaying = false;
             _playing = false;
+            _audio?.Stop();
             ShowIndex(stopped);
             VideoMedia.Visibility = Visibility.Collapsed;
             UpdateControlState();
@@ -414,25 +553,113 @@ namespace MoviePlayer
             VideoMedia.Play();
             VideoMedia.SpeedRatio = _speed;
             VideoMedia.Position = TimeSpan.FromSeconds(_mediaStartSeconds);
+            _seekTarget = -1;
+            // 100%を超える音は、映像が動き出してから合わせて鳴らし始める(OnRendering)
+            ApplyVolume();
             UpdateControlState();
         }
 
+        // 100%を超える音量で、MediaElementの再生中か(音だけ _audio で増幅して鳴らす)
+        private bool WantsBoost => _mediaPlaying && VolumeSlider.Value > 100 && MuteCheck.IsChecked != true && VideoMedia.HasAudio;
+
         private void ApplyVolume()
         {
-            VideoMedia.Volume = MuteCheck.IsChecked == true ? 0.0 : VolumeSlider.Value / 100.0;
-            if (_audio != null)
+            double volume = MuteCheck.IsChecked == true ? 0.0 : VolumeSlider.Value / 100.0;
+            if (WantsBoost && !_audioTried)
             {
-                _audio.Volume = MuteCheck.IsChecked == true ? 0f : (float)(VolumeSlider.Value / 100.0);
+                _audioTried = true;
+                _audio = AudioPlayer.TryOpen(_source.Path);
+                if (_audio == null)
+                {
+                    SetStatus("この動画の音は、100%より大きくできませんでした(100%で鳴らすね)。");
+                }
             }
+            bool boost = WantsBoost && _audio != null;
+            VideoMedia.Volume = boost ? 0.0 : Math.Min(1.0, volume);
+            if (_audio == null)
+            {
+                return;
+            }
+            _audio.Volume = (float)volume;
+            if (_mediaPlaying)
+            {
+                if (!boost)
+                {
+                    _audio.Stop();
+                }
+                else if (!_audio.IsPlaying && VideoMedia.Opacity > 0)
+                {
+                    SyncBoostAudio(MediaSeconds());
+                }
+            }
+        }
+
+        /// <summary>増幅して鳴らしている音を、映像の seconds の位置に合わせ直す</summary>
+        private void SyncBoostAudio(double seconds)
+        {
+            if (WantsBoost && _audio != null)
+            {
+                _audio.Start(seconds, _speed, true);
+                _outOfSync = 0;
+                _nextSyncCheck = _clock.Elapsed.TotalSeconds + 0.3;
+            }
+        }
+
+        // 映像と、増幅して鳴らしている音のずれを調べ、続けて大きくずれていたら合わせ直す
+        private void CheckBoostSync()
+        {
+            double now = _clock.Elapsed.TotalSeconds;
+            if (_audio == null || !WantsBoost || !_audio.IsPlaying || now < _nextSyncCheck || _seekTarget >= 0)
+            {
+                return;
+            }
+            _nextSyncCheck = now + 0.1;
+            double position = VideoMedia.Position.TotalSeconds;
+            double gap = position - _audio.PlayedSeconds;
+            _outOfSync = Math.Abs(gap) > 0.05 * Math.Max(1.0, _speed) ? _outOfSync + 1 : 0;
+            if (_outOfSync < 2)
+            {
+                return;
+            }
+            if (Math.Abs(gap) > 2.0)
+            {
+                SyncBoostAudio(position);
+                return;
+            }
+            _audio.Shift(gap);
+            _outOfSync = 0;
+            _nextSyncCheck = now + 0.4;
         }
 
         private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (VolumeSlider != null && MuteCheck != null)
+            if (VolumeText != null && MuteCheck != null)
             {
+                VolumeText.Text = VolumeSlider.Value.ToString("0") + "%";
                 _settings.Volume = VolumeSlider.Value;
                 ApplyVolume();
             }
+        }
+
+        private void ChangeVolume(double delta)
+        {
+            // 半端な値からでも、5%きざみの値にそろえる
+            double next = Math.Round((VolumeSlider.Value + delta) / _volumeStep) * _volumeStep;
+            VolumeSlider.Value = Math.Max(0, Math.Min(AppSettings.MaxVolume, next));
+            if (delta > 0)
+            {
+                MuteCheck.IsChecked = false;
+            }
+            Notice("音量 " + VolumeSlider.Value.ToString("0") + "%" + (MuteCheck.IsChecked == true ? "(ミュート中)" : ""));
+        }
+
+        /// <summary>映像の左上に、少しの間だけ文字を出す</summary>
+        private void Notice(string text)
+        {
+            NoticeText.Text = text;
+            NoticePanel.Visibility = Visibility.Visible;
+            _noticeTimer.Stop();
+            _noticeTimer.Start();
         }
 
         private void MuteCheck_Changed(object sender, RoutedEventArgs e) { ApplyVolume(); }
@@ -443,6 +670,7 @@ namespace MoviePlayer
             {
                 return;
             }
+            _playWhenOpened = false;
             if (_mediaPlaying)
             {
                 Pause();
@@ -470,6 +698,7 @@ namespace MoviePlayer
 
         private void Pause()
         {
+            _playWhenOpened = false;
             if (_mediaPlaying)
             {
                 VideoMedia.Pause();
@@ -500,12 +729,54 @@ namespace MoviePlayer
 
         private void Step(int delta)
         {
-            if (_source == null)
+            if (_source != null)
             {
+                MoveTo((long)CurrentIndex() + delta);
+            }
+        }
+
+        private void SeekSeconds(int seconds)
+        {
+            if (_source != null)
+            {
+                MoveTo((long)(CurrentIndex() + seconds * _source.Fps));
+                Notice((seconds > 0 ? "▶▶ +" : "◀◀ -") + ActionText.Duration(Math.Abs(seconds)));
+            }
+        }
+
+        private int CurrentIndex()
+        {
+            return _mediaPlaying && VideoMedia.Opacity > 0 ? MediaFrameIndex() : _source.Current;
+        }
+
+        /// <summary>表示する位置を変える。再生中なら止めずに、その位置から再生を続ける</summary>
+        private void MoveTo(long frame)
+        {
+            int index = (int)Math.Max(0, Math.Min(frame, _source.FrameCount - 1));
+            if (!_mediaPlaying)
+            {
+                ShowIndex(index);
+                if (_playing)
+                {
+                    SetAnchor(_source.Current);
+                    _source.SetPrefetch(_direction, _source.Current);
+                }
                 return;
             }
-            Pause();
-            ShowIndex(_source.Current + delta);
+            double seconds = index / _source.Fps;
+            VideoMedia.Position = TimeSpan.FromSeconds(seconds);
+            RememberSeek(seconds);
+            _source.MarkCurrent(index);
+            UpdateInfo();
+            if (VideoMedia.Opacity == 0)
+            {
+                // まだ動き出していないので、「動き出した」と見なす位置もずらす
+                _mediaStartSeconds = seconds;
+            }
+            else
+            {
+                SyncBoostAudio(seconds);
+            }
         }
 
         private void OnRendering(object sender, EventArgs e)
@@ -521,7 +792,9 @@ namespace MoviePlayer
                         return;
                     }
                     VideoMedia.Opacity = 1;
+                    SyncBoostAudio(MediaSeconds());
                 }
+                CheckBoostSync();
                 _source.MarkCurrent(MediaFrameIndex());
                 UpdateInfo();
                 return;
@@ -533,7 +806,7 @@ namespace MoviePlayer
 
             // 音が鳴っているときは音の再生位置を時計にして、音ズレを防ぐ。鳴っていなければ経過時間で進める
             double elapsed = _audio != null && _audio.IsPlaying
-                ? _audio.PlayedSeconds - _anchorFrame / _source.Fps
+                ? Math.Max(0, _audio.PlayedSeconds - _anchorFrame / _source.Fps)
                 : (_clock.Elapsed.TotalSeconds - _anchorTime) * _speed;
             long target = _anchorFrame + _direction * (long)(elapsed * _source.Fps);
             bool loop = LoopCheck.IsChecked == true;
@@ -573,17 +846,7 @@ namespace MoviePlayer
             {
                 return;
             }
-            int index = (int)Math.Round(SeekSlider.Value);
-            if (_mediaPlaying)
-            {
-                VideoMedia.Position = TimeSpan.FromSeconds(index / _source.Fps);
-                return;
-            }
-            ShowIndex(index);
-            if (_playing)
-            {
-                SetAnchor(_source.Current);
-            }
+            MoveTo((long)Math.Round(SeekSlider.Value));
         }
 
         private void PlayButton_Click(object sender, RoutedEventArgs e) { TogglePlay(1); }
@@ -593,15 +856,29 @@ namespace MoviePlayer
 
         private void SpeedCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (SpeedCombo.SelectedIndex < 0)
+            if (!_updatingUi && SpeedCombo.SelectedIndex >= 0)
             {
-                return;
+                SetSpeed(_speedChoices[SpeedCombo.SelectedIndex]);
             }
-            _speed = _speedChoices[SpeedCombo.SelectedIndex];
+        }
+
+        /// <summary>再生速度を変える(再生中なら止めずに、そのまま速さだけ変わる)</summary>
+        private void SetSpeed(double speed)
+        {
+            // 0.1ずつ足し引きすると端数がたまるので丸める(一覧の0.25があるため、小数第2位まで残す)
+            _speed = Math.Max(_minSpeed, Math.Min(_maxSpeed, Math.Round(speed, 2)));
             _settings.Speed = _speed;
+            _updatingUi = true;
+            SpeedCombo.SelectedIndex = Array.IndexOf(_speedChoices, _speed);
+            SpeedCombo.Text = SpeedText(_speed);
+            _updatingUi = false;
             if (_mediaPlaying)
             {
                 VideoMedia.SpeedRatio = _speed;
+                if (VideoMedia.Opacity > 0)
+                {
+                    SyncBoostAudio(MediaSeconds());
+                }
             }
             else if (_playing && _source != null)
             {
@@ -609,69 +886,129 @@ namespace MoviePlayer
             }
         }
 
-        private void ChangeSpeed(int delta)
+        private static string SpeedText(double speed) { return speed.ToString("0.0#") + "x"; }
+
+        private void ChangeSpeed(double speed)
         {
-            int index = Math.Max(0, Math.Min(_speedChoices.Length - 1, SpeedCombo.SelectedIndex + delta));
-            SpeedCombo.SelectedIndex = index;
+            SetSpeed(speed);
+            Notice("速度 " + SpeedText(_speed));
         }
 
         // *******************************************************************************
-        // キー・ホイール
+        // キー・ホイール(どのキーがどの操作かは HotkeyMap が持つ)
+
+        private static ModifierKeys CurrentModifiers => Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift);
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-            bool handled = true;
-
-            switch (key)
+            Key key = Hotkey.RealKey(e);
+            if (Hotkey.IsUsable(key) && _hotkeys.TryFind(new Hotkey(CurrentModifiers, key), out PlayerAction action))
             {
-                case Key.Space: TogglePlay(1); break;
-                case Key.R when !ctrl: TogglePlay(-1); break;
-                case Key.Right: Step(shift ? 10 : 1); break;
-                case Key.Left: Step(shift ? -10 : -1); break;
-                case Key.Home: Step(int.MinValue / 2); break;
-                case Key.End: Step(int.MaxValue / 2); break;
-                case Key.Up: ChangeSpeed(1); break;
-                case Key.Down: ChangeSpeed(-1); break;
-                case Key.M: MuteCheck.IsChecked = MuteCheck.IsChecked != true; break;
-                case Key.L: LoopCheck.IsChecked = LoopCheck.IsChecked != true; break;
-                case Key.F:
-                case Key.F11: ToggleFullscreen(); break;
-                case Key.Escape:
-                    if (_fullscreen) { ToggleFullscreen(); } else { handled = false; }
-                    break;
-                case Key.C when ctrl: CopyToClipboard(); break;
-                case Key.C: CaptureToFile(); break;
-                case Key.O when ctrl: OpenWithDialog(); break;
-                case Key.D1:
-                case Key.NumPad1: FitWindow(1.0, false); break;
-                case Key.D2:
-                case Key.NumPad2: FitWindow(2.0, false); break;
-                case Key.D5:
-                case Key.NumPad5: FitWindow(0.5, false); break;
-                default: handled = false; break;
+                // 押しっぱなしで何度も切り替わると困る操作は、最初の1回だけ動かす
+                e.Handled = (e.IsRepeat && !CanRepeat(action)) || Run(action);
             }
-            e.Handled = handled;
         }
 
         private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
-            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            // 細かく刻んで届くホイールやタッチパッドもあるので、1目盛り(120)たまるごとに1回動かす
+            if (Math.Sign(e.Delta) != Math.Sign(_wheelDelta))
             {
-                // Ctrl+ホイール: ウィンドウの拡大縮小(動画に対する倍率を1割ずつ)
-                if (_source != null)
+                _wheelDelta = 0;
+            }
+            _wheelDelta += e.Delta;
+            while (Math.Abs(_wheelDelta) >= Mouse.MouseWheelDeltaForOneLine)
+            {
+                bool up = _wheelDelta > 0;
+                _wheelDelta -= up ? Mouse.MouseWheelDeltaForOneLine : -Mouse.MouseWheelDeltaForOneLine;
+                if (_hotkeys.TryFind(Hotkey.FromWheel(CurrentModifiers, up), out PlayerAction action))
                 {
-                    double current = CurrentScale();
-                    FitWindow(current * (e.Delta > 0 ? 1.1 : 1 / 1.1), false);
+                    Run(action);
                 }
             }
-            else
-            {
-                Step(e.Delta > 0 ? -1 : 1);
-            }
             e.Handled = true;
+        }
+
+        private static bool CanRepeat(PlayerAction action)
+        {
+            switch (action)
+            {
+                case PlayerAction.PlayPause:
+                case PlayerAction.Reverse:
+                case PlayerAction.Mute:
+                case PlayerAction.Loop:
+                case PlayerAction.SaveSnapshot:
+                case PlayerAction.CopyImage:
+                case PlayerAction.Fullscreen:
+                case PlayerAction.OpenFile:
+                case PlayerAction.OpenSettings:
+                    return false;
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>操作を実行する。いまはすることがない操作(全画面でないときの「全画面をやめる」)なら false</summary>
+        private bool Run(PlayerAction action)
+        {
+            switch (action)
+            {
+                case PlayerAction.PlayPause: TogglePlay(1); break;
+                case PlayerAction.Reverse: TogglePlay(-1); break;
+                case PlayerAction.SeekForwardShort: SeekSeconds(_settings.SeekShortSeconds); break;
+                case PlayerAction.SeekBackShort: SeekSeconds(-_settings.SeekShortSeconds); break;
+                case PlayerAction.SeekForwardMiddle: SeekSeconds(_settings.SeekMiddleSeconds); break;
+                case PlayerAction.SeekBackMiddle: SeekSeconds(-_settings.SeekMiddleSeconds); break;
+                case PlayerAction.SeekForwardLong: SeekSeconds(_settings.SeekLongSeconds); break;
+                case PlayerAction.SeekBackLong: SeekSeconds(-_settings.SeekLongSeconds); break;
+                case PlayerAction.StepForward: Step(1); break;
+                case PlayerAction.StepBack: Step(-1); break;
+                case PlayerAction.StepForward10: Step(10); break;
+                case PlayerAction.StepBack10: Step(-10); break;
+                case PlayerAction.GoToStart: Step(int.MinValue / 2); break;
+                case PlayerAction.GoToEnd: Step(int.MaxValue / 2); break;
+                case PlayerAction.SpeedReset: ChangeSpeed(1.0); break;
+                case PlayerAction.SpeedDown: ChangeSpeed(_speed - 0.1); break;
+                case PlayerAction.SpeedUp: ChangeSpeed(_speed + 0.1); break;
+                case PlayerAction.SpeedPresetUp: ChangeSpeed(_speedChoices.Concat(new[] { _maxSpeed }).First(x => x > _speed || x == _maxSpeed)); break;
+                case PlayerAction.SpeedPresetDown: ChangeSpeed(_speedChoices.Reverse().Concat(new[] { _minSpeed }).First(x => x < _speed || x == _minSpeed)); break;
+                case PlayerAction.VolumeUp: ChangeVolume(_volumeStep); break;
+                case PlayerAction.VolumeDown: ChangeVolume(-_volumeStep); break;
+                case PlayerAction.Mute:
+                    MuteCheck.IsChecked = MuteCheck.IsChecked != true;
+                    Notice(MuteCheck.IsChecked == true ? "ミュート" : "音量 " + VolumeSlider.Value.ToString("0") + "%");
+                    break;
+                case PlayerAction.Loop:
+                    LoopCheck.IsChecked = LoopCheck.IsChecked != true;
+                    Notice(LoopCheck.IsChecked == true ? "ループする" : "ループしない");
+                    break;
+                case PlayerAction.SaveSnapshot: CaptureToFile(); break;
+                case PlayerAction.CopyImage: CopyToClipboard(); break;
+                case PlayerAction.Fullscreen: ToggleFullscreen(); break;
+                case PlayerAction.ExitFullscreen:
+                    if (!_fullscreen)
+                    {
+                        return false;
+                    }
+                    ToggleFullscreen();
+                    break;
+                case PlayerAction.Scale50: FitWindow(0.5, false); break;
+                case PlayerAction.Scale100: FitWindow(1.0, false); break;
+                case PlayerAction.Scale200: FitWindow(2.0, false); break;
+                case PlayerAction.ZoomIn: ZoomWindow(1.1); break;
+                case PlayerAction.ZoomOut: ZoomWindow(1 / 1.1); break;
+                case PlayerAction.OpenFile: OpenWithDialog(); break;
+                case PlayerAction.OpenSettings: OpenSettings(); break;
+            }
+            return true;
+        }
+
+        private void ZoomWindow(double ratio)
+        {
+            if (_source != null)
+            {
+                FitWindow(CurrentScale() * ratio, false);
+            }
         }
 
         // *******************************************************************************
@@ -806,53 +1143,90 @@ namespace MoviePlayer
         private void CaptureButton_Click(object sender, RoutedEventArgs e) { CaptureToFile(); }
 
         /// <summary>いま映っているフレームを、動画そのままの大きさのPNGで保存する(表示の大きさではない)</summary>
-        private void CaptureToFile()
+        private async void CaptureToFile()
         {
             if (_source == null)
             {
                 return;
             }
-            byte[] png = null;
-            int width = 0;
-            int height = 0;
-            // 日本語パスでも書けるよう、PNGのバイト列にしてから自分で書く
-            bool got = _source.UseFrame(_source.Current, frame =>
-            {
-                width = frame.Width;
-                height = frame.Height;
-                Cv2.ImEncode(".png", frame, out png);
-            });
-            if (!got)
+            int frameNumber = CurrentIndex() + 1;
+            Mat stopped = null;
+            BitmapSource playing = CapturePlayingImage();
+            if (playing == null && !_source.UseFrame(_source.Current, frame => stopped = frame.Clone()))
             {
                 SetStatus("キャプチャできませんでした(フレームを読めません)。");
                 return;
             }
-            int frameNumber = _source.Current + 1;
 
             string name = Path.GetFileNameWithoutExtension(_source.Path) + "_" + frameNumber.ToString("000000") + ".png";
-            string saved = null;
-            foreach (string folder in new[]
+            string wanted = string.IsNullOrEmpty(_settings.SnapshotFolder) ? Path.GetDirectoryName(_source.Path) : _settings.SnapshotFolder;
+            string size = _source.Width + "x" + _source.Height;
+            // PNGにして書くのは時間がかかるので、裏で行う(その間も操作や再生を止めない)
+            string saved = await Task.Run(() =>
             {
-                Path.GetDirectoryName(_source.Path),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), _appName),
-            })
+                using (stopped)
+                {
+                    return WriteSnapshot(playing != null ? EncodePng(playing) : stopped.ToBytes(".png"), name, wanted);
+                }
+            });
+            SetStatus(saved != null
+                ? "スナップショットを保存したよ: " + saved + "  (" + size + ")"
+                    + (!string.Equals(Path.GetDirectoryName(saved), wanted.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase) ? "  ※ " + wanted + " には書けなかったため" : "")
+                : "スナップショットを保存できませんでした。");
+            Notice(saved != null ? "📷 保存したよ" : "保存できませんでした");
+        }
+
+        private static byte[] EncodePng(BitmapSource image)
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using (var memory = new MemoryStream())
+            {
+                encoder.Save(memory);
+                return memory.ToArray();
+            }
+        }
+
+        /// <summary>PNGを wanted に書く。書けないとき(読み取り専用・つながっていないドライブなど)は、ピクチャ\MoviePlayer に書く。どちらもだめなら null</summary>
+        private static string WriteSnapshot(byte[] png, string name, string wanted)
+        {
+            foreach (string folder in new[] { wanted, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), _appName) })
             {
                 try
                 {
                     Directory.CreateDirectory(folder);
                     string path = UniquePath(Path.Combine(folder, name));
                     File.WriteAllBytes(path, png);
-                    saved = path;
-                    break;
+                    return path;
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException)
                 {
-                    // 動画のフォルダに書けないとき(読み取り専用など)は、ピクチャ\MoviePlayer に保存する
+                    // 次の候補へ
                 }
             }
-            SetStatus(saved != null
-                ? "キャプチャを保存したよ: " + saved + "  (" + width + "x" + height + ")"
-                : "キャプチャを保存できませんでした。");
+            return null;
+        }
+
+        /// <summary>
+        /// MediaElementで再生している間に、いま映っている絵を動画そのままの大きさで写し取る(再生は止めない)。
+        /// MediaElementで再生していないときは null
+        /// </summary>
+        private BitmapSource CapturePlayingImage()
+        {
+            if (!_mediaPlaying || VideoMedia.Opacity == 0)
+            {
+                return null;
+            }
+            var visual = new DrawingVisual();
+            using (DrawingContext context = visual.RenderOpen())
+            {
+                context.DrawRectangle(new VisualBrush(VideoMedia) { Stretch = Stretch.Fill }, null, new Rect(0, 0, _source.Width, _source.Height));
+            }
+            var target = new RenderTargetBitmap(_source.Width, _source.Height, 96, 96, PixelFormats.Pbgra32);
+            target.Render(visual);
+            var image = new FormatConvertedBitmap(target, PixelFormats.Bgr24, null, 0);
+            image.Freeze();
+            return image;
         }
 
         // 同じ名前があれば上書きせず、_2 _3 … を付ける
@@ -881,14 +1255,17 @@ namespace MoviePlayer
             {
                 return;
             }
-            BitmapSource image = null;
-            _source.UseFrame(_source.Current, frame =>
+            BitmapSource image = CapturePlayingImage();
+            if (image == null)
             {
-                int stride = (int)frame.Step();
-                image = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null,
-                    frame.Data, stride * frame.Height, stride);
-                image.Freeze();
-            });
+                _source.UseFrame(_source.Current, frame =>
+                {
+                    int stride = (int)frame.Step();
+                    image = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null,
+                        frame.Data, stride * frame.Height, stride);
+                    image.Freeze();
+                });
+            }
             if (image == null)
             {
                 return;
@@ -897,6 +1274,7 @@ namespace MoviePlayer
             {
                 Clipboard.SetImage(image);
                 SetStatus("クリップボードにコピーしたよ(" + image.PixelWidth + "x" + image.PixelHeight + ")");
+                Notice("コピーしたよ");
             }
             catch (System.Runtime.InteropServices.COMException)
             {
@@ -911,19 +1289,10 @@ namespace MoviePlayer
             CompositionTarget.Rendering -= OnRendering;
             _playing = false;
             Mouse.OverrideCursor = null;
-            try
-            {
-                _settings.Loop = LoopCheck.IsChecked == true;
-                _settings.Save(SettingsPath);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                // 設定が保存できなくても終了は妨げない
-            }
+            SaveSettings();
             _mediaPlaying = false;
             VideoMedia.Close();
-            _audio?.Dispose();
-            _audio = null;
+            CloseAudio();
             _source?.Dispose();
             _source = null;
         }

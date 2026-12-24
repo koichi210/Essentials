@@ -1,8 +1,8 @@
 <Window x:Class="MoviePlayer.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MoviePlayer" Height="560" Width="860" MinWidth="560" MinHeight="240"
-        Language="ja-JP" AllowDrop="True" Background="#FF101010"
+        Title="MoviePlayer" Icon="MoviePlayer.ico" Height="560" Width="860" MinWidth="560" MinHeight="240"
+        Language="ja-JP" AllowDrop="True" InputMethod.IsInputMethodEnabled="False" Background="#FF101010"
         PreviewKeyDown="Window_PreviewKeyDown" PreviewMouseWheel="Window_PreviewMouseWheel"
         PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop"
         MouseMove="Window_MouseMove" Closing="Window_Closing">
@@ -22,7 +22,12 @@
                               MediaOpened="VideoMedia_MediaOpened" MediaFailed="VideoMedia_MediaFailed" MediaEnded="VideoMedia_MediaEnded" />
                 <TextBlock x:Name="HintText" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray"
                            FontSize="16" TextAlignment="Center"
-                           Text="動画ファイルをここにドラッグ＆ドロップ&#x0a;または「開く…」(Ctrl+O)" />
+                           Text="動画ファイルをここにドラッグ＆ドロップ&#x0a;または「開く…」" />
+                <!-- 音量や速度を変えたときに、少しの間だけ出す表示(全画面でも分かるように映像に重ねる) -->
+                <Border x:Name="NoticePanel" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Padding="12,6" CornerRadius="6"
+                        Background="#B0000000" Visibility="Collapsed" IsHitTestVisible="False">
+                    <TextBlock x:Name="NoticeText" Foreground="White" FontSize="20" />
+                </Border>
             </Grid>
         </Border>
 
@@ -34,31 +39,32 @@
                 <DockPanel Margin="0,4,0,0">
                     <TextBlock x:Name="InfoText" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#FFDDDDDD"
                                FontFamily="Consolas" TextAlignment="Right" Margin="12,0,0,0" Text="--" />
+                    <!-- 余白は右側だけに付ける(折り返したときに、2段目の左端がそろうように) -->
                     <WrapPanel>
-                        <Button Content="開く…" Padding="10,2" Focusable="False" Click="OpenButton_Click" ToolTip="動画を開く(Ctrl+O)。ドラッグ＆ドロップでも開けます" />
-                        <Button x:Name="ReverseButton" Content="◀ 逆再生" Padding="10,2" Margin="12,0,0,0" Focusable="False" Click="ReverseButton_Click" ToolTip="逆再生/停止(Rキー)" />
-                        <Button x:Name="PrevButton" Content="◀| 1コマ戻る" Padding="10,2" Margin="4,0,0,0" Focusable="False" Click="PrevButton_Click" ToolTip="1フレーム戻る(←キー。Shift+←で10フレーム)" />
-                        <Button x:Name="PlayButton" Content="▶ 再生" Padding="14,2" Margin="4,0,0,0" Focusable="False" FontWeight="Bold" Click="PlayButton_Click" ToolTip="再生/停止(スペースキー)" />
-                        <Button x:Name="NextButton" Content="1コマ進む |▶" Padding="10,2" Margin="4,0,0,0" Focusable="False" Click="NextButton_Click" ToolTip="1フレーム進む(→キー。Shift+→で10フレーム)" />
-                        <CheckBox x:Name="LoopCheck" Content="ループ" Foreground="#FFDDDDDD" VerticalAlignment="Center" Margin="12,0,0,0" Focusable="False"
-                                  ToolTip="最後まで行ったら最初から繰り返す(Lキー)。逆再生では最初まで行ったら最後から繰り返す" />
-                        <TextBlock Text="速度" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="#FFDDDDDD" />
-                        <ComboBox x:Name="SpeedCombo" Width="70" Focusable="False" SelectionChanged="SpeedCombo_SelectionChanged" ToolTip="再生速度(↑↓キー)" />
-                        <TextBlock Text="音量" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="#FFDDDDDD" />
-                        <Slider x:Name="VolumeSlider" Width="70" Minimum="0" Maximum="100" Value="80" VerticalAlignment="Center" Focusable="False"
-                                IsMoveToPointEnabled="True" ValueChanged="VolumeSlider_ValueChanged" ToolTip="音量" />
-                        <CheckBox x:Name="MuteCheck" Content="ミュート" Foreground="#FFDDDDDD" VerticalAlignment="Center" Margin="6,0,0,0" Focusable="False"
-                                  Checked="MuteCheck_Changed" Unchecked="MuteCheck_Changed" ToolTip="音を消す(Mキー)" />
-                        <Button Content="50%" Padding="8,2" Margin="12,0,0,0" Focusable="False" Click="ScaleButton_Click" Tag="0.5" ToolTip="ウィンドウを動画の0.5倍の大きさにする(5キー)" />
-                        <Button Content="100%" Padding="8,2" Margin="4,0,0,0" Focusable="False" Click="ScaleButton_Click" Tag="1" ToolTip="ウィンドウを動画の等倍にする(1キー)" />
-                        <Button Content="200%" Padding="8,2" Margin="4,0,0,0" Focusable="False" Click="ScaleButton_Click" Tag="2" ToolTip="ウィンドウを動画の2倍にする(2キー)。Ctrl+ホイールで少しずつ拡大縮小" />
-                        <Button Content="全画面" Padding="10,2" Margin="4,0,0,0" Focusable="False" Click="FullscreenButton_Click" ToolTip="全画面表示(Fキー / ダブルクリック。Escで戻る)" />
-                        <Button Content="📷 キャプチャ" Padding="10,2" Margin="12,0,0,0" Focusable="False" Click="CaptureButton_Click"
-                                ToolTip="いま映っているフレームを、元の画角(表示の大きさではなく動画そのままの大きさ)のPNGで保存(Cキー)。Ctrl+Cでクリップボードへ" />
+                        <Button x:Name="OpenButton" Content="開く…" Margin="0,0,12,0" Padding="10,2" Focusable="False" Click="OpenButton_Click" />
+                        <Button x:Name="ReverseButton" Content="◀ 逆再生" Margin="0,0,4,0" Padding="10,2" Focusable="False" Click="ReverseButton_Click" />
+                        <Button x:Name="PrevButton" Content="◀| 1コマ戻る" Margin="0,0,4,0" Padding="10,2" Focusable="False" Click="PrevButton_Click" />
+                        <Button x:Name="PlayButton" Content="▶ 再生" Margin="0,0,4,0" Padding="14,2" Focusable="False" FontWeight="Bold" Click="PlayButton_Click" />
+                        <Button x:Name="NextButton" Content="1コマ進む |▶" Margin="0,0,12,0" Padding="10,2" Focusable="False" Click="NextButton_Click" />
+                        <CheckBox x:Name="LoopCheck" Content="ループ" Margin="0,0,12,0" Foreground="#FFDDDDDD" VerticalAlignment="Center" Focusable="False" />
+                        <TextBlock Text="速度" Margin="0,0,4,0" VerticalAlignment="Center" Foreground="#FFDDDDDD" />
+                        <!-- 一覧にない速さ(1.3x など)も出せるよう、文字の欄つきにしている(手入力はできない) -->
+                        <ComboBox x:Name="SpeedCombo" Margin="0,0,12,0" Width="70" Focusable="False" IsEditable="True" IsReadOnly="True" SelectionChanged="SpeedCombo_SelectionChanged" />
+                        <TextBlock Text="音量" Margin="0,0,4,0" VerticalAlignment="Center" Foreground="#FFDDDDDD" />
+                        <Slider x:Name="VolumeSlider" Width="100" Minimum="0" Maximum="200" Value="80" VerticalAlignment="Center" Focusable="False"
+                                IsMoveToPointEnabled="True" ValueChanged="VolumeSlider_ValueChanged" />
+                        <TextBlock x:Name="VolumeText" Margin="0,0,6,0" Width="38" TextAlignment="Right" VerticalAlignment="Center" Foreground="#FFDDDDDD" Text="80%" />
+                        <CheckBox x:Name="MuteCheck" Content="ミュート" Margin="0,0,12,0" Foreground="#FFDDDDDD" VerticalAlignment="Center" Focusable="False"
+                                  Checked="MuteCheck_Changed" Unchecked="MuteCheck_Changed" />
+                        <Button x:Name="Scale50Button" Content="50%" Margin="0,0,4,0" Padding="8,2" Focusable="False" Click="ScaleButton_Click" Tag="0.5" />
+                        <Button x:Name="Scale100Button" Content="100%" Margin="0,0,4,0" Padding="8,2" Focusable="False" Click="ScaleButton_Click" Tag="1" />
+                        <Button x:Name="Scale200Button" Content="200%" Margin="0,0,4,0" Padding="8,2" Focusable="False" Click="ScaleButton_Click" Tag="2" />
+                        <Button x:Name="FullscreenButton" Content="全画面" Margin="0,0,12,0" Padding="10,2" Focusable="False" Click="FullscreenButton_Click" />
+                        <Button x:Name="CaptureButton" Content="📷 キャプチャ" Margin="0,0,4,0" Padding="10,2" Focusable="False" Click="CaptureButton_Click" />
+                        <Button x:Name="SettingsButton" Content="⚙ 設定" Padding="10,2" Focusable="False" Click="SettingsButton_Click" />
                     </WrapPanel>
                 </DockPanel>
-                <TextBlock x:Name="StatusText" Margin="0,4,0,0" Foreground="Gray" TextTrimming="CharacterEllipsis"
-                           Text="←→:コマ送り  Shift+←→:10コマ  スペース:再生/停止  R:逆再生  L:ループ  M:ミュート  F:全画面  C:キャプチャ  1/2/5:ウィンドウ倍率  ↑↓:速度(音は等速のときだけ)" />
+                <TextBlock x:Name="StatusText" Margin="0,4,0,0" Foreground="Gray" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Border>
     </Grid>

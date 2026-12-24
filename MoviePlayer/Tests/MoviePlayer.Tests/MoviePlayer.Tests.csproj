@@ -16,6 +16,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\MoviePlayer\MoviePlayer.csproj" />
+    <!-- ホットキーのテストで、キーの種類(System.Windows.Input)を使う -->
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
   </ItemGroup>
 
 </Project>

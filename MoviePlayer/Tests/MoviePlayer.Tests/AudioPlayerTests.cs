@@ -56,13 +56,53 @@ namespace MoviePlayer.Tests
                     Assert.Inconclusive("音声デバイスがない環境");
                 }
                 audio.Volume = 0f;
-                audio.Start(2.0);
+                audio.Start(2.0, 1.0, false);
                 Thread.Sleep(600);
                 Assert.IsTrue(audio.IsPlaying);
                 double played = audio.PlayedSeconds;
                 Assert.IsTrue(played > 2.3 && played < 2.9, "PlayedSeconds=" + played);
                 audio.Stop();
                 Assert.IsFalse(audio.IsPlaying);
+            }
+        }
+
+        [TestMethod]
+        public void 倍速で鳴らすと再生位置もその速さで進む()
+        {
+            using (AudioPlayer audio = AudioPlayer.TryOpen(MakeWav(5)))
+            {
+                if (audio == null)
+                {
+                    Assert.Inconclusive("音声デバイスがない環境");
+                }
+                audio.Volume = 0f;
+                audio.Start(0.5, 2.0, false);
+                Thread.Sleep(700);
+                double played = audio.PlayedSeconds;
+                Assert.IsTrue(played > 1.3 && played < 2.1, "PlayedSeconds=" + played);
+            }
+        }
+
+        [TestMethod]
+        public void 鳴らしている途中で位置を変えても続けて鳴り_最後まで行ったら終わる()
+        {
+            using (AudioPlayer audio = AudioPlayer.TryOpen(MakeWav(5)))
+            {
+                if (audio == null)
+                {
+                    Assert.Inconclusive("音声デバイスがない環境");
+                }
+                audio.Volume = 0f;
+                audio.Start(0, 1.0, true);
+                Thread.Sleep(400);
+                // 動いている映像に合わせるとき: 聞こえている位置が、頼んだ時刻とほぼ同じになる
+                audio.Start(4.0, 1.0, true);
+                Assert.AreEqual(4.0, audio.PlayedSeconds, 0.05);
+                Assert.IsTrue(audio.IsPlaying);
+                Thread.Sleep(1600);
+                Assert.IsFalse(audio.IsPlaying, "最後まで行ったのに終わらない PlayedSeconds=" + audio.PlayedSeconds);
+                audio.Start(1.0, 1.0, true);
+                Assert.IsTrue(audio.IsPlaying);
             }
         }
     }
