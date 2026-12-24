@@ -1,7 +1,7 @@
 <Window x:Class="StepCounter.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="StepCounter(ソースコードのステップ数カウンタ)" Width="780" Height="760" MinWidth="640" MinHeight="560"
+        Title="StepCounter(ソースコードのステップ数カウンタ)" Icon="StepCounter.ico" Width="780" Height="760" MinWidth="640" MinHeight="560"
         Language="ja-JP" AllowDrop="True" WindowStartupLocation="CenterScreen"
         PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop" Closing="Window_Closing">
     <Grid Margin="10">

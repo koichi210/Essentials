@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Othello.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Othello"
+        Title="Othello" Icon="Othello.ico"
         SizeToContent="WidthAndHeight" UseLayoutRounding="True">
     <DockPanel x:Name="rootPanel">
         <!-- WPFのMenuは横幅が足りないと折り返す(WinForms版MenuStripははみ出た項目が隠れる)。

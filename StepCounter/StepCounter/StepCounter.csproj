@@ -13,12 +13,17 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
     <!-- 小さな画面アプリなので、裏で GC するためのスレッドと作業用メモリは持たない -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ApplicationIcon>StepCounter.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\..\_Common\StcWpfExceptionGuard.cs" Link="_Common\StcWpfExceptionGuard.cs" />
     <Compile Include="..\..\_Common\Wpf\WpfDarkTheme.cs" Link="_Common\WpfDarkTheme.cs" />
     <Compile Include="..\..\_Common\UserDataLocation.cs" Link="_Common\UserDataLocation.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 画面の左上・タスクバーのアイコン(exeのアイコンは ApplicationIcon) -->
+    <Resource Include="StepCounter.ico" />
   </ItemGroup>
 
 </Project>
