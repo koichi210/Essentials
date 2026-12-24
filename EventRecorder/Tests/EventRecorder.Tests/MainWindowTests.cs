@@ -499,6 +499,31 @@ namespace EventRecorder.Tests
         }
 
         [TestMethod]
+        public void 前回選んでいたプロファイルが次の起動で選ばれて読み込まれる()
+        {
+            StaRunner.Run(() =>
+            {
+                _temp.Write("a.json", "{ \"LoopCount\": \"2\" }");
+                _temp.Write("b.json", "{ \"LoopCount\": \"5\" }");
+
+                MainWindow first = new MainWindow(_temp.Path);
+                Assert.AreEqual("a.json", first.comboBox_Profile.SelectedItem, "初回は一覧の先頭");
+                first.comboBox_Profile.SelectedItem = "b.json";
+                Assert.IsTrue(first.SaveAppSettings());
+
+                MainWindow second = new MainWindow(_temp.Path);
+                Assert.AreEqual("b.json", second.comboBox_Profile.SelectedItem);
+                Assert.AreEqual("5", second.textBox_Loop.Text, "選ばれるだけでなく、中身も読み込まれる");
+
+                // 前回のプロファイルがもう無ければ、一覧の先頭にする
+                _temp.Write("EventRecorder.json", "{ \"LastProfile\": \"gone.json\" }");
+                MainWindow third = new MainWindow(_temp.Path);
+                Assert.AreEqual("a.json", third.comboBox_Profile.SelectedItem);
+                Assert.AreEqual("2", third.textBox_Loop.Text);
+            });
+        }
+
+        [TestMethod]
         public void プレイリスト再生で読めないファイルの時は前の記録データを残さない()
         {
             StaRunner.Run(() =>

@@ -15,5 +15,8 @@ namespace EventRecorder
         // 記録/再生の切り替えホットキー([[HotkeyDefaults.cs]]参照)
         public System.Windows.Forms.Keys RecordHotkey { get; set; }
         public System.Windows.Forms.Keys PlayHotkey { get; set; }
+
+        // 最後に選んでいたプロファイル(データフォルダからの相対パス)。次の起動時に、これを選んだ状態にする
+        public string LastProfile { get; set; }
     }
 }

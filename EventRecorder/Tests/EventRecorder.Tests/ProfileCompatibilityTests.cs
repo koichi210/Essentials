@@ -211,7 +211,8 @@ namespace EventRecorder.Tests
 
                 JObject json = JObject.Parse(File.ReadAllText(temp.Combine("EventRecorder.json")));
                 CollectionAssert.AreEquivalent(
-                    new[] { "Width", "Height", "SplitterDistance", "RecordHotkey", "PlayHotkey" },
+                    // LastProfile はWPF版だけの項目(WinForms版は知らない項目を読み飛ばす)
+                    new[] { "Width", "Height", "SplitterDistance", "RecordHotkey", "PlayHotkey", "LastProfile" },
                     json.Properties().Select(p => p.Name).ToArray());
                 Assert.AreEqual(700, (int)json["Width"]);
                 Assert.AreEqual(520, (int)json["Height"]);

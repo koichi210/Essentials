@@ -174,9 +174,9 @@ namespace EventRecorder
         // _userDataFolder配下の内容を画面へ読み込む。起動時と、データ保存先を変更した直後(再起動なし)の両方から呼ばれる
         private void LoadUserDataFolderContents()
         {
-            // _userDataFolder配下のプロファイル一覧をコンボボックスに表示する。一覧の先頭が選ばれ、
-            // そのまま読み込まれる(=起動時は一覧の先頭を読み込む。WinForms版と同じ)
-            UpdateProfileListAll("");
+            // _userDataFolder配下のプロファイル一覧をコンボボックスに表示する。前回選んでいたプロファイル
+            // (初回や、もう無い時は一覧の先頭)が選ばれ、そのまま読み込まれる
+            UpdateProfileListAll(_lastProfile);
 
             // プレイリストの設定ファイル列は、comboBox_Profileと全く同じ一覧を表示する
             SyncPlaylistFileItems();
@@ -206,6 +206,9 @@ namespace EventRecorder
         private void ReloadUserDataFolder(String newFolder)
         {
             _userDataFolder = newFolder;
+
+            // プロファイルごと引っ越した時に、同じプロファイルを選んだままにする(新しい保存先に記録があれば、LoadAppSettingsでそちらになる)
+            _lastProfile = Convert.ToString(comboBox_Profile.SelectedItem);
 
             // 新しい保存先にEventRecorder.jsonが無ければ既定のホットキーに戻す(再起動した時と同じ)
             _hotkeyToggleRecord = HotkeyDefaults.Record;
@@ -804,6 +807,9 @@ namespace EventRecorder
         // アプリ本体の設定をまとめて保存するファイル名(WinForms版と同じ)。プロファイル一覧には出さない
         private const String _appSettingsFileName = "EventRecorder.json";
 
+        // 前回選んでいたプロファイル(_userDataFolderからの相対パス)。無ければ空
+        private String _lastProfile = "";
+
         // _userDataFolder直下にプロファイルと混在して置かれる、アプリ自体の設定ファイルかどうか
         private static Boolean IsNonProfileSettingFile(String filePath)
         {
@@ -812,7 +818,7 @@ namespace EventRecorder
 
         // 起動時、前回終了時のウィンドウサイズ+境界線位置+ホットキーを復元する。保存ファイルが
         // 無い/壊れている場合は何もしない(XAML既定のサイズ・境界線位置、HotkeyDefaultsのままで動く)。
-        // applyWindowLayoutがfalseの時はホットキーだけ復元する(保存先変更後の読み直し用)
+        // applyWindowLayoutがfalseの時はホットキーと最後のプロファイルだけ復元する(保存先変更後の読み直し用)
         private void LoadAppSettings(Boolean applyWindowLayout = true)
         {
             AppSettings settings = JsonFileStorage.Load<AppSettings>(Path.Combine(_userDataFolder, _appSettingsFileName));
@@ -842,9 +848,14 @@ namespace EventRecorder
             {
                 _hotkeyTogglePlay = settings.PlayHotkey;
             }
+
+            if (!String.IsNullOrEmpty(settings.LastProfile))
+            {
+                _lastProfile = settings.LastProfile;
+            }
         }
 
-        // ウィンドウサイズ+境界線位置+ホットキーをまとめて保存する。終了時と、キーバインド設定画面で「保存」した直後の両方から呼ばれる。
+        // ウィンドウサイズ+境界線位置+ホットキー+選んでいるプロファイルをまとめて保存する。終了時と、キーバインド設定画面で「保存」した直後の両方から呼ばれる。
         // 終了処理中は落としたくないので失敗は握りつぶしてfalseを返す(設定画面からの保存では呼び出し側が失敗を知らせる)
         internal Boolean SaveAppSettings()
         {
@@ -870,6 +881,7 @@ namespace EventRecorder
                 SplitterDistance = splitterDistance,
                 RecordHotkey = _hotkeyToggleRecord,
                 PlayHotkey = _hotkeyTogglePlay,
+                LastProfile = Convert.ToString(comboBox_Profile.SelectedItem),
             };
 
             try
