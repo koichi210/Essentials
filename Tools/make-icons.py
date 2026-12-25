@@ -257,12 +257,30 @@ def blur_paint():
     return img
 
 
+def login_history():
+    img = tile((90, 170, 160), (24, 96, 110))
+
+    def person(d):
+        d.ellipse((300, 130, 580, 410), fill=WHITE)
+        d.pieslice((150, 450, 730, 1130), 180, 360, fill=WHITE)
+        d.rectangle((150, 780, 730, 800), fill=WHITE)
+    layer(img, person)
+
+    def clock(d):
+        d.ellipse((520, 500, 920, 900), fill=(255, 206, 84, 255))
+        d.ellipse((566, 546, 874, 854), fill=WHITE)
+        line(d, [(720, 604), (720, 704), (796, 744)], 40, (44, 60, 84, 255))
+    layer(img, clock)
+    return img
+
+
 ICONS = {
     "MoviePlayer": movie_player,
     "DuplicateFinder": duplicate_finder,
     "HeifToPng": heif_to_png,
     "Launcher": launcher,
     "LightLauncher": light_launcher,
+    "LoginHistory": login_history,
     "Othello": othello,
     "StepCounter": step_counter,
     "ClaudeOffice": claude_office,
