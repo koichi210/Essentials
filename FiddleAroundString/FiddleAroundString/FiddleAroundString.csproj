@@ -72,6 +72,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="DryRunWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="ToyingDataView.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -108,6 +112,11 @@
       <DependentUpon>TrimHtmlDataView.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="DryRunWindow.xaml.cs">
+      <DependentUpon>DryRunWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="FileChange.cs" />
     <Compile Include="ToyingFileLogic.cs" />
     <Compile Include="ToyingDataLogic.cs" />
     <Compile Include="TrimFileDataLogic.cs" />

@@ -1,71 +1,126 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using StandardTemplate;
 
 namespace FiddleAroundString
 {
     /// <summary>
-    /// 旧TrimFileData・旧TrimHtmlDataで保存していた設定(JSONプロファイル)を、FiddleAroundStringの各タブの設定フォルダへ
-    /// 初回起動のときだけコピーする。
+    /// タブ別に分かれていた頃の設定(ファイル抽出・HTML抽出)を、全タブ共通の形式にして取り込む。
     ///
-    /// ・コピー元は旧アプリの既定の保存先(%LOCALAPPDATA%\TrimFileData\ と %LOCALAPPDATA%\TrimHtmlData\)だけを見る。
-    ///   旧アプリで「データ保存先を変更」して別の場所にしていた場合は見つけられないので、手でコピーしてもらう
-    ///   (旧アプリのexeの横の DataFolder.txt の1行目が保存先)。
-    /// ・保存キーは旧アプリと同じなので、コピーしたファイルはそのまま読める。
-    /// ・コピーするのはタブの設定フォルダがまだ無いとき(=そのタブを初めて使うとき)だけ。2回目以降は何もしない。
-    /// ・コピー(移動ではない)なので、旧アプリ側のファイルはそのまま残り、旧アプリも今まで通り使える。
-    /// ・旧XML(*.xml)はWPF版では読めないのでコピーしない(JSONへの移行はWinForms版の起動時に済んでいる前提)。
+    /// ・取り込むのは、データ保存先の直下に設定(*.json)がまだ1つも無いときだけ。
+    /// ・読む場所はタブごとに、データ保存先の「TrimFileData」「TrimHtmlData」フォルダ。そこに無ければ
+    ///   旧アプリの既定の保存先(%LOCALAPPDATA%\TrimFileData\ と %LOCALAPPDATA%\TrimHtmlData\)。
+    /// ・キーの「Common|」をタブ名に置き換える。2つのタブの既定の設定は FiddleAroundString.json の1つにまとめ、
+    ///   名前を付けた設定は同じ相対パスで作る(両方のタブに同じ名前があれば、それもまとめる)。
+    /// ・元のファイルは読むだけで、消したり書き換えたりしない。
     /// </summary>
     internal static class LegacySettingImporter
     {
+        public const String TrimFileDataSection = "TrimFileData";
+        public const String TrimHtmlDataSection = "TrimHtmlData";
+
+        private const String _oldSection = "Common";
+
         // 旧アプリの既定の保存先(%LOCALAPPDATA%\<旧アプリ名>)
         public static String GetLegacyDefaultFolder(String legacyAppName)
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), legacyAppName);
         }
 
-        // newFolderがまだ無く、legacyFolderがあるときだけ、legacyFolder配下(サブフォルダも)の*.jsonを
-        // 同じフォルダ構成のままnewFolderへコピーする。コピーした件数を返す(何もしなかったら0)。
-        // コピーに失敗したファイルは飛ばす(起動を止めない)
-        public static int ImportIfFirstRun(String legacyFolder, String newFolder)
+        // プロファイル一覧の名前(データ保存先からの相対パス)が、タブ別フォルダの中のものか
+        public static Boolean IsTabFolderProfile(String profileName)
+        {
+            return profileName.StartsWith(TrimFileDataSection + "\\", StringComparison.OrdinalIgnoreCase)
+                || profileName.StartsWith(TrimHtmlDataSection + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // getOldAppFolderは旧アプリの保存先を返す処理(nullなら旧アプリの保存先は見ない)。作った設定ファイルの数を返す
+        public static int ImportIfNoSettings(String dataFolder, Func<String, String> getOldAppFolder)
         {
             try
             {
-                if (Directory.Exists(newFolder) || !Directory.Exists(legacyFolder))
+                if (Directory.Exists(dataFolder) && GetJsonFiles(dataFolder, SearchOption.TopDirectoryOnly).Length > 0)
                 {
                     return 0;
                 }
 
-                String[] sourceFiles = Directory.GetFiles(legacyFolder, "*.json", SearchOption.AllDirectories);
-                Directory.CreateDirectory(newFolder);
-
-                int prefixLength = Path.GetFullPath(legacyFolder).TrimEnd('\\').Length + 1;
-                int copied = 0;
-                foreach (String sourcePath in sourceFiles)
+                // 作る設定ファイル(相対パス) → 中身
+                var profiles = new Dictionary<String, GenericProfile>(StringComparer.OrdinalIgnoreCase);
+                foreach (String section in new[] { TrimFileDataSection, TrimHtmlDataSection })
                 {
-                    // 検索パターン"*.json"は".jsonx"のような長い拡張子にも一致することがあるので、拡張子は自分で確かめる
-                    if (!Path.GetExtension(sourcePath).Equals(".json", StringComparison.OrdinalIgnoreCase))
+                    String folder = Path.Combine(dataFolder, section);
+                    if ((!Directory.Exists(folder) || GetJsonFiles(folder, SearchOption.AllDirectories).Length == 0) && getOldAppFolder != null)
+                    {
+                        folder = getOldAppFolder(section);
+                    }
+                    if (Directory.Exists(folder))
+                    {
+                        AddProfiles(profiles, folder, section);
+                    }
+                }
+
+                foreach (KeyValuePair<String, GenericProfile> profile in profiles)
+                {
+                    String path = Path.Combine(dataFolder, profile.Key);
+                    if (File.Exists(path))
                     {
                         continue;
                     }
-
-                    String relativePath = Path.GetFullPath(sourcePath).Substring(prefixLength);
-                    String destPath = Path.Combine(newFolder, relativePath);
-                    try
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(destPath));
-                        File.Copy(sourcePath, destPath, false);
-                        copied++;
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                    {
-                        // 1件コピーできなくても残りは続ける
-                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    JsonFileStorage.Save(path, profile.Value);
                 }
-                return copied;
+                return profiles.Count;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
             {
+                // 取り込めなくても起動は止めない
                 return 0;
+            }
+        }
+
+        // 検索パターン"*.json"は".jsonx"のような長い拡張子にも一致することがあるので、拡張子は自分で確かめる
+        private static String[] GetJsonFiles(String folder, SearchOption option)
+        {
+            return Directory.GetFiles(folder, "*.json", option)
+                .Where(path => Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        }
+
+        private static void AddProfiles(Dictionary<String, GenericProfile> profiles, String folder, String section)
+        {
+            int prefixLength = Path.GetFullPath(folder).TrimEnd('\\').Length + 1;
+            foreach (String sourcePath in GetJsonFiles(folder, SearchOption.AllDirectories))
+            {
+                GenericProfile source = JsonFileStorage.Load<GenericProfile>(sourcePath);
+                if (source == null)
+                {
+                    continue;
+                }
+
+                String name = Path.GetFullPath(sourcePath).Substring(prefixLength);
+                // タブの既定の設定(TrimFileData.json等)は、アプリの既定の設定にする
+                if (name.Equals(section + ".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    name = MainWindow.SettingFileName;
+                }
+
+                GenericProfile destination;
+                if (!profiles.TryGetValue(name, out destination))
+                {
+                    destination = new GenericProfile();
+                    profiles.Add(name, destination);
+                }
+
+                String oldPrefix = GenericProfile.MakeKey(_oldSection, "");
+                foreach (KeyValuePair<String, String> value in source.Values)
+                {
+                    if (value.Key.StartsWith(oldPrefix, StringComparison.Ordinal))
+                    {
+                        destination.Values[GenericProfile.MakeKey(section, value.Key.Substring(oldPrefix.Length))] = value.Value;
+                    }
+                }
             }
         }
     }

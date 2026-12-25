@@ -3,17 +3,22 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:FiddleAroundString"
         Title="FiddleAroundString" Icon="FiddleAroundString.ico"
-        Width="830" Height="540" MinWidth="815" MinHeight="440">
+        Width="830" Height="560" MinWidth="815" MinHeight="465">
     <!-- 旧ToyingFile・ToyingData・TrimFileData・TrimHtmlDataの4本を1つにまとめ、タブで切り替える。
-         各タブの中身は旧アプリの画面をそのままUserControlにしたもの -->
-    <TabControl x:Name="tabControl_Menu" Margin="4" SelectedIndex="0">
+         各タブの中身は旧アプリの画面をUserControlにしたもの。設定の読み込み/保存は、4タブ分まとめて下の1か所で行う -->
+    <Grid>
+    <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <TabControl Grid.Row="0" x:Name="tabControl_Menu" Margin="4" SelectedIndex="0">
         <TabItem x:Name="tabItem_ToyingFile" Header="ファイル加工"
-                 ToolTip="フォルダ内のファイルから、指定した文字(またはその文字を含む行)を削除する(旧ToyingFile)"
+                 ToolTip="フォルダ内のファイルから、指定した文字(またはその文字を含む行)を削除する。書き換える前に結果を確認できる(旧ToyingFile)"
                  ToolTipService.ShowDuration="15000">
             <local:ToyingFileView x:Name="toyingFileView" />
         </TabItem>
         <TabItem x:Name="tabItem_ToyingData" Header="データ加工"
-                 ToolTip="貼り付けた文字列の重複行を削除する/全角英数字・スペースを半角にする(旧ToyingData)"
+                 ToolTip="貼り付けた文字列の重複行を削除・確認する/全角英数字・スペースを半角にする(旧ToyingData)"
                  ToolTipService.ShowDuration="15000">
             <local:ToyingDataView x:Name="toyingDataView" />
         </TabItem>
@@ -28,4 +33,20 @@
             <local:TrimHtmlDataView x:Name="trimHtmlDataView" />
         </TabItem>
     </TabControl>
+
+    <!-- 設定の読み込み/保存(全タブ共通。保存先はデータ保存先の直下) -->
+    <Grid Grid.Row="1" Margin="19,2,19,10">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <ComboBox Grid.Column="0" x:Name="comboBox_LoadSetting" Margin="0,0,6,0" VerticalAlignment="Center"
+                  ToolTip="選ぶと保存済みの設定を読み込み、全タブの設定欄が置き換わる(データ加工の元データと、HTML抽出の取得元・取得値は変わらない)"
+                  ToolTipService.ShowDuration="15000"
+                  SelectionChanged="comboBox_LoadSetting_SelectionChanged" />
+        <Button Grid.Column="1" x:Name="button_SaveSetting" Content="設定保存" Width="75" Height="23"
+                ToolTip="全タブの設定をまとめて保存する" ToolTipService.ShowDuration="15000"
+                Click="button_SaveSetting_Click" />
+    </Grid>
+    </Grid>
 </Window>

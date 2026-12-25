@@ -27,6 +27,19 @@ namespace FiddleAroundString
             return charClass.Length > 0;
         }
 
+        /// <summary>
+        /// 2回以上出てくる行を「件数件&lt;TAB&gt;行」の形で返す(最初に出てきた順)。
+        /// 同じ行かどうかの判定は「重複を削除」と同じ(完全一致。大文字小文字・全角半角も区別する)。
+        /// </summary>
+        public static string[] FindDuplicates(string[] lines)
+        {
+            // GroupByは最初に出てきた順にグループを返す
+            return lines.GroupBy(line => line)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Count() + "件\t" + group.Key)
+                .ToArray();
+        }
+
         /// <summary>指定した正規表現の文字クラスに一致する文字を、全角→半角へ変換する。</summary>
         public static string[] ApplyWide2Narrow(string[] lines, string regexPattern)
         {

@@ -125,5 +125,39 @@ namespace FiddleAroundString.Tests
                 Assert.AreEqual(@"C:\a.txt" + Environment.NewLine + @"C:\b.txt", Find<TextBox>(window, "textBox_Source").Text);
             });
         }
+
+        [TestMethod]
+        public void 重複を確認すると2回以上ある行が件数付きで出る()
+        {
+            StaRunner.Run(() =>
+            {
+                ToyingDataView window = new ToyingDataView();
+                window.ClipboardWriter = text => true;
+                Find<TextBox>(window, "textBox_Source").Text = "b\na\r\nb\nc\na\nb\nA";
+                Find<RadioButton>(window, "radioButton_CheckDuplicate").IsChecked = true;
+
+                window.Execute();
+
+                Assert.AreEqual("3件\tb" + Environment.NewLine + "2件\ta", Find<TextBox>(window, "textBox_Dest").Text);
+                Assert.AreEqual("重複している行: 2 種類", Find<TextBlock>(window, "textBlock_Result").Text);
+            });
+        }
+
+        [TestMethod]
+        public void 重複が無ければそう表示してクリップボードは変えない()
+        {
+            StaRunner.Run(() =>
+            {
+                ToyingDataView window = new ToyingDataView();
+                window.ClipboardWriter = text => { Assert.Fail("コピーしない"); return true; };
+                Find<TextBox>(window, "textBox_Source").Text = "a\r\nb";
+                Find<RadioButton>(window, "radioButton_CheckDuplicate").IsChecked = true;
+
+                window.Execute();
+
+                Assert.AreEqual("", Find<TextBox>(window, "textBox_Dest").Text);
+                Assert.AreEqual("重複はありません", Find<TextBlock>(window, "textBlock_Result").Text);
+            });
+        }
     }
 }

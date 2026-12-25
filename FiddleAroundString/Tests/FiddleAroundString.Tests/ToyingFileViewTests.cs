@@ -60,6 +60,7 @@ namespace FiddleAroundString.Tests
                 Find<RadioButton>(window, "radioButton_DeleteString").IsChecked = true;
                 Find<CheckBox>(window, "checkBox_CaseSensitive").IsChecked = true;
 
+                window.ConfirmChanges = changes => true;
                 window.Execute();
             });
 
@@ -83,6 +84,7 @@ namespace FiddleAroundString.Tests
                 Find<RadioButton>(window, "radioButton_DeleteString").IsChecked = true;
                 Find<CheckBox>(window, "checkBox_CaseSensitive").IsChecked = true;
 
+                window.ConfirmChanges = changes => true;
                 window.Execute();
             });
 
@@ -106,6 +108,7 @@ namespace FiddleAroundString.Tests
                 Find<RadioButton>(window, "radioButton_DeleteString").IsChecked = true;
                 Find<CheckBox>(window, "checkBox_DeleteLine").IsChecked = true;
 
+                window.ConfirmChanges = changes => true;
                 window.Execute();
             });
 
@@ -131,6 +134,7 @@ namespace FiddleAroundString.Tests
                 Find<RadioButton>(window, "radioButton_DeleteString").IsChecked = true;
                 Find<CheckBox>(window, "checkBox_CaseSensitive").IsChecked = true;
 
+                window.ConfirmChanges = changes => true;
                 window.Execute();
             });
 
@@ -152,6 +156,7 @@ namespace FiddleAroundString.Tests
                 Find<TextBox>(window, "textBox_DeleteString").Text = "消す";
                 Find<RadioButton>(window, "radioButton_DeleteString").IsChecked = true;
 
+                window.ConfirmChanges = changes => true;
                 window.Execute();
             });
 
@@ -188,6 +193,7 @@ namespace FiddleAroundString.Tests
                 Find<TextBox>(window, "textBox_DeleteString").Text = "TARGET";
                 Find<CheckBox>(window, "checkBox_CaseSensitive").IsChecked = true;
 
+                window.ConfirmChanges = changes => true;
                 window.Execute();
             });
 
@@ -212,6 +218,98 @@ namespace FiddleAroundString.Tests
 
             Assert.AreEqual("", ToyingFileLogic.ReadAllTextDetect(Path.Combine(_tempDirectory, "none.txt"), out enc));
             Assert.AreEqual(932, enc.CodePage);
+        }
+
+        [TestMethod]
+        public void 確認でキャンセルするとファイルは書き換えない()
+        {
+            string filePath = Path.Combine(_tempDirectory, "a.txt");
+            File.WriteAllText(filePath, "x TARGET y");
+
+            StaRunner.Run(() =>
+            {
+                ToyingFileView window = new ToyingFileView();
+                Find<TextBox>(window, "textBox_Directory").Text = _tempDirectory;
+                Find<TextBox>(window, "textBox_DeleteString").Text = "TARGET";
+                window.ConfirmChanges = changes => false;
+
+                window.Execute();
+
+                StringAssert.StartsWith(Find<TextBlock>(window, "textBlock_Result").Text, "キャンセルしました");
+            });
+
+            Assert.AreEqual("x TARGET y", File.ReadAllText(filePath));
+        }
+
+        [TestMethod]
+        public void 確認には変わるファイルと行だけが出てその時点ではまだ書き換わっていない()
+        {
+            string filePath = Path.Combine(_tempDirectory, "a.txt");
+            string original = "keep\r\nx TARGET y\nkeep2\rTARGET";
+            File.WriteAllText(filePath, original);
+            File.WriteAllText(Path.Combine(_tempDirectory, "b.txt"), "nothing");
+
+            StaRunner.Run(() =>
+            {
+                ToyingFileView window = new ToyingFileView();
+                Find<TextBox>(window, "textBox_Directory").Text = _tempDirectory;
+                Find<TextBox>(window, "textBox_DeleteString").Text = "TARGET";
+                window.ConfirmChanges = changes =>
+                {
+                    Assert.AreEqual(1, changes.Count);
+                    Assert.AreEqual("a.txt（2行）", changes[0].Summary);
+                    Assert.AreEqual(2, changes[0].Lines[0].LineNumber);
+                    Assert.AreEqual("x TARGET y", changes[0].Lines[0].Before);
+                    Assert.AreEqual("x  y", changes[0].Lines[0].After);
+                    Assert.AreEqual(4, changes[0].Lines[1].LineNumber);
+                    Assert.AreEqual(original, File.ReadAllText(filePath), "確定するまで書き換えない");
+                    return true;
+                };
+
+                window.Execute();
+            });
+
+            Assert.AreEqual("keep\r\nx  y\nkeep2\r", File.ReadAllText(filePath));
+        }
+
+        [TestMethod]
+        public void 確認している間に変わったファイルは書き換えない()
+        {
+            string filePath = Path.Combine(_tempDirectory, "a.txt");
+            File.WriteAllText(filePath, "x TARGET y");
+
+            StaRunner.Run(() =>
+            {
+                ToyingFileView window = new ToyingFileView();
+                Find<TextBox>(window, "textBox_Directory").Text = _tempDirectory;
+                Find<TextBox>(window, "textBox_DeleteString").Text = "TARGET";
+                window.ConfirmChanges = changes =>
+                {
+                    File.WriteAllText(filePath, "別の所で書き換えた TARGET");
+                    return true;
+                };
+
+                window.Execute();
+
+                StringAssert.Contains(Find<TextBlock>(window, "textBlock_Result").Text, "確認後に内容が変わった");
+            });
+
+            Assert.AreEqual("別の所で書き換えた TARGET", File.ReadAllText(filePath));
+        }
+
+        [TestMethod]
+        public void 確認画面はファイルの一覧と行の前後を表示する()
+        {
+            StaRunner.Run(() =>
+            {
+                var change = new FileChange(@"C:\dummy\a.txt", "a.txt", new UTF8Encoding(false), "x TARGET", "x ");
+                var dialog = new DryRunWindow(new[] { change });
+
+                Assert.AreSame(change, dialog.listBox_Files.SelectedItem);
+                Assert.AreSame(change.Lines, dialog.dataGrid_Lines.ItemsSource);
+                StringAssert.StartsWith(dialog.textBlock_Summary.Text, "1 個のファイル、1 行が変わります");
+                dialog.Close();
+            });
         }
     }
 }

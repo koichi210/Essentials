@@ -18,22 +18,14 @@ namespace FiddleAroundString
     /// UserControlになったことで変えたのは次の3点だけ:
     /// ・取得中の表示(旧版はウィンドウのタイトルに直接書いていた)は ShowStatus で親(MainWindow)へ渡す
     /// ・ウィンドウが閉じられたこと(旧版はOnClosed)は、親から NotifyHostClosed で知らせてもらう
-    /// ・設定の保存先は、MainWindowが決めたデータ保存先の下の「TrimHtmlData」フォルダ(SetDataFolderで渡される)。
-    ///   保存キー・既定の設定ファイル名(TrimHtmlData.json)は旧TrimHtmlDataと同じなので、旧版のJSONプロファイルをそのまま読める
+    /// ・設定の保存/読み込みはMainWindowが全タブ分まとめて行う(RegisterSettingItemsで項目を登録する)
     /// </summary>
     public partial class TrimHtmlDataView : UserControl
     {
-        // 既定の設定ファイル名(旧TrimHtmlDataと同じ)
-        public const String SettingFileName = "TrimHtmlData.json";
-
-        // WinForms版は旧XML(*.xml)のプロファイルも一覧に出していたが、WpfSaveRestoreはXMLを読めないのでJSONだけにする
-        private static readonly String[] _profileExtensions = { "*.json" };
-
         // 「データ保存先を変更」で切り替わるので readonly にしない。SetDataFolderが呼ばれるまではnull
         private String _userDataFolder;
         private readonly StcUtils _util = new StcUtils();
         private readonly StcFileInputOutput _fio = new StcFileInputOutput();
-        internal WpfSaveRestore SaveRestore { get; } = new WpfSaveRestore();
 
         // デバッグモード中は、取得したHTMLと抽出結果をデータ保存先の debug フォルダへ連番ファイルで書き出す(WriteDebugFile)。
         // 画面の余白をダブルクリックするたびに切り替わる(WinForms版と同じ隠し機能)
@@ -59,11 +51,9 @@ namespace FiddleAroundString
             ShowStatus = status => { };
 
             InitializeComponent();
-
-            RegisterSettingItems();
         }
 
-        // テスト用に、データ保存先(このタブの設定フォルダ)を最初から渡せるようにしてある
+        // テスト用に、データ保存先を最初から渡せるようにしてある
         internal TrimHtmlDataView(String dataFolder) : this()
         {
             SetDataFolder(dataFolder);
@@ -83,44 +73,21 @@ namespace FiddleAroundString
             }
         }
 
-        // このタブの設定フォルダを決めて(無ければ作る)、既定の設定ファイルとプロファイル一覧を読み込み直す。
-        // 起動時と「データ保存先を変更」の後にMainWindowから呼ばれる
+        // データ保存先(デバッグ出力の書き出し先に使う)。起動時と「データ保存先を変更」の後にMainWindowから呼ばれる
         internal void SetDataFolder(String dataFolder)
         {
             _userDataFolder = dataFolder;
-            try
-            {
-                Directory.CreateDirectory(dataFolder);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                // 作れなくても起動はできるようにする(プロファイル一覧が空になるだけ。保存時にダイアログで場所を選べる)
-            }
-            LoadProfilesFromDataFolder();
         }
 
-        // 現在のデータ保存先から、既定の設定ファイルとプロファイル一覧を読み込む
-        private void LoadProfilesFromDataFolder()
+        // このタブの設定項目を登録する。
+        // 取得元(textBox_SourceList)・取得値(textBox_DestList)は毎回入れ替える「データ」で設定ではないので対象にしない
+        internal void RegisterSettingItems(WpfSaveRestore saveRestore)
         {
-            // 既定の設定ファイル(TrimHtmlData.json)を読む。無ければ既定値(空欄・チェック無し)
-            SaveRestore.LoadOrDefault(Path.Combine(_userDataFolder, SettingFileName));
-            // 保存先を切り替えたときに前の保存先の一覧が残らないよう、いったん空にしてから作り直す
-            comboBox_LoadSetting.Items.Clear();
-            // WinForms版と同じく既定の設定ファイルを選んだ状態にする(SelectionChangedでもう一度読み込まれる)
-            WpfProfile.UpdateProfileList(comboBox_LoadSetting, _profileExtensions, SettingFileName, _userDataFolder);
-        }
-
-        private void RegisterSettingItems()
-        {
-            // キーはWinForms版(SaveRestore.RegisterItem)と同じにすること。
-            // 「最初にヒットしたワードだけを抽出」はWinForms版でも保存対象外だったので、そのまま登録しない
-            // (足すとWinForms版との間で保存内容が食い違うため)。
-            // 取得元(textBox_SourceList)・取得値(textBox_DestList)は毎回入れ替える「データ」で設定ではないので、
-            // プロファイルの保存・読み込みの対象にしない(WinForms版も同時に外した)。
-            // 以前のプロファイルに残っているこの2項目の値は、読み込み時に無視される
-            SaveRestore.RegisterCtrl("Common", "textBox_SearchWord", textBox_SearchWord);
-            SaveRestore.RegisterCtrl("Common", "textBox_TrimLineNum", textBox_TrimLineNum);
-            SaveRestore.RegisterCtrl("Common", "checkBox_OrdinalCase", checkBox_OrdinalCase);
+            const String section = LegacySettingImporter.TrimHtmlDataSection;
+            saveRestore.RegisterCtrl(section, "textBox_SearchWord", textBox_SearchWord);
+            saveRestore.RegisterCtrl(section, "textBox_TrimLineNum", textBox_TrimLineNum);
+            saveRestore.RegisterCtrl(section, "checkBox_FirstWordOnly", checkBox_FirstWordOnly);
+            saveRestore.RegisterCtrl(section, "checkBox_OrdinalCase", checkBox_OrdinalCase);
         }
 
         private void layoutRoot_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -196,14 +163,11 @@ namespace FiddleAroundString
             Func<String, String> fetchHtmlSource = FetchHtmlSource;
 
             SetFetching(true);
-            progressBar_Fetch.Maximum = Math.Max(1, urls.Length);
-            progressBar_Fetch.Value = 0;
             for (int i = 0; i < urls.Length; i++)
             {
                 String url = urls[i];
                 destText.Append("◆").Append(url).Append(Environment.NewLine);
                 ShowStatus("HTML取得中 (" + (i + 1) + "/" + urls.Length + ")");
-                progressBar_Fetch.Value = i;
 
                 String htmlSource = "";
                 Boolean isFailed = false;
@@ -240,8 +204,6 @@ namespace FiddleAroundString
 
                 destText.Append(result);
             }
-            // 全件終わったらバーを満タンにする(次の実行の開始時に0へ戻す)
-            progressBar_Fetch.Value = progressBar_Fetch.Maximum;
             textBox_DestList.Text = destText.ToString();
             SetFetching(false);
 
@@ -293,21 +255,6 @@ namespace FiddleAroundString
                 client.Encoding = Encoding.UTF8;
                 return client.DownloadString(url);
             }
-        }
-
-        private void comboBox_LoadSetting_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            // SelectionChangedの時点ではTextがまだ古いので、SelectedItemから読む
-            if (comboBox_LoadSetting.SelectedItem == null || _userDataFolder == null)
-            {
-                return;
-            }
-            SaveRestore.Load(Path.Combine(_userDataFolder, comboBox_LoadSetting.SelectedItem.ToString()));
-        }
-
-        private void button_SaveSetting_Click(object sender, RoutedEventArgs e)
-        {
-            WpfProfile.SaveProfileWithDialog(_fio, comboBox_LoadSetting, _profileExtensions, SaveRestore.Save, _userDataFolder, SettingFileName);
         }
     }
 }

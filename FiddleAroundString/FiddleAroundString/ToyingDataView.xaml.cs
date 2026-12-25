@@ -2,12 +2,13 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using StandardTemplate;
+using StandardTemplate.Wpf;
 
 namespace FiddleAroundString
 {
     /// <summary>
-    /// 「データ加工」タブ: 貼り付けた文字列の重複行を削除する/全角英数字・スペースを半角にする。
-    /// 旧ToyingData(CS_Wpf\ToyingData)のMainWindowを、タブに載せるためUserControlにしたもの(処理は変えていない)。
+    /// 「データ加工」タブ: 貼り付けた文字列の重複行を削除・確認する/全角英数字・スペースを半角にする。
+    /// 旧ToyingData(CS_Wpf\ToyingData)のMainWindowを、タブに載せるためUserControlにしたもの。
     /// </summary>
     public partial class ToyingDataView : UserControl
     {
@@ -23,6 +24,19 @@ namespace FiddleAroundString
             ClipboardWriter = _util.SetClipboardText;
 
             // WinForms版ではCtrl+Aの全選択をKeyDownで自前処理していたが、WPFのTextBoxは標準でCtrl+Aが全選択なので不要
+        }
+
+        // このタブの設定項目を登録する(元データ・処理後データは設定ではないので対象にしない)
+        internal void RegisterSettingItems(WpfSaveRestore saveRestore)
+        {
+            const String section = "ToyingData";
+            saveRestore.RegisterCtrl(section, "radioButton_DeleteDuplicate", radioButton_DeleteDuplicate);
+            saveRestore.RegisterCtrl(section, "radioButton_CheckDuplicate", radioButton_CheckDuplicate);
+            saveRestore.RegisterCtrl(section, "radioButton_ChangeWide2Narrow", radioButton_ChangeWide2Narrow);
+            saveRestore.RegisterCtrl(section, "checkBox_Wide2Narrow_Number", checkBox_Wide2Narrow_Number);
+            saveRestore.RegisterCtrl(section, "checkBox_Wide2Narrow_Alpha_Large", checkBox_Wide2Narrow_Alpha_Large);
+            saveRestore.RegisterCtrl(section, "checkBox_Wide2Narrow_Alpha_Small", checkBox_Wide2Narrow_Alpha_Small);
+            saveRestore.RegisterCtrl(section, "checkBox_Wide2Narrow_Space", checkBox_Wide2Narrow_Space);
         }
 
         // WPFのTextBoxは自前でDragOverを処理してファイルのドロップを拒否してしまうため、Previewで横取りする。
@@ -64,12 +78,18 @@ namespace FiddleAroundString
 
         internal void Execute()
         {
-            // WPFのTextBoxもEnterで入る改行はEnvironment.NewLine(CRLF)なので、WinForms版と同じ区切りで分けられる
-            String[] sourceLines = _util.ChangeStrLinear2Array(textBox_Source.Text, Environment.NewLine);
+            // 改行コード(CRLF/LF/CR)を問わず行に分ける(CRLFだけで分けると、LFの文字列を貼ったとき全体が1行になり重複が分からない)
+            String[] sourceLines = TrimFileDataLogic.SplitLines(textBox_Source.Text);
+            textBlock_Result.Text = "";
             String[] destLines = null;
             if (radioButton_DeleteDuplicate.IsChecked == true)
             {
                 destLines = _util.TrimDuplication(sourceLines);
+            }
+            else if (radioButton_CheckDuplicate.IsChecked == true)
+            {
+                destLines = ToyingDataLogic.FindDuplicates(sourceLines);
+                textBlock_Result.Text = (destLines.Length == 0) ? "重複はありません" : "重複している行: " + destLines.Length + " 種類";
             }
             else if (radioButton_ChangeWide2Narrow.IsChecked == true)
             {

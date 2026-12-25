@@ -3,13 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:stc="clr-namespace:StandardTemplate.Wpf">
     <!-- 「ファイル抽出」タブ。中身は旧TrimFileDataのMainWindowと同じ(コントロール名・既定値・ツールチップも同じ) -->
-    <Grid Margin="12">
+    <Grid Margin="12,12,12,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -81,17 +80,5 @@
                 ToolTipService.ShowDuration="15000"
                 Click="button_Execute_Click" />
 
-        <!-- 設定の読み込み/保存(このタブの分だけ。保存先はデータ保存先の TrimFileData フォルダ) -->
-        <Grid Grid.Row="5" Margin="0,12,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox Grid.Column="0" x:Name="comboBox_LoadSetting" Margin="0,0,6,0" VerticalAlignment="Center"
-                      ToolTip="選ぶと保存済みの設定を読み込み、各欄の内容が置き換わる"
-                      ToolTipService.ShowDuration="15000"
-                      SelectionChanged="comboBox_LoadSetting_SelectionChanged" />
-            <Button Grid.Column="1" x:Name="button_SaveSetting" Content="設定保存" Width="75" Height="23" Click="button_SaveSetting_Click" />
-        </Grid>
     </Grid>
 </UserControl>

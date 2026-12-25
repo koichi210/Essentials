@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -105,6 +106,26 @@ namespace FiddleAroundString
         public static string[] SplitDeleteStrings(string text)
         {
             return text.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        /// <summary>
+        /// 書き換え前後の内容を行ごとに比べて、変わる行だけを返す(確認画面の表示用)。行番号は1から。
+        /// </summary>
+        public static List<LineChange> GetChangedLines(string before, string after)
+        {
+            // DeleteStringFromContentは改行コードを残したまま行の中身だけを変えるので、同じ区切り方をすれば行が対応する
+            string[] beforeLines = Regex.Split(before, "\r\n|\n|\r");
+            string[] afterLines = Regex.Split(after, "\r\n|\n|\r");
+
+            List<LineChange> changes = new List<LineChange>();
+            for (int i = 0; i < beforeLines.Length && i < afterLines.Length; i++)
+            {
+                if (beforeLines[i] != afterLines[i])
+                {
+                    changes.Add(new LineChange(i + 1, beforeLines[i], afterLines[i]));
+                }
+            }
+            return changes;
         }
 
         /// <summary>

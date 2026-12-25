@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:stc="clr-namespace:StandardTemplate.Wpf">
     <!-- 「データ加工」タブ。中身は旧ToyingDataのMainWindowと同じ(コントロール名・既定値・ツールチップも同じ) -->
-    <Grid Margin="13,12,13,6">
+    <Grid Margin="12,12,12,8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="222" />
             <ColumnDefinition Width="24" />
@@ -21,6 +21,8 @@
             <StackPanel>
                 <RadioButton x:Name="radioButton_DeleteDuplicate" GroupName="ToyingDataMenu" Content="重複を削除" Margin="8,6,0,0"
                              ToolTip="同じ内容の行を、最初の1行だけ残して削除する" ToolTipService.ShowDuration="15000" />
+                <RadioButton x:Name="radioButton_CheckDuplicate" GroupName="ToyingDataMenu" Content="重複を確認" Margin="8,6,0,0"
+                             ToolTip="2回以上出てくる行を、件数付きで一覧にする" ToolTipService.ShowDuration="15000" />
                 <RadioButton x:Name="radioButton_ChangeWide2Narrow" GroupName="ToyingDataMenu" Content="全角を半角に変換" Margin="8,6,0,0"
                              ToolTip="下のチェックで選んだ種類の全角文字だけを半角にする" ToolTipService.ShowDuration="15000" />
                 <CheckBox x:Name="checkBox_Wide2Narrow_Number" Content="数値[０～９]" Margin="28,6,0,0" />
@@ -30,7 +32,7 @@
             </StackPanel>
         </GroupBox>
 
-        <TextBlock Grid.Row="0" Grid.Column="2" Text="変更前データ" Margin="0,0,0,3" />
+        <TextBlock Grid.Row="0" Grid.Column="2" Text="元データ" Margin="0,0,0,3" />
         <TextBox Grid.Row="1" Grid.Column="2" x:Name="textBox_Source"
                  AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Visible"
                  AllowDrop="True"
@@ -40,12 +42,14 @@
 
         <TextBlock Grid.Row="1" Grid.Column="3" Text="⇒" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
-        <TextBlock Grid.Row="0" Grid.Column="4" Text="変更後データ" Margin="0,0,0,3" />
+        <TextBlock Grid.Row="0" Grid.Column="4" Text="処理後データ" Margin="0,0,0,3" />
         <stc:TextBoxEx Grid.Row="1" Grid.Column="4" x:Name="textBox_Dest"
                        AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Visible" />
 
-        <Button Grid.Row="2" Grid.Column="4" x:Name="button_Execute" Content="実行" Width="83" Height="23"
+        <TextBlock Grid.Row="2" Grid.Column="4" x:Name="textBlock_Result" VerticalAlignment="Center" Margin="0,6,90,0"
+                   TextTrimming="CharacterEllipsis" />
+        <Button Grid.Row="2" Grid.Column="4" x:Name="button_Execute" Content="実行" Width="75" Height="23"
                 HorizontalAlignment="Right" Margin="0,6,0,0" Click="button_Execute_Click"
-                ToolTip="選んだメニューで変換し、結果をクリップボードにもコピーする。空行は取り除かれる" ToolTipService.ShowDuration="15000" />
+                ToolTip="選んだメニューで処理し、結果をクリップボードにもコピーする。空行は取り除かれる" ToolTipService.ShowDuration="15000" />
     </Grid>
 </UserControl>

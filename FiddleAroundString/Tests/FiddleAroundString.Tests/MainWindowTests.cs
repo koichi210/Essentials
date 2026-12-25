@@ -97,40 +97,87 @@ namespace FiddleAroundString.Tests
         }
 
         [TestMethod]
-        public void 設定を持つタブはデータ保存先の下のそれぞれのフォルダから既定の設定を読む()
+        public void 起動時に既定の設定を全タブに読み込み一覧で選ぶ()
         {
-            WriteJson(Path.Combine(_tempDirectory, "TrimFileData", "TrimFileData.json"),
-                "    \"Common|textBox_ReferencePath\": \"file-default\"");
-            WriteJson(Path.Combine(_tempDirectory, "TrimFileData", "another.json"),
-                "    \"Common|textBox_ReferencePath\": \"file-another\"");
-            WriteJson(Path.Combine(_tempDirectory, "TrimHtmlData", "TrimHtmlData.json"),
-                "    \"Common|textBox_SearchWord\": \"html-default\"");
+            WriteJson(Path.Combine(_tempDirectory, "FiddleAroundString.json"),
+                "    \"ToyingFile|textBox_Directory\": \"dir\",\n" +
+                "    \"ToyingData|radioButton_CheckDuplicate\": \"True\",\n" +
+                "    \"TrimFileData|textBox_ReferencePath\": \"file-default\",\n" +
+                "    \"TrimHtmlData|textBox_SearchWord\": \"html-default\"");
+            WriteJson(Path.Combine(_tempDirectory, "another.json"),
+                "    \"TrimFileData|textBox_ReferencePath\": \"file-another\"");
+            // 統合前のタブ別フォルダに残っているファイルは一覧に出さない
+            WriteJson(Path.Combine(_tempDirectory, "TrimFileData", "old.json"),
+                "    \"Common|textBox_ReferencePath\": \"old\"");
 
             StaRunner.Run(() =>
             {
                 var window = new MainWindow(_tempDirectory);
 
+                Assert.AreEqual("FiddleAroundString.json", window.comboBox_LoadSetting.SelectedItem);
+                Assert.AreEqual(2, window.comboBox_LoadSetting.Items.Count);
+                Assert.AreEqual("dir", window.toyingFileView.textBox_Directory.Text);
+                Assert.AreEqual(true, window.toyingDataView.radioButton_CheckDuplicate.IsChecked);
                 Assert.AreEqual("file-default", window.trimFileDataView.textBox_ReferencePath.Text);
-                Assert.AreEqual("TrimFileData.json", window.trimFileDataView.comboBox_LoadSetting.SelectedItem);
                 Assert.AreEqual("html-default", window.trimHtmlDataView.textBox_SearchWord.Text);
-                Assert.AreEqual("TrimHtmlData.json", window.trimHtmlDataView.comboBox_LoadSetting.SelectedItem);
 
-                // プロファイル一覧はタブごとに分かれていて、もう片方のタブの設定ファイルは出てこない
-                Assert.AreEqual(2, window.trimFileDataView.comboBox_LoadSetting.Items.Count);
-                Assert.AreEqual(1, window.trimHtmlDataView.comboBox_LoadSetting.Items.Count);
+                window.comboBox_LoadSetting.SelectedItem = "another.json";
+                Assert.AreEqual("file-another", window.trimFileDataView.textBox_ReferencePath.Text);
+                Assert.AreEqual("", window.toyingFileView.textBox_Directory.Text, "ファイルに無い項目は既定値に戻る");
             });
         }
 
         [TestMethod]
-        public void タブごとの設定フォルダが無ければ作る()
+        public void 設定ファイルが無ければ既定値で起動する()
         {
             StaRunner.Run(() =>
             {
-                new MainWindow(_tempDirectory);
-            });
+                var window = new MainWindow(_tempDirectory);
 
-            Assert.IsTrue(Directory.Exists(Path.Combine(_tempDirectory, MainWindow.TrimFileDataFolderName)));
-            Assert.IsTrue(Directory.Exists(Path.Combine(_tempDirectory, MainWindow.TrimHtmlDataFolderName)));
+                Assert.AreEqual(0, window.comboBox_LoadSetting.Items.Count);
+                Assert.AreEqual(true, window.toyingFileView.radioButton_DeleteString.IsChecked);
+                Assert.AreEqual(true, window.toyingFileView.checkBox_SubDirectory.IsChecked);
+                Assert.AreEqual(false, window.trimFileDataView.checkBox_OrdinalCase.IsChecked);
+            });
+        }
+
+        [TestMethod]
+        public void 全タブの設定が1つのファイルに保存して読み直すと戻る()
+        {
+            string path = Path.Combine(_tempDirectory, "setting.json");
+
+            StaRunner.Run(() =>
+            {
+                var writer = new MainWindow(_tempDirectory);
+                writer.toyingFileView.textBox_DeleteString.Text = "a\r\nb";
+                writer.toyingFileView.checkBox_DeleteLine.IsChecked = true;
+                writer.toyingFileView.checkBox_SubDirectory.IsChecked = false;
+                writer.toyingDataView.radioButton_ChangeWide2Narrow.IsChecked = true;
+                writer.toyingDataView.checkBox_Wide2Narrow_Space.IsChecked = true;
+                writer.toyingDataView.textBox_Source.Text = "保存しないデータ";
+                writer.trimFileDataView.textBox_SearchWordList.Text = "apple";
+                writer.trimFileDataView.checkBox_OrdinalCase.IsChecked = true;
+                writer.trimHtmlDataView.textBox_TrimLineNum.Text = "3";
+                writer.trimHtmlDataView.checkBox_FirstWordOnly.IsChecked = true;
+                writer.trimHtmlDataView.textBox_SourceList.Text = "https://example.com/";
+                Assert.IsTrue(writer.SaveRestore.Save(path));
+
+                var reader = new MainWindow(_tempDirectory);
+                Assert.IsTrue(reader.SaveRestore.Load(path));
+
+                Assert.AreEqual("a\r\nb", reader.toyingFileView.textBox_DeleteString.Text);
+                Assert.AreEqual(true, reader.toyingFileView.checkBox_DeleteLine.IsChecked);
+                Assert.AreEqual(false, reader.toyingFileView.checkBox_SubDirectory.IsChecked);
+                Assert.AreEqual(true, reader.toyingDataView.radioButton_ChangeWide2Narrow.IsChecked);
+                Assert.AreEqual(true, reader.toyingDataView.checkBox_Wide2Narrow_Space.IsChecked);
+                Assert.AreEqual("", reader.toyingDataView.textBox_Source.Text);
+                Assert.AreEqual("apple", reader.trimFileDataView.textBox_SearchWordList.Text);
+                Assert.AreEqual(true, reader.trimFileDataView.checkBox_OrdinalCase.IsChecked);
+                Assert.AreEqual("3", reader.trimHtmlDataView.textBox_TrimLineNum.Text);
+                Assert.AreEqual(true, reader.trimHtmlDataView.checkBox_FirstWordOnly.IsChecked);
+                Assert.AreEqual(false, reader.trimHtmlDataView.checkBox_OrdinalCase.IsChecked);
+                Assert.AreEqual("", reader.trimHtmlDataView.textBox_SourceList.Text);
+            });
         }
 
         [TestMethod]

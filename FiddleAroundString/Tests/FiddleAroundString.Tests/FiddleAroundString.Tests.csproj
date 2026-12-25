@@ -59,10 +59,8 @@
     <Compile Include="ToyingDataViewTests.cs" />
     <Compile Include="TrimFileDataLogicTests.cs" />
     <Compile Include="TrimFileDataViewTests.cs" />
-    <Compile Include="TrimFileDataSaveRestoreTests.cs" />
     <Compile Include="TrimHtmlDataLogicTests.cs" />
     <Compile Include="TrimHtmlDataViewTests.cs" />
-    <Compile Include="TrimHtmlDataSaveRestoreTests.cs" />
     <Compile Include="MainWindowTests.cs" />
     <Compile Include="LegacySettingImporterTests.cs" />
     <Compile Include="..\..\..\_Common\Wpf\Tests\StaRunner.cs">

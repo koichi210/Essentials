@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:stc="clr-namespace:StandardTemplate.Wpf">
     <!-- 「ファイル加工」タブ。中身は旧ToyingFileのMainWindowと同じ(コントロール名・既定値・ツールチップも同じ) -->
-    <Grid Margin="12,12,11,4">
+    <Grid Margin="12,12,12,8">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="242" />
@@ -58,6 +58,6 @@
         <TextBlock Grid.Row="1" Grid.Column="0" x:Name="textBlock_Result" VerticalAlignment="Center" Margin="4,6,0,0" TextTrimming="CharacterEllipsis" />
         <Button Grid.Row="1" Grid.Column="1" x:Name="button_Execute" Content="実行" Width="75" Height="23"
                 HorizontalAlignment="Right" Margin="0,6,0,0" Click="button_Execute_Click"
-                ToolTip="対象ファイルの文字コード(BOM付き/なしUTF-8・UTF-16・Shift_JIS)を判定して読み込み、同じ文字コードで直接上書きする。バックアップは作らない" ToolTipService.ShowDuration="15000" />
+                ToolTip="書き換える内容を確認画面に出し、「確定」を押したときだけ書き換える。対象ファイルの文字コード(BOM付き/なしUTF-8・UTF-16・Shift_JIS)を判定して読み込み、同じ文字コードで直接上書きする。バックアップは作らない" ToolTipService.ShowDuration="15000" />
     </Grid>
 </UserControl>

@@ -50,7 +50,7 @@ namespace FiddleAroundString.Tests
 
             StaRunner.Run(() =>
             {
-                var window = new TrimFileDataView(tempDirectory);
+                var window = new TrimFileDataView();
                 string copied = null;
                 window.CopyToClipboard = text => { copied = text; return true; };
 
@@ -78,7 +78,7 @@ namespace FiddleAroundString.Tests
 
             StaRunner.Run(() =>
             {
-                var window = new TrimFileDataView(tempDirectory);
+                var window = new TrimFileDataView();
                 window.CopyToClipboard = text => true;
 
                 window.textBox_ReferencePath.Text = referPath;
@@ -106,7 +106,7 @@ namespace FiddleAroundString.Tests
 
             StaRunner.Run(() =>
             {
-                var window = new TrimFileDataView(tempDirectory);
+                var window = new TrimFileDataView();
                 window.CopyToClipboard = text => true;
 
                 window.textBox_ReferencePath.Text = referPath;
@@ -130,7 +130,7 @@ namespace FiddleAroundString.Tests
         {
             StaRunner.Run(() =>
             {
-                var window = new TrimFileDataView(tempDirectory);
+                var window = new TrimFileDataView();
 
                 // 旧版にあったタイトル("TrimFileData")の確認は、タブ名の確認としてMainWindowTestsへ移した
                 Assert.AreEqual("各ワードについて、最初に見つかった1行だけを抽出する", window.checkBox_FirstWordOnly.ToolTip);
