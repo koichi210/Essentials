@@ -33,7 +33,7 @@ namespace FileArranger
         /// <summary>
         /// 名前の後方にある数字の塊を、桁をそのまま(先頭のゼロも残して)取り出す。数字以外の文字が出てきたらそこで区切る
         /// (例: hogehoge02のまるまる02の05です → 05、hogehoge02のまるまるです → 02、hogehogeのまるまるの0203です → 0203)。
-        /// 全角数字は半角にそろえてから探す。数字が1桁なら2桁にそろえ、数字が無ければ「01」とする(手動の番号検索と同じ扱い)。
+        /// 全角数字は半角にそろえてから探す。数字が1桁なら2桁にそろえ、数字が無ければ空文字を返す。
         /// </summary>
         public static String ExtractRearNumberString(String srcName)
         {
@@ -45,9 +45,18 @@ namespace FileArranger
             }
             if (last == null)
             {
-                return ToPaddedNumberString(1);
+                return String.Empty;
             }
             return last.Value.PadLeft(2, '0');
+        }
+
+        /// <summary>
+        /// フォルダ名変更(RenameDir)の[変更後]の名前を組み立てる。
+        /// 番号が見つからなかった(numberTextが空の)ときは、番号の前後に付けるprefix/suffixも付けず、結合文字だけにする。
+        /// </summary>
+        public static String BuildRenameDestName(String mergeWord, String prefix, String numberText, String suffix)
+        {
+            return String.IsNullOrEmpty(numberText) ? mergeWord : mergeWord + prefix + numberText + suffix;
         }
 
         /// <summary>名前の後方にある数字の塊を数値で返す(全角数字は半角とみなす)。数字が無ければdefaultNumberを返す。</summary>

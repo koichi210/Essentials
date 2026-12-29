@@ -119,6 +119,47 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
+        public void 番号が見つからない行は番号もプレフィックスもサフィックスも付けない()
+        {
+            string parent = Path.Combine(tempDirectory, "parent");
+            Directory.CreateDirectory(Path.Combine(parent, "a第3話"));
+            Directory.CreateDirectory(Path.Combine(parent, "b番号なし"));
+
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                window.rd_comboBox_RenameDir.Text = parent;
+                window.rd_textBox_AddTitlePreWord.Text = "第";
+                window.rd_comboBox_AddTitlePostWord.Text = "巻";
+                window.rd_comboBox_MergeWord.Text = "作品A";
+                Click(window.rd_button_Listup_Target);
+                window.rd_listView_Target.SelectAll();
+
+                // 自動でも、手動(後方・検索長は空欄=名前全体)でも同じ
+                foreach (bool manual in new[] { false, true })
+                {
+                    window.rd_checkBox_ManualSearchNumber.IsChecked = manual;
+                    CollectionAssert.AreEqual(new[] { "作品A第03巻", "作品A" },
+                        window.rd_listView_Target.Items.Cast<ListViewRow>().Select(row => row[_renameDestIdx]).ToArray(),
+                        "手動: " + manual);
+                }
+
+                // 名前に数字があっても、手動で指定した範囲に無ければ見つからない扱い
+                window.rd_textBox_SearchTitleLine.Text = "1";
+                window.rd_textBox_SearchTitleLength.Text = "1";
+                Assert.AreEqual("作品A", ((ListViewRow)window.rd_listView_Target.Items[0])[_renameDestIdx]);
+            });
+        }
+
+        [TestMethod]
+        public void 変更後が空の行はリネームせず格納元フォルダも動かさない()
+        {
+            CollectionAssert.AreEqual(new[] { "番号なし" }, RenameOnlyFolder("番号なし", ""));
+            CollectionAssert.AreEqual(new[] { "parent" },
+                Directory.GetDirectories(tempDirectory, "parent*").Select(Path.GetFileName).ToArray());
+        }
+
+        [TestMethod]
         public void 結合文字のプルダウンはスペース区切りのどれか1語でも含む候補を全部出す()
         {
             StaRunner.Run(() =>

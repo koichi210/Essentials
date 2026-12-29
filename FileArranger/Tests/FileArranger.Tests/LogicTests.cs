@@ -346,7 +346,15 @@ namespace FileArranger.Tests
         {
             Assert.AreEqual("12", Logic.ExtractRearNumberString("第１２話"));
             Assert.AreEqual("05", Logic.ExtractRearNumberString("巻5"));
-            Assert.AreEqual("01", Logic.ExtractRearNumberString("数字なし"));
+            Assert.AreEqual("", Logic.ExtractRearNumberString("数字なし"), "勝手に01を入れない");
+        }
+
+        [TestMethod]
+        public void BuildRenameDestName_番号が無ければ結合文字だけにする()
+        {
+            Assert.AreEqual("作品A_第03話", Logic.BuildRenameDestName("作品A_", "第", "03", "話"));
+            Assert.AreEqual("作品A_", Logic.BuildRenameDestName("作品A_", "第", "", "話"));
+            Assert.AreEqual("", Logic.BuildRenameDestName("", "第", "", "話"));
         }
 
         // ------------------------------------------------------------------

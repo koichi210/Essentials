@@ -219,11 +219,11 @@
                             <Label Grid.Column="1" Content="プレフィックス：" Margin="8,0,0,0" />
                             <stc:TextBoxEx Grid.Column="2" x:Name="rd_textBox_AddTitlePreWord" stc:Placeholder.Text="例: 第" Width="44"
                                            TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
-                                           ToolTip="番号の前に付ける文字列" />
+                                           ToolTip="番号の前に付ける文字列。番号が見つからない時は付けない" />
                             <Label Grid.Column="3" Content="サフィックス：" Margin="8,0,0,0" />
                             <stc:ComboBoxEx Grid.Column="4" x:Name="rd_comboBox_AddTitlePostWord" HorizontalAlignment="Stretch"
                                             KeyDown="rd_RenameInput_KeyDown"
-                                            ToolTip="番号の後ろに付ける文字列。設定値保存の時に、今の値がプルダウンの履歴に追加される" />
+                                            ToolTip="番号の後ろに付ける文字列。番号が見つからない時は付けない。設定値保存の時に、今の値がプルダウンの履歴に追加される" />
                             <CheckBox Grid.Column="5" x:Name="rd_checkBox_ManualSearchNumber" Content="番号を手動検索"
                                       IsChecked="False" Margin="12,0,0,0" VerticalAlignment="Center"
                                       Checked="rd_checkBox_ManualSearchNumber_Changed" Unchecked="rd_checkBox_ManualSearchNumber_Changed"
@@ -235,7 +235,7 @@
                             <Label Grid.Column="8" Content="検索長：" Margin="8,0,0,0" />
                             <stc:TextBoxEx Grid.Column="9" x:Name="rd_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="44"
                                            TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
-                                           ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ1になる" />
+                                           ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ、番号もプレフィックス・サフィックスも付けない" />
                         </Grid>
 
                         <Label Grid.Row="1" Grid.Column="0" Content="結合文字：" HorizontalAlignment="Right" />

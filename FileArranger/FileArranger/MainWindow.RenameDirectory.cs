@@ -45,6 +45,14 @@ namespace FileArranger
             for (int i = 0; i < selectedIndices.Count; i++)
             {
                 ListViewRow row = (ListViewRow)rd_listView_Target.Items[selectedIndices[i]];
+
+                // 変更後が空(番号が見つからず結合文字も空)なら何もしない。
+                // 空のまま進むと、格納元フォルダ自身が変更先になり、重複回避の名前で格納元の外へ移してしまう
+                if (String.IsNullOrWhiteSpace(row[_renameDestIdx]))
+                {
+                    continue;
+                }
+
                 String srcName = Path.Combine(_rdListedDir, row[_renameSrcIdx]);
                 String destName = Path.Combine(_rdListedDir, row[_renameDestIdx]);
 
@@ -151,8 +159,9 @@ namespace FileArranger
             UpdateSelectedCountLabel(rd_label_TotalNum, selectedRows.Count);
 
             // 番号以外の部分は全行共通なので、ループの外で1回だけ組み立てる
-            String prefix = rd_comboBox_MergeWord.Text + rd_textBox_AddTitlePreWord.Text;
-            String postfix = rd_comboBox_AddTitlePostWord.Text;
+            String mergeWord = rd_comboBox_MergeWord.Text;
+            String prefix = rd_textBox_AddTitlePreWord.Text;
+            String suffix = rd_comboBox_AddTitlePostWord.Text;
             bool autoSearch = rd_checkBox_ManualSearchNumber.IsChecked != true;
 
             foreach (ListViewRow row in selectedRows)
@@ -161,12 +170,22 @@ namespace FileArranger
                 String srcName = row[_renameSrcIdx];
                 String numberText = autoSearch
                     ? Logic.ExtractRearNumberString(srcName)
-                    : Logic.ToPaddedNumberString(_util.GetNumberFromRear(Logic.ChangeWide2Narrow(srcName),
-                        rd_textBox_SearchTitleLine.Text,
-                        rd_textBox_SearchTitleLength.Text));
+                    : SearchNumberManually(srcName);
 
-                row[_renameDestIdx] = prefix + numberText + postfix;
+                row[_renameDestIdx] = Logic.BuildRenameDestName(mergeWord, prefix, numberText, suffix);
             }
+        }
+
+        // 「後方」「検索長」の指定で番号を探す。見つからなければ空文字
+        private String SearchNumberManually(String srcName)
+        {
+            // 読み取るのは数字だけで負の数にはならないので、-1を「見つからない」の目印にする
+            const long notFound = -1;
+            long number = _util.GetNumberFromRear(Logic.ChangeWide2Narrow(srcName),
+                rd_textBox_SearchTitleLine.Text,
+                rd_textBox_SearchTitleLength.Text,
+                notFound.ToString());
+            return number == notFound ? String.Empty : Logic.ToPaddedNumberString(number);
         }
 
         // 「番号を手動検索」の切り替え。手動のときだけ後方・検索長を使えるようにする
