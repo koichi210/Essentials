@@ -208,6 +208,27 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
+        public void 表示階層はマウスホイールでも増減し0より小さくならない()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                var box = window.md_textBox_LevelFromBottom;
+                box.Text = "0";
+
+                foreach (var step in new[] { new { Delta = 120, Expected = "1" }, new { Delta = 120, Expected = "2" },
+                    new { Delta = -120, Expected = "1" }, new { Delta = -120, Expected = "0" }, new { Delta = -120, Expected = "0" } })
+                {
+                    box.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, step.Delta)
+                    {
+                        RoutedEvent = UIElement.PreviewMouseWheelEvent
+                    });
+                    Assert.AreEqual(step.Expected, box.Text);
+                }
+            });
+        }
+
+        [TestMethod]
         public void 上キーと下キーでNを増減し_0より下にはしない()
         {
             StaRunner.Run(() =>

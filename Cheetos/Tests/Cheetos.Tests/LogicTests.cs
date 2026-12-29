@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.IO;
-using System.Windows.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using global::Cheetos;
 
@@ -135,50 +134,6 @@ namespace Cheetos.Tests
 
             Assert.IsTrue(parsed >= before.AddSeconds(-1) && parsed <= after.AddSeconds(1),
                 "現在時刻に近い値になっているはず");
-        }
-
-        // ------------------------------------------------------------------
-        // StepValueByArrowKey
-        // ------------------------------------------------------------------
-
-        [TestMethod]
-        public void StepValueByArrowKey_上キーで1増える()
-        {
-            string result = Logic.StepValueByArrowKey("5", Key.Up);
-
-            Assert.AreEqual("6", result);
-        }
-
-        [TestMethod]
-        public void StepValueByArrowKey_下キーで1減る()
-        {
-            string result = Logic.StepValueByArrowKey("5", Key.Down);
-
-            Assert.AreEqual("4", result);
-        }
-
-        [TestMethod]
-        public void StepValueByArrowKey_Enterキーでは変化しない()
-        {
-            string result = Logic.StepValueByArrowKey("5", Key.Enter);
-
-            Assert.AreEqual("5", result);
-        }
-
-        [TestMethod]
-        public void StepValueByArrowKey_数値以外ならそのまま返す()
-        {
-            string result = Logic.StepValueByArrowKey("abc", Key.Up);
-
-            Assert.AreEqual("abc", result);
-        }
-
-        [TestMethod]
-        public void StepValueByArrowKey_マイナスの値でも計算できる()
-        {
-            string result = Logic.StepValueByArrowKey("-1", Key.Down);
-
-            Assert.AreEqual("-2", result);
         }
 
         // ------------------------------------------------------------------

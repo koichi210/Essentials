@@ -42,13 +42,16 @@
             </Grid.ColumnDefinitions>
             <Label Grid.Column="1" Content="原点X" Padding="2,0" Margin="0,0,4,0" VerticalAlignment="Center" />
             <stc:TextBoxEx Grid.Column="2" x:Name="textBox_OriginX" stc:Placeholder.Text="例: 0" Text="0" VerticalAlignment="Center"
-                           PreviewKeyDown="textBox_OriginX_KeyDown" TextChanged="textBox_Param_TextChanged" />
+                           EnableUpDownIncrement="True" UpDownMinimum="-99999" TextChanged="textBox_Param_TextChanged"
+                           ToolTip="↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
             <Label Grid.Column="3" Content="原点Y" Padding="2,0" Margin="6,0,4,0" VerticalAlignment="Center" />
             <stc:TextBoxEx Grid.Column="4" x:Name="textBox_OriginY" stc:Placeholder.Text="例: 0" Text="0" VerticalAlignment="Center"
-                           PreviewKeyDown="textBox_OriginY_KeyDown" TextChanged="textBox_Param_TextChanged" />
+                           EnableUpDownIncrement="True" UpDownMinimum="-99999" TextChanged="textBox_Param_TextChanged"
+                           ToolTip="↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
             <Label Grid.Column="5" Content="角度" Padding="2,0" Margin="6,0,4,0" VerticalAlignment="Center" />
             <stc:TextBoxEx Grid.Column="6" x:Name="textBox_angle" stc:Placeholder.Text="例: 90" Text="0" VerticalAlignment="Center"
-                           PreviewKeyDown="textBox_Angle_KeyDown" TextChanged="textBox_Param_TextChanged" />
+                           EnableUpDownIncrement="True" UpDownMinimum="-99999" TextChanged="textBox_Param_TextChanged"
+                           ToolTip="↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
             <Label Grid.Column="7" Content="横幅" Padding="2,0" Margin="6,0,4,0" VerticalAlignment="Center" />
             <stc:TextBoxEx Grid.Column="8" x:Name="textBox_CanvasWidth" stc:Placeholder.Text="例: 2880" VerticalAlignment="Center"
                            TextChanged="textBox_Param_TextChanged"

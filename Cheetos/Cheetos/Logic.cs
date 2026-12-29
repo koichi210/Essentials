@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.IO;
-using System.Windows.Input;
 using Picture;
 
 namespace Cheetos
@@ -13,7 +12,6 @@ namespace Cheetos
     ///
     /// WPF版での変更点は2つだけ:
     /// ・IsPortrait の結果表示を WPF の MessageBox にした
-    /// ・StepValueByArrowKey の引数を WinForms の KeyEventArgs から WPF の Key にした
     ///   (WPFのKeyEventArgsはPresentationSource無しでは作れず、テストしづらいため)
     /// </summary>
     internal static partial class Logic
@@ -133,21 +131,6 @@ namespace Cheetos
                 candidate = Path.Combine(directoryPath, nameWithoutExt + " (" + number + ")" + extension);
             }
             return candidate;
-        }
-
-        /// <summary>
-        /// テキストボックスの数値を、上下キーで+1/-1する。数値でなければ変更しない。
-        /// </summary>
-        public static String StepValueByArrowKey(String baseValue, Key key)
-        {
-            int val;
-            if (!Int32.TryParse(baseValue, out val))
-            {
-                return baseValue;
-            }
-
-            int addValue = (key == Key.Up) ? 1 : (key == Key.Down) ? -1 : 0;
-            return (val + addValue).ToString();
         }
 
         /// <summary>

@@ -272,14 +272,14 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <Label Grid.Row="0" Content="原点(X)：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="pr_BaseX" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="回転後の画像で、元画像の左上隅を置くX座標(px)。この点を中心に回転する" />
+                        <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="pr_BaseX" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2" EnableUpDownIncrement="True" UpDownMinimum="-99999"
+                                       ToolTip="回転後の画像で、元画像の左上隅を置くX座標(px)。この点を中心に回転する。↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
                         <Label Grid.Row="1" Content="原点(Y)：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="pr_BaseY" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="回転後の画像で、元画像の左上隅を置くY座標(px)。この点を中心に回転する" />
+                        <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="pr_BaseY" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2" EnableUpDownIncrement="True" UpDownMinimum="-99999"
+                                       ToolTip="回転後の画像で、元画像の左上隅を置くY座標(px)。この点を中心に回転する。↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
                         <Label Grid.Row="2" Content="角度：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="2" Grid.Column="1" x:Name="pr_Angle" stc:Placeholder.Text="例: 90" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="回転角度(度、整数)。正の値で時計回り" />
+                        <stc:TextBoxEx Grid.Row="2" Grid.Column="1" x:Name="pr_Angle" stc:Placeholder.Text="例: 90" Style="{StaticResource NumberBox}" Margin="0,2" EnableUpDownIncrement="True" UpDownMinimum="-99999"
+                                       ToolTip="回転角度(度、整数)。正の値で時計回り。↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
                         <Button Grid.Row="3" Grid.ColumnSpan="2" x:Name="pr_Button_RotationPreview" Content="プレビュー" Width="84" Height="23"
                                 HorizontalAlignment="Right" Margin="0,4,0,0" Click="pr_Button_RotationPreview_Click"
                                 ToolTip="一覧の先頭の画像を読み込んで原点・角度を試せるプレビューを開く。OKで閉じるとその値をこの画面に反映する" />

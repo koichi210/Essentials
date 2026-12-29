@@ -120,9 +120,9 @@
                         <TextBlock Text="最下層から" VerticalAlignment="Center" />
                         <stc:TextBoxEx x:Name="md_textBox_LevelFromBottom" Text="0" Width="40" Margin="6,0,6,0"
                                        HorizontalContentAlignment="Right"
-                                       PreviewKeyDown="md_textBox_LevelFromBottom_PreviewKeyDown"
+                                       EnableUpDownIncrement="True" UpDownMinimum="0"
                                        TextChanged="md_textBox_LevelFromBottom_TextChanged"
-                                       ToolTip="0で最下層(ファイルがあるフォルダそのもの)、1でその1つ上の階層を一覧に出す。↑↓キーで増減、変えるとすぐ一覧が切り替わる。格納元直下より上には行かない" />
+                                       ToolTip="0で最下層(ファイルがあるフォルダそのもの)、1でその1つ上の階層を一覧に出す。↑↓キーか、カーソルを乗せてマウスホイールで増減、変えるとすぐ一覧が切り替わる。格納元直下より上には行かない" />
                         <TextBlock Text="番目を表示" VerticalAlignment="Center" />
                     </StackPanel>
 

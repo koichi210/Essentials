@@ -39,20 +39,6 @@ namespace FileArranger
             return null;
         }
 
-        // ↑↓キーで N を増減する(0未満にはしない)
-        private void md_textBox_LevelFromBottom_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key != Key.Up && e.Key != Key.Down)
-            {
-                return;
-            }
-            int level = GetLevelFromBottom() ?? 0;
-            level = Math.Max(0, level + (e.Key == Key.Up ? 1 : -1));
-            md_textBox_LevelFromBottom.Text = level.ToString();
-            md_textBox_LevelFromBottom.CaretIndex = md_textBox_LevelFromBottom.Text.Length;
-            e.Handled = true;
-        }
-
         // N が変わったら、ディスクを読み直さずに、リストアップ済みの一覧から表示だけ作り直す
         private void md_textBox_LevelFromBottom_TextChanged(object sender, TextChangedEventArgs e)
         {
