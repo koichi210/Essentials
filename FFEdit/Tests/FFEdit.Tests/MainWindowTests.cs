@@ -38,6 +38,33 @@ namespace FFEdit.Tests
         }
 
         [TestMethod]
+        public void 時刻と連番の開始値はマウスホイールで増減できる()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow();
+                window.textBox_Time.Text = "10:20:30";
+                Wheel(window.textBox_Time, 120);
+                TimeSpan time;
+                Assert.IsTrue(TimeText.TryParse(window.textBox_Time.Text, out time));
+                // どの欄が動くかはマウスの位置しだい。時・分・秒のどれか1つが1だけ増える
+                CollectionAssert.Contains(new[] { 3600.0, 60.0, 1.0 }, (time - new TimeSpan(10, 20, 30)).TotalSeconds);
+
+                window.textBox_ChangeNumber_FirstVal.Text = "1";
+                Wheel(window.textBox_ChangeNumber_FirstVal, -240);
+                Assert.AreEqual("0", window.textBox_ChangeNumber_FirstVal.Text);
+            });
+        }
+
+        private static void Wheel(System.Windows.UIElement box, int delta)
+        {
+            box.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, delta)
+            {
+                RoutedEvent = System.Windows.UIElement.PreviewMouseWheelEvent
+            });
+        }
+
+        [TestMethod]
         public void 起動直後の初期状態がWinForms版と同じ()
         {
             StaRunner.Run(() =>

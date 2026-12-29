@@ -77,13 +77,13 @@
             <WrapPanel x:Name="PageSettingsPanel" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0"
                        ToolTip="文字のページ(小説の本文など)をこの大きさで組版して撮ります。画像だけのページは元の画像の大きさのままです">
                 <TextBlock Text="文字のページ:  幅" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBox x:Name="PageWidthBox" Width="56" VerticalContentAlignment="Center" TabIndex="11" />
+                <TextBox x:Name="PageWidthBox" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="200" stc:NumberStep.Maximum="8000" Width="56" VerticalContentAlignment="Center" TabIndex="11" />
                 <TextBlock Text="× 高さ" VerticalAlignment="Center" Margin="6,0,4,0" />
-                <TextBox x:Name="PageHeightBox" Width="56" VerticalContentAlignment="Center" TabIndex="12" />
+                <TextBox x:Name="PageHeightBox" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="200" stc:NumberStep.Maximum="8000" Width="56" VerticalContentAlignment="Center" TabIndex="12" />
                 <TextBlock Text="px　　文字の大きさ" VerticalAlignment="Center" Margin="4,0,4,0" />
-                <TextBox x:Name="FontSizeBox" Width="40" VerticalContentAlignment="Center" TabIndex="13" />
+                <TextBox x:Name="FontSizeBox" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="8" stc:NumberStep.Maximum="200" Width="40" VerticalContentAlignment="Center" TabIndex="13" />
                 <TextBlock Text="px　　余白" VerticalAlignment="Center" Margin="4,0,4,0" />
-                <TextBox x:Name="MarginBox" Width="40" VerticalContentAlignment="Center" TabIndex="14" />
+                <TextBox x:Name="MarginBox" stc:NumberStep.Enabled="True" Width="40" VerticalContentAlignment="Center" TabIndex="14" />
                 <TextBlock Text="px" VerticalAlignment="Center" Margin="4,0,0,0" />
             </WrapPanel>
 

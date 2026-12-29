@@ -55,8 +55,8 @@
                 <CheckBox x:Name="CrossRootCheck" Content="別々の対象フォルダにまたがる重複だけ" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="同じ対象フォルダの中だけでの重複は無視します(比べる量が減るので速くなります)" />
                 <TextBlock Text="最小サイズ" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBox x:Name="MinSizeBox" Width="56" VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
-                         ToolTip="これより小さいファイルは対象外にします(0バイトのファイルは常に対象外)。小数も可(例: 0.5)" />
+                <TextBox x:Name="MinSizeBox" stc:NumberStep.Enabled="True" Width="56" VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
+                         ToolTip="これより小さいファイルは対象外にします(0バイトのファイルは常に対象外)。小数も可(例: 0.5)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                 <TextBlock Text="MB" VerticalAlignment="Center" Margin="4,0,16,0" />
                 <TextBlock Text="拡張子" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <TextBox x:Name="ExtensionsBox" Width="180" VerticalContentAlignment="Center"
@@ -65,8 +65,8 @@
                 <CheckBox x:Name="SkipHiddenCheck" Content="隠し・システムファイルを除外" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="desktop.ini や Thumbs.db などが大量に重複扱いになるのを防ぎます" />
                 <TextBlock Text="同時比較数" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <ComboBox x:Name="ParallelCombo" Width="52"
-                          ToolTip="同時に比較するグループ数。HDD・外付けHDD・NASは1が最速、SSDなら4〜8以上で速くなります(多いほどメモリを使いますが、合計1GBまでに抑えます)" />
+                <ComboBox x:Name="ParallelCombo" stc:NumberStep.Enabled="True" Width="52"
+                          ToolTip="同時に比較するグループ数。HDD・外付けHDD・NASは1が最速、SSDなら4〜8以上で速くなります(多いほどメモリを使いますが、合計1GBまでに抑えます)。カーソルを乗せてマウスホイールでも変えられる" />
             </WrapPanel>
         </Grid>
 

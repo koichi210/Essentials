@@ -65,11 +65,11 @@
                 <CheckBox x:Name="TimestampCheck" Content="日時を元ファイルに合わせる" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="変換結果の作成日時・更新日時を元のファイルと同じにします(zipの中の画像は、いつでも元の日時のままです)" />
                 <TextBlock Text="並列数" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <ComboBox x:Name="ParallelCombo" Width="56" Margin="0,0,16,0"
-                          ToolTip="同時に変換する画像の数。増やすと速くなりますが、そのぶんCPUとメモリを使います" />
+                <ComboBox x:Name="ParallelCombo" stc:NumberStep.Enabled="True" Width="56" Margin="0,0,16,0"
+                          ToolTip="同時に変換する画像の数。増やすと速くなりますが、そのぶんCPUとメモリを使います。カーソルを乗せてマウスホイールでも変えられる" />
                 <TextBlock Text="画質" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <ComboBox x:Name="QualityCombo" Width="56" Margin="0,0,8,0"
-                          ToolTip="WebPの画質(1〜100)。大きいほどきれいですが、サイズも大きくなります。普通の用途なら85で十分です" />
+                <ComboBox x:Name="QualityCombo" stc:NumberStep.Enabled="True" Width="56" Margin="0,0,8,0"
+                          ToolTip="WebPの画質(1〜100)。大きいほどきれいですが、サイズも大きくなります。普通の用途なら85で十分です。カーソルを乗せてマウスホイールでも変えられる" />
                 <CheckBox x:Name="LosslessCheck" Content="ロスレス(劣化なし)" VerticalAlignment="Center"
                           Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
                           ToolTip="画質を落とさずに変換します(画質の指定は使いません)。PNGにはよく効きますが、JPEGだと元よりかなり大きくなることがあります" />

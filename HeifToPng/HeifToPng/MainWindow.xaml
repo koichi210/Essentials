@@ -52,8 +52,8 @@
                 <CheckBox x:Name="TimestampCheck" Content="日時を元ファイルに合わせる" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="PNGの作成日時・更新日時を元のHEIFと同じにします(撮影順に並べたいとき用)" />
                 <TextBlock Text="並列数" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <ComboBox x:Name="ParallelCombo" Width="56"
-                          ToolTip="同時に変換するファイル数。増やすと速くなりますが、そのぶんCPUとメモリを使います" />
+                <ComboBox x:Name="ParallelCombo" stc:NumberStep.Enabled="True" Width="56"
+                          ToolTip="同時に変換するファイル数。増やすと速くなりますが、そのぶんCPUとメモリを使います。カーソルを乗せてマウスホイールでも変えられる" />
             </WrapPanel>
 
             <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,8">

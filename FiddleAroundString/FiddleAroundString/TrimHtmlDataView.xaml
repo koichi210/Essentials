@@ -56,9 +56,9 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Label Grid.Row="0" Grid.Column="0" Content="取得行数：" Padding="0,0,6,0" VerticalAlignment="Center" />
-                <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="textBox_TrimLineNum" VerticalAlignment="Center"
+                <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="textBox_TrimLineNum" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" VerticalAlignment="Center"
                                stc:Placeholder.Text="例: 1"
-                               ToolTip="ヒットした行から数えて取り出す行数(ヒット行を含む)。空欄・0は1行として扱う"
+                               ToolTip="ヒットした行から数えて取り出す行数(ヒット行を含む)。空欄・0は1行として扱う。↑↓キーか、カーソルを乗せてマウスホイールで増減できる"
                                ToolTipService.ShowDuration="15000" />
                 <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" x:Name="checkBox_FirstWordOnly" Content="最初にヒットしたワードだけを抽出" Margin="0,6,0,0"
                           ToolTip="各URLで最初にヒットした箇所だけを取り出す"

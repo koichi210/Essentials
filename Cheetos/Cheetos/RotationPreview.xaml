@@ -53,9 +53,9 @@
                            EnableUpDownIncrement="True" UpDownMinimum="-99999" TextChanged="textBox_Param_TextChanged"
                            ToolTip="↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
             <Label Grid.Column="7" Content="横幅" Padding="2,0" Margin="6,0,4,0" VerticalAlignment="Center" />
-            <stc:TextBoxEx Grid.Column="8" x:Name="textBox_CanvasWidth" stc:Placeholder.Text="例: 2880" VerticalAlignment="Center"
+            <stc:TextBoxEx Grid.Column="8" x:Name="textBox_CanvasWidth" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:NumberStep.Maximum="20000" stc:Placeholder.Text="例: 2880" VerticalAlignment="Center"
                            TextChanged="textBox_Param_TextChanged"
-                           ToolTip="回転後の画像を描くキャンバスの横幅(px)。loadすると元画像の幅の1.5倍が入る。空欄なら元画像の幅の1.5倍" />
+                           ToolTip="回転後の画像を描くキャンバスの横幅(px)。loadすると元画像の幅の1.5倍が入る。空欄なら元画像の幅の1.5倍。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
             <Button Grid.Column="10" x:Name="buttonCancel" Content="Cancel" Width="75" Height="23" Click="buttonCancel_Click" />
         </Grid>
 

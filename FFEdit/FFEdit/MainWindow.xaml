@@ -68,10 +68,10 @@
                                      IsChecked="True" Checked="UpdateNameChangeControl" />
                         <StackPanel Orientation="Horizontal" Margin="17,4,0,0">
                             <Label x:Name="label_ChangeNumber_FirstVal" Content="最初の値" Padding="0" VerticalAlignment="Center" Margin="0,0,3,0" />
-                            <stc:TextBoxEx x:Name="textBox_ChangeNumber_FirstVal" stc:Placeholder.Text="例: 1" Text="1" Width="68" TextAlignment="Right"
+                            <stc:TextBoxEx x:Name="textBox_ChangeNumber_FirstVal" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 1" Text="1" Width="68" TextAlignment="Right"
                                            VerticalAlignment="Center" />
-                            <ComboBox x:Name="comboBox_ChangeNumber_Digit" Width="74" Margin="6,0,0,0" VerticalAlignment="Center"
-                                      ToolTip="連番を0埋めする桁数。自動は対象件数の桁数に合わせる" />
+                            <ComboBox x:Name="comboBox_ChangeNumber_Digit" stc:NumberStep.Enabled="True" Width="74" Margin="6,0,0,0" VerticalAlignment="Center"
+                                      ToolTip="連番を0埋めする桁数。自動は対象件数の桁数に合わせる。カーソルを乗せてマウスホイールでも変えられる" />
                         </StackPanel>
                         <CheckBox x:Name="checkBox_ChangeNumber_OrgName" Content="もとのファイル名を残す" Margin="19,5,0,0"
                                   ToolTip="連番の後ろに元の名前(拡張子を除く)を続ける" />
@@ -145,8 +145,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox Grid.Column="0" x:Name="textBox_Time" VerticalContentAlignment="Center"
-                                     ToolTip="1件目に設定する時刻(時:分:秒)。↑↓キーか右の▲▼で、カーソルがある欄の値を増減する。不正な入力は直前の時刻に戻る"
-                                     PreviewKeyDown="textBox_Time_PreviewKeyDown" LostKeyboardFocus="textBox_Time_LostKeyboardFocus" />
+                                     ToolTip="1件目に設定する時刻(時:分:秒)。↑↓キーか右の▲▼で、カーソルがある欄の値を増減する。マウスホイールなら、マウスを乗せた欄(時・分・秒)の値を増減する。不正な入力は直前の時刻に戻る"
+                                     PreviewKeyDown="textBox_Time_PreviewKeyDown" PreviewMouseWheel="textBox_Time_PreviewMouseWheel" LostKeyboardFocus="textBox_Time_LostKeyboardFocus" />
                             <StackPanel Grid.Column="1" Width="17">
                                 <RepeatButton x:Name="button_TimeUp" Height="11" Padding="0" FontSize="6" Content="▲"
                                               Focusable="False" Click="button_TimeUp_Click" />

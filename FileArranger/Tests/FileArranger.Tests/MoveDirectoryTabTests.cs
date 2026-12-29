@@ -208,6 +208,25 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
+        public void 番号検索の後方と検索長もマウスホイールで増減できる()
+        {
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(Path.Combine(tempDirectory, "data"));
+                foreach (var box in new[] { window.rd_textBox_SearchTitleLine, window.rd_textBox_SearchTitleLength,
+                    window.pf_textBox_SearchTitleLine, window.pf_textBox_SearchTitleLength })
+                {
+                    box.Text = "3";
+                    box.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, 120)
+                    {
+                        RoutedEvent = UIElement.PreviewMouseWheelEvent
+                    });
+                    Assert.AreEqual("4", box.Text, box.Name);
+                }
+            });
+        }
+
+        [TestMethod]
         public void 表示階層はマウスホイールでも増減し0より小さくならない()
         {
             StaRunner.Run(() =>

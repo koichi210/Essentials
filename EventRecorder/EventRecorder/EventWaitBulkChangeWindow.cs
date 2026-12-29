@@ -74,6 +74,7 @@ namespace EventRecorder
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
             };
+            StandardTemplate.Wpf.NumberStep.SetEnabled(_txtWaitMs, true);
 
             Button btnOk = new Button
             {

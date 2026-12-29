@@ -229,13 +229,13 @@
                                       Checked="rd_checkBox_ManualSearchNumber_Changed" Unchecked="rd_checkBox_ManualSearchNumber_Changed"
                                       ToolTip="オフの時は、名前の後方にある数字の塊を自動で番号にする(数字以外の文字が出てきたらそこで区切る。例: hogehoge02のまるまる02の05です → 05)。オンの時は「後方」「検索長」で指定する" />
                             <Label Grid.Column="6" Content="後方：" Margin="8,0,0,0" />
-                            <stc:TextBoxEx Grid.Column="7" x:Name="rd_textBox_SearchTitleLine" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="36"
+                            <stc:TextBoxEx Grid.Column="7" x:Name="rd_textBox_SearchTitleLine" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="36"
                                            TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
-                                           ToolTip="元のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から(全角数字は半角とみなす)" />
+                                           ToolTip="元のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から(全角数字は半角とみなす)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                             <Label Grid.Column="8" Content="検索長：" Margin="8,0,0,0" />
-                            <stc:TextBoxEx Grid.Column="9" x:Name="rd_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="44"
+                            <stc:TextBoxEx Grid.Column="9" x:Name="rd_textBox_SearchTitleLength" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="44"
                                            TextChanged="rd_textBox_TextChanged" KeyDown="rd_RenameInput_KeyDown"
-                                           ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ、番号もプレフィックス・サフィックスも付けない" />
+                                           ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。数字が無ければ、番号もプレフィックス・サフィックスも付けない。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         </Grid>
 
                         <Label Grid.Row="1" Grid.Column="0" Content="結合文字：" HorizontalAlignment="Right" />
@@ -432,13 +432,13 @@
                                   Checked="pf_checkBox_ManualSearchNumber_Changed" Unchecked="pf_checkBox_ManualSearchNumber_Changed"
                                   ToolTip="オフの時は、振り分け先のフォルダ名の後方にある数字の塊を自動で番号にする。オンの時は「後方」「検索長」で指定する" />
                         <Label Content="後方：" Margin="8,0,0,0" />
-                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLine" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="46"
+                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLine" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="46"
                                        KeyDown="pf_PartitionInput_KeyDown"
-                                       ToolTip="振り分け先のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から。Ctrl+Enterでファイル移動" />
+                                       ToolTip="振り分け先のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         <Label Content="検索長：" Margin="8,0,0,0" />
-                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLength" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="46"
+                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLength" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="46"
                                        KeyDown="pf_PartitionInput_KeyDown"
-                                       ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動" />
+                                       ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

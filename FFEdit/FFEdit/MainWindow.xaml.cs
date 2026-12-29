@@ -777,6 +777,24 @@ namespace FFEdit
             }
         }
 
+        // ホイールは、マウスが乗っている欄(時・分・秒)の値を増減する
+        private void textBox_Time_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            e.Handled = true;
+            int notches = NumberStep.TakeNotches(textBox_Time, e);
+            if (notches == 0)
+            {
+                return;
+            }
+
+            int index = textBox_Time.GetCharacterIndexFromPoint(e.GetPosition(textBox_Time), true);
+            if (index >= 0)
+            {
+                textBox_Time.CaretIndex = index;
+            }
+            StepTime(notches);
+        }
+
         private void textBox_Time_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
             CommitTimeText();

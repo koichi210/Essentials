@@ -139,17 +139,17 @@
                     </DataGrid>
 
                     <Label Grid.Row="4" Grid.Column="0" Content="Sleep（msec）：" HorizontalAlignment="Left" Margin="4,0,0,0" Padding="2,0" VerticalAlignment="Center" />
-                    <stc:TextBoxEx Grid.Row="4" Grid.Column="0" x:Name="cw_TextBox_Sleep" stc:Placeholder.Text="例: 2000" Style="{StaticResource NumberBox}"
+                    <stc:TextBoxEx Grid.Row="4" Grid.Column="0" x:Name="cw_TextBox_Sleep" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 2000" Style="{StaticResource NumberBox}"
                                    Width="50" HorizontalAlignment="Right" Margin="0,2,6,2"
-                                   ToolTip="Capture開始前に待つ時間(ミリ秒)。空欄なら待たない。実際は1秒単位に切り上げて待つ" />
+                                   ToolTip="Capture開始前に待つ時間(ミリ秒)。空欄なら待たない。実際は1秒単位に切り上げて待つ。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     <Label Grid.Row="5" Grid.Column="0" Content="繰り返し数：" HorizontalAlignment="Left" Margin="18,0,0,0" Padding="2,0" VerticalAlignment="Center" />
                     <stc:TextBoxEx Grid.Row="5" Grid.Column="0" x:Name="cw_TextBox_Loop" stc:Placeholder.Text="例: 2" Style="{StaticResource NumberBox}"
                                    Width="50" HorizontalAlignment="Right" Margin="0,2,6,2" EnableUpDownIncrement="True"
                                    ToolTip="グリッドの全行を繰り返す回数。空欄なら1回。↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
                     <Label Grid.Row="6" Grid.Column="0" Content="自動復旧(秒)：" HorizontalAlignment="Left" Margin="4,0,0,0" Padding="2,0" VerticalAlignment="Center" />
-                    <stc:TextBoxEx Grid.Row="6" Grid.Column="0" x:Name="cw_TextBox_Watchdog" stc:Placeholder.Text="例: 60" Style="{StaticResource NumberBox}"
+                    <stc:TextBoxEx Grid.Row="6" Grid.Column="0" x:Name="cw_TextBox_Watchdog" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 60" Style="{StaticResource NumberBox}"
                                    Width="50" HorizontalAlignment="Right" Margin="0,2,6,2"
-                                   ToolTip="次の行の予定時刻(下の「次の予定」)をこの秒数過ぎても動いていなければ、止まった行を飛ばして次の行から続ける(1回のCaptureで最大5回)。空欄か0なら自動復旧しない" />
+                                   ToolTip="次の行の予定時刻(下の「次の予定」)をこの秒数過ぎても動いていなければ、止まった行を飛ばして次の行から続ける(1回のCaptureで最大5回)。空欄か0なら自動復旧しない。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
 
                     <stc:TextBoxEx Grid.Row="8" Grid.Column="0" x:Name="cw_TextBox_Status" IsReadOnly="True" TextAlignment="Right"
                                    Margin="35,0,6,0" VerticalAlignment="Center" Cursor="Cross"
@@ -205,11 +205,11 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <Label Grid.Row="0" Content="原点(X)：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="pt_BaseX" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="切り取る範囲の左上のX座標(px)" />
+                        <stc:TextBoxEx Grid.Row="0" Grid.Column="1" x:Name="pt_BaseX" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="-99999" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2"
+                                       ToolTip="切り取る範囲の左上のX座標(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         <Label Grid.Row="1" Content="原点(Y)：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="pt_BaseY" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="切り取る範囲の左上のY座標(px)" />
+                        <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="pt_BaseY" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="-99999" stc:Placeholder.Text="例: 0" Style="{StaticResource NumberBox}" Margin="0,2"
+                                       ToolTip="切り取る範囲の左上のY座標(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         <RadioButton Grid.Row="2" Grid.ColumnSpan="3" x:Name="pt_Radio_SelectPointOfEnd" Content="終点を座標で指定"
                                      IsChecked="True" Margin="18,14,0,2" Click="pt_Radio_SelectPointOfEnd_Click"
                                      ToolTip="下のX/Yを右下の座標(px、その位置自体は含まない)として扱う。切り替えると入力中の値を換算し直す" />
@@ -217,11 +217,11 @@
                                      Margin="18,2,0,2" Click="pt_Radio_SelectSizeOfEnd_Click"
                                      ToolTip="下のX/Yを切り取る幅/高さ(px)として扱う。切り替えると入力中の値を換算し直す" />
                         <Label Grid.Row="4" Content="X：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="4" Grid.Column="1" x:Name="pt_TargetX" stc:Placeholder.Text="例: 1920" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="「座標で指定」なら右端のX座標、「サイズで指定」なら幅(px)" />
+                        <stc:TextBoxEx Grid.Row="4" Grid.Column="1" x:Name="pt_TargetX" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="-99999" stc:Placeholder.Text="例: 1920" Style="{StaticResource NumberBox}" Margin="0,2"
+                                       ToolTip="「座標で指定」なら右端のX座標、「サイズで指定」なら幅(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         <Label Grid.Row="5" Content="Y：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Row="5" Grid.Column="1" x:Name="pt_TargetY" stc:Placeholder.Text="例: 1080" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="「座標で指定」なら下端のY座標、「サイズで指定」なら高さ(px)" />
+                        <stc:TextBoxEx Grid.Row="5" Grid.Column="1" x:Name="pt_TargetY" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="-99999" stc:Placeholder.Text="例: 1080" Style="{StaticResource NumberBox}" Margin="0,2"
+                                       ToolTip="「座標で指定」なら下端のY座標、「サイズで指定」なら高さ(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     </Grid>
 
                     <stc:ListBoxEx Grid.Row="1" Grid.Column="1" x:Name="pt_ListBox_ListUp" Style="{StaticResource ListUp}"
@@ -339,11 +339,11 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" MinWidth="60" />
                         </Grid.ColumnDefinitions>
-                        <stc:TextBoxEx Grid.Column="0" x:Name="do_WhiteLength" stc:Placeholder.Text="例: 10" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="白フチかどうかを調べる、画像の左右両端の帯の幅(px)。画像の幅より大きい場合は画像の幅になる" />
+                        <stc:TextBoxEx Grid.Column="0" x:Name="do_WhiteLength" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 10" Style="{StaticResource NumberBox}" Margin="0,2"
+                                       ToolTip="白フチかどうかを調べる、画像の左右両端の帯の幅(px)。画像の幅より大きい場合は画像の幅になる。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         <Label Grid.Column="2" Content="白判定の係数：" Style="{StaticResource RowLabel}" />
-                        <stc:TextBoxEx Grid.Column="3" x:Name="do_WhiteCoef" stc:Placeholder.Text="例: 30" Style="{StaticResource NumberBox}" Margin="0,2"
-                                       ToolTip="白と見なすしきい値の係数(既定30)。しきい値=帯の幅×画像の高さ÷係数で、大きいほど白と判定されにくく横に振り分けられやすい" />
+                        <stc:TextBoxEx Grid.Column="3" x:Name="do_WhiteCoef" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 30" Style="{StaticResource NumberBox}" Margin="0,2"
+                                       ToolTip="白と見なすしきい値の係数(既定30)。しきい値=帯の幅×画像の高さ÷係数で、大きいほど白と判定されにくく横に振り分けられやすい。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     </Grid>
                     <Button Grid.Row="5" Grid.Column="1" x:Name="do_Distribute" Content="振り分け" Width="60" Height="23"
                             HorizontalAlignment="Right" Margin="0,4" Click="do_Distribute_Click"
@@ -426,17 +426,17 @@
                         </StackPanel>
                         <Label Grid.Row="3" Content="開始・間隔：" Style="{StaticResource RowLabel}" />
                         <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
-                            <stc:TextBoxEx x:Name="pm_PitchStart" stc:Placeholder.Text="例: 530" Style="{StaticResource NumberBox}" Width="48"
-                                           ToolTip="等間隔: 最初の帯の開始位置(px)" />
-                            <stc:TextBoxEx x:Name="pm_PitchInterval" stc:Placeholder.Text="例: 290" Style="{StaticResource NumberBox}" Width="48" Margin="4,0,0,0"
-                                           ToolTip="等間隔: 次の帯までずらす幅(px)" />
+                            <stc:TextBoxEx x:Name="pm_PitchStart" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 530" Style="{StaticResource NumberBox}" Width="48"
+                                           ToolTip="等間隔: 最初の帯の開始位置(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
+                            <stc:TextBoxEx x:Name="pm_PitchInterval" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 290" Style="{StaticResource NumberBox}" Width="48" Margin="4,0,0,0"
+                                           ToolTip="等間隔: 次の帯までずらす幅(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         </StackPanel>
                         <Label Grid.Row="4" Content="高さ・回数：" Style="{StaticResource RowLabel}" />
                         <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
-                            <stc:TextBoxEx x:Name="pm_PitchHeight" stc:Placeholder.Text="例: 45" Style="{StaticResource NumberBox}" Width="48"
-                                           ToolTip="開始位置・等間隔: 1つの帯の高さ(px)" />
-                            <stc:TextBoxEx x:Name="pm_PitchCount" stc:Placeholder.Text="空=下端" Style="{StaticResource NumberBox}" Width="48" Margin="4,0,0,0"
-                                           ToolTip="等間隔: 帯の数。空欄なら、選んだ画像のうちいちばん低い画像の下端に収まるところまで並べる" />
+                            <stc:TextBoxEx x:Name="pm_PitchHeight" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 45" Style="{StaticResource NumberBox}" Width="48"
+                                           ToolTip="開始位置・等間隔: 1つの帯の高さ(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
+                            <stc:TextBoxEx x:Name="pm_PitchCount" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="空=下端" Style="{StaticResource NumberBox}" Width="48" Margin="4,0,0,0"
+                                           ToolTip="等間隔: 帯の数。空欄なら、選んだ画像のうちいちばん低い画像の下端に収まるところまで並べる。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                         </StackPanel>
                         <Label Grid.Row="5" x:Name="pm_Label_TrimmingHeight" Content="切取る高さの範囲：" Style="{StaticResource RowLabel}" VerticalAlignment="Top" Margin="0,4,0,0" />
                         <stc:TextBoxEx Grid.Row="5" Grid.Column="1" x:Name="pm_TrimmingHeight" TextAlignment="Right" Margin="0,2,0,0"

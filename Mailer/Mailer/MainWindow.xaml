@@ -77,13 +77,13 @@
                     <DatePicker Grid.Row="0" Grid.Column="1" x:Name="dateTimePicker_Calendar" VerticalAlignment="Center"
                                 ToolTip="%%usersday%%と%%dayofweek%%の基準日。一括表示では1通目がこの日で、以降1日ずつ進む。空欄なら今日" />
                     <Label Grid.Row="0" Grid.Column="2" Content="生成数：" HorizontalAlignment="Right" />
-                    <stc:TextBoxEx Grid.Row="0" Grid.Column="3" x:Name="textBox_CreateNum" stc:Placeholder.Text="例: 5" Text="5" VerticalAlignment="Center"
-                                   ToolTip="一括表示で開く通数(=日数)" />
+                    <stc:TextBoxEx Grid.Row="0" Grid.Column="3" x:Name="textBox_CreateNum" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 5" Text="5" VerticalAlignment="Center"
+                                   ToolTip="一括表示で開く通数(=日数)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     <CheckBox Grid.Row="1" Grid.Column="1" x:Name="checkBox_Reverse" Content="Reverse" IsChecked="True" VerticalAlignment="Center"
                               ToolTip="オンなら一括表示を日付の遅い順に開く" />
                     <Label Grid.Row="1" Grid.Column="2" Content="インターバル(msec)：" HorizontalAlignment="Right" />
-                    <stc:TextBoxEx Grid.Row="1" Grid.Column="3" x:Name="textBox_IntervalMsec" stc:Placeholder.Text="例: 5000" Text="5000" VerticalAlignment="Center"
-                                   ToolTip="一括表示で1通開くごとに待つ時間。待っている間は画面を操作できない" />
+                    <stc:TextBoxEx Grid.Row="1" Grid.Column="3" x:Name="textBox_IntervalMsec" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 5000" Text="5000" VerticalAlignment="Center"
+                                   ToolTip="一括表示で1通開くごとに待つ時間。待っている間は画面を操作できない。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     <Button Grid.Row="0" Grid.RowSpan="2" Grid.Column="4" x:Name="button_OpenBrowse_OneWeek" Content="一括表示"
                             Width="145" Margin="8,2,0,2" Click="button_OpenBrowse_OneWeek_Click"
                             ToolTip="起点日から生成数の日数分、日付をずらした作成画面を順に開く" />
