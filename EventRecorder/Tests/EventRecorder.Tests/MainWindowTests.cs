@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using StandardTemplate.Wpf.Tests;
 using Keys = System.Windows.Forms.Keys;
@@ -547,6 +549,62 @@ namespace EventRecorder.Tests
                 Assert.AreEqual(1, window.EventRows.Count);
                 Assert.AreEqual("KEY_DOWN", window.EventRows[0].Type);
             });
+        }
+
+        [TestMethod]
+        public void ループ数はホイールの奥回しで1増え手前回しで1減る()
+        {
+            StaRunner.Run(() =>
+            {
+                MainWindow window = new MainWindow(_temp.Path);
+                TextBox box = window.textBox_Loop;
+
+                box.Text = "5";
+                Assert.IsTrue(Wheel(box, 120), "親へスクロールを流さない");
+                Assert.AreEqual("6", box.Text);
+                Wheel(box, -120);
+                Wheel(box, -120);
+                Assert.AreEqual("4", box.Text);
+
+                box.Text = "1";
+                Wheel(box, -120);
+                Assert.AreEqual("1", box.Text, "1未満にはならない");
+
+                box.Text = "";
+                Wheel(box, 120);
+                Assert.AreEqual("1", box.Text, "空欄からは1になる");
+
+                Wheel(box, 60);
+                Assert.AreEqual("1", box.Text, "1目盛りに満たない間は動かない");
+                Wheel(box, 60);
+                Assert.AreEqual("2", box.Text, "1目盛りたまったら1だけ動く");
+            });
+        }
+
+        [TestMethod]
+        public void 増減が無効な欄や読み取り専用の欄はホイールで変わらない()
+        {
+            StaRunner.Run(() =>
+            {
+                StandardTemplate.Wpf.TextBoxEx box = new StandardTemplate.Wpf.TextBoxEx { Text = "5" };
+                Assert.IsFalse(Wheel(box, 120), "既定(無効)ではホイールを横取りしない");
+                Assert.AreEqual("5", box.Text);
+
+                box.EnableUpDownIncrement = true;
+                box.IsReadOnly = true;
+                Wheel(box, 120);
+                Assert.AreEqual("5", box.Text);
+            });
+        }
+
+        private static bool Wheel(TextBox box, int delta)
+        {
+            MouseWheelEventArgs e = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta)
+            {
+                RoutedEvent = UIElement.PreviewMouseWheelEvent
+            };
+            box.RaiseEvent(e);
+            return e.Handled;
         }
     }
 }

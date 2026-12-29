@@ -145,7 +145,7 @@
                     <Label Grid.Row="5" Grid.Column="0" Content="繰り返し数：" HorizontalAlignment="Left" Margin="18,0,0,0" Padding="2,0" VerticalAlignment="Center" />
                     <stc:TextBoxEx Grid.Row="5" Grid.Column="0" x:Name="cw_TextBox_Loop" stc:Placeholder.Text="例: 2" Style="{StaticResource NumberBox}"
                                    Width="50" HorizontalAlignment="Right" Margin="0,2,6,2" EnableUpDownIncrement="True"
-                                   ToolTip="グリッドの全行を繰り返す回数。空欄なら1回。↑↓キーで1ずつ増減できる" />
+                                   ToolTip="グリッドの全行を繰り返す回数。空欄なら1回。↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
                     <Label Grid.Row="6" Grid.Column="0" Content="自動復旧(秒)：" HorizontalAlignment="Left" Margin="4,0,0,0" Padding="2,0" VerticalAlignment="Center" />
                     <stc:TextBoxEx Grid.Row="6" Grid.Column="0" x:Name="cw_TextBox_Watchdog" stc:Placeholder.Text="例: 60" Style="{StaticResource NumberBox}"
                                    Width="50" HorizontalAlignment="Right" Margin="0,2,6,2"

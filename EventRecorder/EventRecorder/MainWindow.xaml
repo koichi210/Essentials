@@ -258,7 +258,7 @@
             <TextBlock x:Name="label_Loop" Text="ループ数" VerticalAlignment="Center" />
             <stc:TextBoxEx x:Name="textBox_Loop" stc:Placeholder.Text="例: 1" Text="1" Width="48" Margin="16,0,0,0" VerticalAlignment="Center"
                            EnableUpDownIncrement="True" TabIndex="5"
-                           ToolTip="レコードモード: 記録データを繰り返す回数。プレイバックモード: プレイリスト全体を繰り返す回数(各ファイルの回数は表のループ数)。空欄・0以下は1回。↑↓キーで増減できる" />
+                           ToolTip="レコードモード: 記録データを繰り返す回数。プレイバックモード: プレイリスト全体を繰り返す回数(各ファイルの回数は表のループ数)。空欄・0以下は1回。↑↓キーか、カーソルを乗せてマウスホイールで1ずつ増減できる" />
             <Button x:Name="button_Play" Content="再生" Width="80" Height="27" Margin="8,0,0,0" TabIndex="6" Click="button_Play_Click"
                     ToolTip="レコードモードなら記録データ、プレイバックモードならプレイリストを再生する。再生中に押すと停止。ホットキー(既定は変換キー)でも開始/停止できる。キーはウィンドウ左上のアイコンのメニュー「キーバインドを設定」で変更できる" />
             <CheckBox x:Name="checkBox_MinimizeOnPlay" Content="実行時にウィンドウを最小化する" Margin="10,0,0,0" VerticalAlignment="Center"
