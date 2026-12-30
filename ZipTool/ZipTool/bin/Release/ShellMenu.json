@@ -1,5 +1,5 @@
 {
-  "clsid": "{91BE0F3D-E6A7-4D43-AEEC-71544910AA88}",
+  "clsid": "{01B1B750-F709-4DF6-9BEC-6819902321A8}",
   "exe": "ZipTool.exe",
   "items": [
     { "text": "ZipToolを起動", "target": "folder", "args": "compress", "separatorBefore": true },

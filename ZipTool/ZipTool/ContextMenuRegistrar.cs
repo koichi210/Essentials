@@ -34,6 +34,12 @@ namespace ZipTool
             @"Software\Classes\SystemFileAssociations\.zip\shellex\ContextMenuHandlers\MiraiZip",
             @"Software\Classes\SystemFileAssociations\.rar\shellex\ContextMenuHandlers\MiraiZip",
             @"Software\Classes\CLSID\" + LegacyClsid,
+            // 番号を変える前の登録。エクスプローラは登録キー名の順にメニューを並べるので、
+            // ZipTool が EpubImageConverter より上に来るように clsid を「01…」に変えた
+            @"Software\Classes\Directory\shellex\ContextMenuHandlers\ShellMenu.91BE0F3D-E6A7-4D43-AEEC-71544910AA88",
+            @"Software\Classes\SystemFileAssociations\.zip\shellex\ContextMenuHandlers\ShellMenu.91BE0F3D-E6A7-4D43-AEEC-71544910AA88",
+            @"Software\Classes\SystemFileAssociations\.rar\shellex\ContextMenuHandlers\ShellMenu.91BE0F3D-E6A7-4D43-AEEC-71544910AA88",
+            @"Software\Classes\CLSID\{91BE0F3D-E6A7-4D43-AEEC-71544910AA88}",
         };
 
         private delegate int HResultFunction();
