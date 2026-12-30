@@ -205,6 +205,12 @@ namespace FileArranger
         // 項目のダブルクリック(WinForms版ListView.DoubleClickは項目上でだけ発生していたため、項目側で受ける)
         private void rd_listView_Rename_DoubleClick(object sender, MouseButtonEventArgs e)
         {
+            OpenSelectedRenameDir();
+        }
+
+        // ダブルクリックとEnterで共通: チェックボックスの状態に応じて、フォルダかフォルダ内の先頭ファイルを開く
+        private void OpenSelectedRenameDir()
+        {
             ListViewRow firstRow = WpfControlHelper.GetSelectedRows(rd_listView_Target).FirstOrDefault();
             if (firstRow == null)
             {
@@ -280,6 +286,11 @@ namespace FileArranger
             {
                 ExecuteRenameFolder();
                 rd_comboBox_MergeWord.Focus();
+            }
+            else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                e.Handled = true;
+                OpenSelectedRenameDir();
             }
             else
             {
