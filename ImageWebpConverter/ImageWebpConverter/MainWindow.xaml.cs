@@ -255,6 +255,7 @@ namespace ImageWebpConverter
                 ConvertResult result = await Task.Run(() => ImageConverter.Run(options, progress, token));
                 _isConverting = false;
                 ShowResult(result);
+                await RetryPendingSwaps(result);
             }
             finally
             {
@@ -335,10 +336,44 @@ namespace ImageWebpConverter
                     + string.Join(" / ", ImageConverter.SourceExtensions(CurrentMode)) + ")もzipも見つかりませんでした。",
                     Title, MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            else if (result.Failures.Count > 0)
+            // 名前の入れ替えに失敗したものがあるときは、この後で再試行のダイアログを出す
+            else if (result.Failures.Count > 0 && result.PendingSwaps.Count == 0)
             {
                 MessageBox.Show(this, summary + Environment.NewLine + Environment.NewLine + "失敗したファイルはログに出しています。",
                     Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        // 変換はできたのに改名で失敗したものは、改名だけをやり直せるようにする(やめても変換結果は残る)
+        private async Task RetryPendingSwaps(ConvertResult result)
+        {
+            while (result.PendingSwaps.Count > 0 && !_closeRequested)
+            {
+                string message = string.Format("{0:N0} 件は、変換できたけど名前の入れ替えに失敗したよ。{2}{2}{1}{2}{2}"
+                    + "そのフォルダやファイルを開いているエクスプローラーやアプリを閉じてから「OK」を押すと、名前の入れ替えだけをやり直すよ。{2}"
+                    + "「キャンセル」でも、変換した結果は残るよ(場所はログに出ています)。",
+                    result.PendingSwaps.Count, string.Join(Environment.NewLine, result.PendingSwaps.Take(5).Select(s => s.Target)), Environment.NewLine);
+                if (MessageBox.Show(this, message, Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+                {
+                    return;
+                }
+
+                _isConverting = true;
+                UpdateControlState();
+                CancelButton.IsEnabled = false;
+                foreach (PendingSwap swap in result.PendingSwaps.ToList())
+                {
+                    string error = null;
+                    bool done = await Task.Run(() => ImageConverter.RetrySwap(result, swap, out error));
+                    AddLog(done ? "  再試行できた: " + swap.Target : "  再試行も失敗: " + swap.Target + ": " + error);
+                }
+                _isConverting = false;
+                UpdateControlState();
+                if (result.PendingSwaps.Count == 0)
+                {
+                    StatusText.Text = string.Format("名前の入れ替えが終わりました(変換 {0:N0} 件 / 画像 {1:N0} 枚)", result.Converted, result.Images);
+                    AddLog(string.Format("{0:HH:mm:ss} {1}", DateTime.Now, StatusText.Text));
+                }
             }
         }
 

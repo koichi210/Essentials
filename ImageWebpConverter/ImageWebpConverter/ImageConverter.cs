@@ -66,6 +66,36 @@ namespace ImageWebpConverter
         // 失敗ではないが知らせたいこと(「名前_org.zip」があるのでzipを飛ばした、など)
         public List<string> Notes { get; } = new List<string>();
         public bool Cancelled { get; set; }
+        // 変換はできたのに名前の入れ替えだけ失敗したもの。入れ替えだけやり直せる
+        public List<PendingSwap> PendingSwaps { get; } = new List<PendingSwap>();
+    }
+
+    // 変換結果(Work)は残っていて、元(Target)との入れ替えが終わっていないもの
+    internal sealed class PendingSwap
+    {
+        public string Target { get; set; }
+        public string Work { get; set; }
+        // 元を改名して残す名前。null なら Target を上書きする(zipだけ)
+        public string Backup { get; set; }
+        public bool IsFolder { get; set; }
+        // この入れ替えに対応する失敗の文章(やり直せたら取り下げる)
+        public string Failure { get; set; }
+        // 入れ替えできたときに結果へ足す数
+        public int Converted { get; set; }
+        public int Images { get; set; }
+        public long InputBytes { get; set; }
+        public long OutputBytes { get; set; }
+    }
+
+    internal sealed class SwapFailedException : Exception
+    {
+        public PendingSwap Swap { get; }
+
+        public SwapFailedException(PendingSwap swap, Exception inner)
+            : base("名前の入れ替えに失敗しました。変換した結果は " + swap.Work + " に残してあります(" + inner.Message + ")", inner)
+        {
+            Swap = swap;
+        }
     }
 
     internal enum JobKind
@@ -394,7 +424,7 @@ namespace ImageWebpConverter
                 {
                     lock (notes)
                     {
-                        notes.Add(sourcePath + ": 日時を元に合わせられませんでした(変換はできています。" + ex.Message + ")");
+                        notes.Add(sourcePath + ": 日時を元に合わせられませんでした(中身には影響ありません。" + ex.Message + ")");
                     }
                 }
             }
@@ -516,14 +546,24 @@ namespace ImageWebpConverter
                 outcome = JobOutcome.Converted;
             }
 
-            // 元のzipを閉じてから入れ替える
-            if (options.KeepBackup)
+            // 元のzipを閉じてから入れ替える。失敗しても作ったzipは消さない
+            var swap = new PendingSwap
             {
-                SwapKeepingBackup(sourcePath, tempZip, backupPath);
+                Target = sourcePath,
+                Work = tempZip,
+                Backup = options.KeepBackup ? backupPath : null,
+                Converted = 1,
+                Images = imageCount,
+                InputBytes = inputTotal,
+                OutputBytes = outputTotal,
+            };
+            try
+            {
+                Swap(swap);
             }
-            else
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Overwrite(sourcePath, tempZip);
+                throw new SwapFailedException(swap, ex);
             }
             images = imageCount;
             inputBytes = inputTotal;
@@ -531,47 +571,91 @@ namespace ImageWebpConverter
             return outcome;
         }
 
-        // 元 → 名前_org.zip、新 → 元の名前
-        private static void SwapKeepingBackup(string sourcePath, string tempZip, string backupPath)
+        // 元 → バックアップ名、変換結果 → 元の名前。バックアップ名が無ければ上書きする
+        private static void Swap(PendingSwap swap)
         {
+            if (swap.Backup == null)
+            {
+                // 先に消してから移すと、移すのに失敗したときに何も残らないので File.Replace を使う
+                Retry(() => File.Replace(swap.Work, swap.Target, null));
+                return;
+            }
+
+            Action<string, string> move = (from, to) => Retry(() =>
+            {
+                if (swap.IsFolder)
+                {
+                    Directory.Move(from, to);
+                }
+                else
+                {
+                    File.Move(from, to);
+                }
+            });
+            // 前回、元を戻せなかったときは、元はもうバックアップ名になっている
+            bool alreadyMoved = !File.Exists(swap.Target) && !Directory.Exists(swap.Target)
+                && (File.Exists(swap.Backup) || Directory.Exists(swap.Backup));
+            if (!alreadyMoved)
+            {
+                move(swap.Target, swap.Backup);
+            }
             try
             {
-                Retry(() => File.Move(sourcePath, backupPath));
-            }
-            catch
-            {
-                AtomicFile.TryDelete(tempZip);
-                throw;
-            }
-            try
-            {
-                Retry(() => File.Move(tempZip, sourcePath));
+                move(swap.Work, swap.Target);
             }
             catch
             {
                 // 元の名前に戻す
-                Retry(() => File.Move(backupPath, sourcePath));
-                AtomicFile.TryDelete(tempZip);
+                move(swap.Backup, swap.Target);
                 throw;
             }
         }
 
-        // 元のzipを新しいzipで置き換える。先に消してから移すと、移すのに失敗したときに何も残らないので File.Replace を使う
-        private static void Overwrite(string sourcePath, string tempZip)
+        /// <summary>失敗した名前の入れ替えだけをやり直す。できたら result の失敗を取り下げて、件数に足す</summary>
+        public static bool RetrySwap(ConvertResult result, PendingSwap swap, out string error)
         {
+            error = null;
             try
             {
-                Retry(() => File.Replace(tempZip, sourcePath, null));
+                Swap(swap);
             }
-            catch
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                // 元のzipが残っているときだけ一時ファイルを消す(残っていなければ一時ファイルが唯一の中身)
-                if (File.Exists(sourcePath))
-                {
-                    AtomicFile.TryDelete(tempZip);
-                }
-                throw;
+                error = ex.Message;
+                return false;
             }
+            result.PendingSwaps.Remove(swap);
+            result.Failures.Remove(swap.Failure);
+            result.Converted += swap.Converted;
+            result.Images += swap.Images;
+            result.InputBytes += swap.InputBytes;
+            result.OutputBytes += swap.OutputBytes;
+            return true;
+        }
+
+        // 長い変換のあとで入れ替えに失敗しないように、始める前にフォルダの名前を変えられるか試す
+        private static bool CanRename(string folder, List<string> failures)
+        {
+            string probe = folder + ".chk-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            try
+            {
+                Retry(() => Directory.Move(folder, probe));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                failures.Add(folder + ": フォルダの名前を変えられないので、変換を始めませんでした。このフォルダを開いているエクスプローラーやアプリを閉じて、もう一度実行してください(" + ex.Message + ")");
+                return false;
+            }
+            try
+            {
+                Retry(() => Directory.Move(probe, folder));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                failures.Add(folder + ": 確認のために変えた名前を戻せませんでした。" + probe + " を元の名前に直してください(" + ex.Message + ")");
+                return false;
+            }
+            return true;
         }
 
         /// <summary>変換する画像エントリと、その出力名を決める。同じ名前になってしまうものは変換せず元のまま入れる</summary>
@@ -775,6 +859,7 @@ namespace ImageWebpConverter
             total.OutputBytes += part.OutputBytes;
             total.Failures.AddRange(part.Failures);
             total.Notes.AddRange(part.Notes);
+            total.PendingSwaps.AddRange(part.PendingSwaps);
             total.Cancelled |= part.Cancelled;
         }
 
@@ -796,7 +881,10 @@ namespace ImageWebpConverter
             }
 
             string work = folder + ".tmp-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            // 作業用フォルダを消すのは、中止したときと、何も変換していない(ただのコピーの)ときだけ
+            bool discardWork = false;
             bool swapped = false;
+            PendingSwap swap = null;
             var copyNotes = new List<string>();
             try
             {
@@ -807,6 +895,10 @@ namespace ImageWebpConverter
                     result.Failures.AddRange(planFailures);
                     return result;
                 }
+                if (!CanRename(folder, result.Failures))
+                {
+                    return result;
+                }
 
                 CopyFolder(folder, work, options.KeepTimestamps, copyNotes, progress, token);
                 var relay = new RelayProgress(progress, work, folder);
@@ -815,31 +907,47 @@ namespace ImageWebpConverter
                 {
                     result.Failures[i] = result.Failures[i].Replace(work, folder);
                 }
-                if (result.Cancelled || result.Converted == 0)
+                // コピーの中の入れ替え失敗は、作業用フォルダごと移るので、やり直しの対象にしない
+                bool innerPending = result.PendingSwaps.Count > 0;
+                result.PendingSwaps.Clear();
+                if (result.Cancelled || (result.Converted == 0 && !innerPending))
                 {
+                    discardWork = true;
                     return result;
                 }
 
-                Retry(() => Directory.Move(folder, backup));
-                try
+                swap = new PendingSwap
                 {
-                    Retry(() => Directory.Move(work, folder));
-                }
-                catch
-                {
-                    // 元の名前に戻す
-                    Retry(() => Directory.Move(backup, folder));
-                    throw;
-                }
+                    Target = folder,
+                    Work = work,
+                    Backup = backup,
+                    IsFolder = true,
+                    Converted = result.Converted,
+                    Images = result.Images,
+                    InputBytes = result.InputBytes,
+                    OutputBytes = result.OutputBytes,
+                };
+                Swap(swap);
                 swapped = true;
             }
             catch (OperationCanceledException)
             {
+                discardWork = true;
                 result.Cancelled = true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                result.Failures.Add(folder + ": フォルダを変換できませんでした。元のフォルダはそのままです(" + ex.Message + ")");
+                if (swap != null)
+                {
+                    swap.Failure = folder + ": " + new SwapFailedException(swap, ex).Message;
+                    result.Failures.Add(swap.Failure);
+                    result.PendingSwaps.Add(swap);
+                }
+                else
+                {
+                    string left = Directory.Exists(work) ? "作りかけは " + work + " に残してあります。" : "";
+                    result.Failures.Add(folder + ": フォルダを変換できませんでした。元のフォルダはそのままです。" + left + "(" + ex.Message + ")");
+                }
             }
             finally
             {
@@ -852,7 +960,10 @@ namespace ImageWebpConverter
                     result.Images = 0;
                     result.InputBytes = 0;
                     result.OutputBytes = 0;
-                    DeleteWorkFolder(work, result.Notes);
+                    if (discardWork)
+                    {
+                        DeleteWorkFolder(work, result.Notes);
+                    }
                 }
             }
             return result;
@@ -1070,6 +1181,12 @@ namespace ImageWebpConverter
                             {
                                 skipped++;
                             }
+                        }
+                        catch (SwapFailedException ex)
+                        {
+                            failure = ex.Message;
+                            ex.Swap.Failure = job.SourcePath + ": " + failure;
+                            result.PendingSwaps.Add(ex.Swap);
                         }
                         catch (Exception ex) when (IsExpectedFailure(ex) || ex is InvalidDataException || ex is NotSupportedException)
                         {

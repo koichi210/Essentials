@@ -935,5 +935,101 @@ namespace ImageWebpConverter.Tests
             Assert.AreEqual(1, result.Converted);
             Assert.AreEqual(0, result.Notes.Count, string.Join("\n", result.Notes));
         }
+
+        // *******************************************************************************
+        // 名前の入れ替えに失敗したとき
+
+        // 改名も許さない開き方
+        private static SafeFileHandle OpenFolderBlockingRename(string folder)
+        {
+            const uint listDirectory = 1, shareReadWrite = 3, openExisting = 3, backupSemantics = 0x02000000;
+            SafeFileHandle handle = CreateFile(folder, listDirectory, shareReadWrite, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
+            Assert.IsFalse(handle.IsInvalid);
+            return handle;
+        }
+
+        [TestMethod]
+        public void Run_FolderCannotBeRenamed_DoesNotStart()
+        {
+            string folder = Path.GetDirectoryName(Write(@"book\a.png", MakeImage(MagickFormat.Png)));
+            ConvertOptions options = Options(folder);
+            options.KeepBackup = true;
+
+            using (OpenFolderBlockingRename(folder))
+            {
+                ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+                Assert.AreEqual(1, result.Failures.Count);
+                StringAssert.Contains(result.Failures[0], "変換を始めませんでした");
+                Assert.AreEqual(0, result.PendingSwaps.Count);
+                Assert.AreEqual(1, Directory.GetDirectories(_root).Length, "作業用フォルダを作らない");
+            }
+        }
+
+        [TestMethod]
+        public void Run_FolderSwapFails_KeepsResultAndRetrySucceeds()
+        {
+            string folder = Path.GetDirectoryName(Write(@"book\a.png", MakeImage(MagickFormat.Png)));
+            ConvertOptions options = Options(folder);
+            options.KeepBackup = true;
+            SafeFileHandle handle = null;
+            var progress = new ActionProgress(value =>
+            {
+                if (value.Copying && handle == null)
+                {
+                    handle = OpenFolderBlockingRename(folder);
+                }
+            });
+
+            ConvertResult result;
+            try
+            {
+                result = ImageConverter.Run(options, progress, CancellationToken.None);
+
+                Assert.AreEqual(1, result.PendingSwaps.Count, string.Join("\n", result.Failures));
+                PendingSwap swap = result.PendingSwaps[0];
+                Assert.IsTrue(File.Exists(Path.Combine(swap.Work, "a.webp")), "変換結果は残る");
+                Assert.IsTrue(File.Exists(Path.Combine(folder, "a.png")), "元はそのまま");
+                Assert.AreEqual(0, result.Converted);
+                Assert.IsFalse(ImageConverter.RetrySwap(result, swap, out _), "開いたままなら失敗する");
+            }
+            finally
+            {
+                handle?.Close();
+            }
+
+            Assert.IsTrue(ImageConverter.RetrySwap(result, result.PendingSwaps[0], out string error), error);
+            Assert.AreEqual(1, result.Converted);
+            Assert.AreEqual(0, result.Failures.Count);
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "a.webp")));
+            Assert.IsTrue(File.Exists(Path.Combine(folder + "_org", "a.png")));
+        }
+
+        [TestMethod]
+        public void Run_ZipSwapFails_KeepsNewZipAndRetrySucceeds()
+        {
+            string zip = Path.Combine(_root, "book.zip");
+            using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            using (Stream stream = archive.CreateEntry("a.png").Open())
+            {
+                byte[] png = MakeImage(MagickFormat.Png);
+                stream.Write(png, 0, png.Length);
+            }
+            ConvertOptions options = Options(zip);
+            options.KeepBackup = true;
+
+            ConvertResult result;
+            using (new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                result = ImageConverter.Run(options, null, CancellationToken.None);
+            }
+
+            Assert.AreEqual(1, result.PendingSwaps.Count, string.Join("\n", result.Failures));
+            Assert.IsTrue(File.Exists(zip + ".tmp"), "作ったzipは残る");
+            Assert.IsTrue(ImageConverter.RetrySwap(result, result.PendingSwaps[0], out string error), error);
+            Assert.AreEqual(1, result.Converted);
+            Assert.IsFalse(File.Exists(zip + ".tmp"));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, "book_org.zip")));
+        }
     }
 }
