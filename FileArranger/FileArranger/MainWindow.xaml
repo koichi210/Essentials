@@ -29,7 +29,7 @@
             <Setter Property="Margin" Value="0,2" />
         </Style>
         <!-- WinForms版ListView(GridLines=true, FullRowSelect=true)の見た目に寄せる -->
-        <Style x:Key="GridLineItem" TargetType="ListViewItem">
+        <Style x:Key="GridLineItem" TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
             <Setter Property="BorderBrush" Value="#FFE0E0E0" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Style.Triggers>
