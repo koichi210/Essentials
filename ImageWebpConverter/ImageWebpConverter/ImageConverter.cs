@@ -26,6 +26,8 @@ namespace ImageWebpConverter
         public List<string> Sources { get; set; } = new List<string>();
         public bool IncludeSubfolders { get; set; } = true;
         public bool Overwrite { get; set; }
+        // zipの変換で、元のzipを「名前_org.zip」に残すか。false のときは元のzipを変換後のzipで上書きする
+        public bool KeepBackup { get; set; } = true;
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 1;
         // WebPの画質(1〜100)。Lossless のときと、PNGへの変換のときは使わない
@@ -96,7 +98,7 @@ namespace ImageWebpConverter
     /// <summary>
     /// PNG / JPEG を WebP に、または WebP を PNG に変換する(向きは ConvertOptions.Mode)。画像ファイルは同じフォルダに同名の .webp(.png) を作り、
     /// zip は中の変換元の画像だけを .webp(.png) に差し替えた新しい zip を、元と同じ名前で作る(それ以外のファイルはそのまま入れる)。
-    /// 元の zip は「名前_org.zip」に名前を変えて残す。
+    /// 元の zip は「名前_org.zip」に名前を変えて残す(ConvertOptions.KeepBackup が false のときは残さず上書きする)。
     /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を一時ファイルの zip に書き、最後に名前を入れ替えるので、
     /// 一時フォルダは要らず、途中で止めても元の zip は変わらない(変換結果が壊れた zip になって元を失うことがない)。
     /// 撮影位置などのメタデータ(EXIF・XMP)は変換後に残さず、色のプロファイル(ICC)だけ持っていく。
@@ -373,6 +375,7 @@ namespace ImageWebpConverter
         /// <summary>
         /// zip の中の PNG / JPEG を WebP にした新しい zip を作り、元の名前(名前.zip)にする。元の zip は「名前_org.zip」に改名して残す。
         /// 「名前_org.zip」がすでにあるときは、前回の元のzipを消してしまわないよう何もしない(SkippedExists)。
+        /// options.KeepBackup が false のときは元の zip を新しい zip で上書きし、「名前_org.zip」には一切触らない。
         /// 変換できなかった画像と、名前が重なって変換しなかった画像は、元のままの形で新しい zip に入れて warnings に理由を積む
         /// </summary>
         public static JobOutcome ConvertZipFile(string sourcePath, ConvertOptions options, List<string> warnings,
@@ -382,7 +385,7 @@ namespace ImageWebpConverter
             inputBytes = 0;
             outputBytes = 0;
             string backupPath = GetBackupPath(sourcePath);
-            if (File.Exists(backupPath))
+            if (options.KeepBackup && File.Exists(backupPath))
             {
                 return JobOutcome.SkippedExists;
             }
@@ -456,7 +459,24 @@ namespace ImageWebpConverter
                 outcome = JobOutcome.Converted;
             }
 
-            // 元のzipを閉じてから入れ替える: 元 → 名前_org.zip、新 → 元の名前
+            // 元のzipを閉じてから入れ替える
+            if (options.KeepBackup)
+            {
+                SwapKeepingBackup(sourcePath, tempZip, backupPath);
+            }
+            else
+            {
+                Overwrite(sourcePath, tempZip);
+            }
+            images = imageCount;
+            inputBytes = inputTotal;
+            outputBytes = outputTotal;
+            return outcome;
+        }
+
+        // 元 → 名前_org.zip、新 → 元の名前
+        private static void SwapKeepingBackup(string sourcePath, string tempZip, string backupPath)
+        {
             try
             {
                 File.Move(sourcePath, backupPath);
@@ -477,10 +497,24 @@ namespace ImageWebpConverter
                 AtomicFile.TryDelete(tempZip);
                 throw;
             }
-            images = imageCount;
-            inputBytes = inputTotal;
-            outputBytes = outputTotal;
-            return outcome;
+        }
+
+        // 元のzipを新しいzipで置き換える。先に消してから移すと、移すのに失敗したときに何も残らないので File.Replace を使う
+        private static void Overwrite(string sourcePath, string tempZip)
+        {
+            try
+            {
+                File.Replace(tempZip, sourcePath, null);
+            }
+            catch
+            {
+                // 元のzipが残っているときだけ一時ファイルを消す(残っていなければ一時ファイルが唯一の中身)
+                if (File.Exists(sourcePath))
+                {
+                    AtomicFile.TryDelete(tempZip);
+                }
+                throw;
+            }
         }
 
         /// <summary>変換する画像エントリと、その出力名を決める。同じ名前になってしまうものは変換せず元のまま入れる</summary>

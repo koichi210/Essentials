@@ -14,6 +14,7 @@ namespace ImageWebpConverter
         public List<string> Sources { get; set; } = new List<string>();
         public bool IncludeSubfolders { get; set; } = true;
         public bool Overwrite { get; set; }
+        public bool KeepBackup { get; set; } = true;
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 4;
         public ConvertMode Mode { get; set; } = ConvertMode.ToWebp;

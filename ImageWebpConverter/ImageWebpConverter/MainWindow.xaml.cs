@@ -131,6 +131,7 @@ namespace ImageWebpConverter
             AddSources(settings.Sources);
             SubfolderCheck.IsChecked = settings.IncludeSubfolders;
             OverwriteCheck.IsChecked = settings.Overwrite;
+            BackupCheck.IsChecked = settings.KeepBackup;
             TimestampCheck.IsChecked = settings.KeepTimestamps;
             ParallelCombo.SelectedItem = _parallelChoices.Contains(settings.MaxParallelism) ? settings.MaxParallelism : 4;
             QualityCombo.SelectedItem = _qualityChoices.Contains(settings.Quality) ? settings.Quality : 85;
@@ -146,6 +147,7 @@ namespace ImageWebpConverter
                 Sources = _sources.ToList(),
                 IncludeSubfolders = SubfolderCheck.IsChecked == true,
                 Overwrite = OverwriteCheck.IsChecked == true,
+                KeepBackup = BackupCheck.IsChecked == true,
                 KeepTimestamps = TimestampCheck.IsChecked == true,
                 MaxParallelism = ParallelCombo.SelectedItem is int parallelism ? parallelism : 4,
                 Mode = ToPngRadio.IsChecked == true ? ConvertMode.ToPng : ConvertMode.ToWebp,
@@ -225,6 +227,7 @@ namespace ImageWebpConverter
                 Sources = settings.Sources,
                 IncludeSubfolders = settings.IncludeSubfolders,
                 Overwrite = settings.Overwrite,
+                KeepBackup = settings.KeepBackup,
                 KeepTimestamps = settings.KeepTimestamps,
                 MaxParallelism = settings.MaxParallelism,
                 Mode = settings.Mode,
@@ -347,10 +350,26 @@ namespace ImageWebpConverter
             {
                 return;
             }
-            NoteText.Text = CurrentMode == ConvertMode.ToPng
-                ? "WebPは元と同じフォルダに同名の .png を作ります。zipは中のWebPだけPNGに差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。元のファイルはそのまま残します。"
-                : "画像は元と同じフォルダに同名の .webp を作ります。zipは中のPNG/JPEGだけWebPに差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。元のファイルはそのまま残します。";
+            UpdateNote();
             UpdateControlState();
+        }
+
+        private void BackupCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            UpdateNote();
+        }
+
+        // 画面の下の説明は、変換の向きとバックアップの有無で変わる
+        private void UpdateNote()
+        {
+            string images = CurrentMode == ConvertMode.ToPng
+                ? "WebPは元と同じフォルダに同名の .png を作ります。"
+                : "画像は元と同じフォルダに同名の .webp を作ります。";
+            string targets = CurrentMode == ConvertMode.ToPng ? "中のWebPだけPNG" : "中のPNG/JPEGだけWebP";
+            string zip = BackupCheck.IsChecked == true
+                ? "zipは" + targets + "に差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。元のファイルはそのまま残します。"
+                : "zipは" + targets + "に差し替えて、元のzipを上書きします(元のzipは残りません)。画像ファイルは元のまま残します。";
+            NoteText.Text = images + zip;
         }
 
         private static string FormatSize(long bytes)
@@ -376,6 +395,7 @@ namespace ImageWebpConverter
             ClearSourceButton.IsEnabled = !busy;
             SubfolderCheck.IsEnabled = !busy;
             OverwriteCheck.IsEnabled = !busy;
+            BackupCheck.IsEnabled = !busy;
             TimestampCheck.IsEnabled = !busy;
             ParallelCombo.IsEnabled = !busy;
             ToWebpRadio.IsEnabled = !busy;

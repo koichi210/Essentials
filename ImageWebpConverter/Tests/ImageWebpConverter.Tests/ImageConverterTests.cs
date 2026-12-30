@@ -525,6 +525,35 @@ namespace ImageWebpConverter.Tests
             CollectionAssert.AreEqual(Encoding.ASCII.GetBytes("previous original"), File.ReadAllBytes(backup), "前回の元のzipを消さない");
         }
 
+        [TestMethod]
+        public void ConvertZipFile_NoBackup_OverwritesSource()
+        {
+            string source = MakeZip("o.zip", zip => AddEntry(zip, "a.png", MakeImage(MagickFormat.Png)));
+            int images;
+            long inBytes, outBytes;
+            JobOutcome outcome = ImageConverter.ConvertZipFile(source, new ConvertOptions { KeepBackup = false }, new List<string>(), null,
+                CancellationToken.None, out images, out inBytes, out outBytes);
+
+            Assert.AreEqual(JobOutcome.Converted, outcome);
+            CollectionAssert.AreEqual(new[] { "a.webp" }, ReadZip(source).Keys.ToArray());
+            Assert.AreEqual(1, Directory.GetFiles(_root).Length, "名前_org.zip も一時ファイルも残らない");
+        }
+
+        [TestMethod]
+        public void ConvertZipFile_NoBackup_LeavesOldBackupUntouched()
+        {
+            string source = MakeZip("p.zip", zip => AddEntry(zip, "a.png", MakeImage(MagickFormat.Png)));
+            string backup = Write("p_org.zip", Encoding.ASCII.GetBytes("previous original"));
+            int images;
+            long inBytes, outBytes;
+            JobOutcome outcome = ImageConverter.ConvertZipFile(source, new ConvertOptions { KeepBackup = false }, new List<string>(), null,
+                CancellationToken.None, out images, out inBytes, out outBytes);
+
+            Assert.AreEqual(JobOutcome.Converted, outcome);
+            CollectionAssert.AreEqual(Encoding.ASCII.GetBytes("previous original"), File.ReadAllBytes(backup));
+            CollectionAssert.AreEqual(new[] { "a.webp" }, ReadZip(source).Keys.ToArray());
+        }
+
         // *******************************************************************************
         // 変換予定・全体
 
