@@ -83,7 +83,7 @@
                 <Button x:Name="CancelButton" Content="中止" Padding="16,3" Margin="8,0,0,0" Click="CancelButton_Click" />
             </StackPanel>
             <TextBlock x:Name="NoteText" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Foreground="Gray" TextWrapping="Wrap" />
-            <CheckBox x:Name="ContextMenuCheck" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,8"
+            <CheckBox x:Name="ContextMenuCheck" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,8" HorizontalAlignment="Left"
                       Content="エクスプローラの右クリックメニューに追加する"
                       Checked="ContextMenuCheck_Changed" Unchecked="ContextMenuCheck_Changed"
                       ToolTip="フォルダ・zip・画像ファイルの右クリックに「ImageWebpConverter を開く」「webpへ変換」「pngへ変換」を追加します(選んだ種類に合うものだけ出ます)。Windows 11では「その他のオプションを確認」の中に出ます" />
