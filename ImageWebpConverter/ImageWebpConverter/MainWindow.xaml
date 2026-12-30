@@ -61,10 +61,10 @@
             <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
                 <CheckBox x:Name="SubfolderCheck" Content="サブフォルダも含める" VerticalAlignment="Center" Margin="0,0,16,0" />
                 <CheckBox x:Name="OverwriteCheck" Content="同じ名前の画像があれば上書きする" VerticalAlignment="Center" Margin="0,0,16,0"
-                          ToolTip="オフのときは、変換後と同じ名前の画像(.webp / .png)がすでにあるものを飛ばします(途中で中止してからの再開にも使えます)。zipの扱いは「バックアップを作成する」で決まります" />
+                          ToolTip="オフのときは、変換後と同じ名前の画像(.webp / .png)がすでにあるものを飛ばします(途中で中止してからの再開にも使えます)。元を残すかは「バックアップを作成する」で決まります" />
                 <CheckBox x:Name="BackupCheck" Content="バックアップを作成する" VerticalAlignment="Center" Margin="0,0,16,0"
                           Checked="BackupCheck_Changed" Unchecked="BackupCheck_Changed"
-                          ToolTip="zipの変換で使います。オンのときは元のzipを「名前_org.zip」に名前を変えて残します(「名前_org.zip」がすでにあるzipは、前回の元のzipを消さないように飛ばします)。オフのときは元のzipを変換後のzipで上書きします(元には戻せません)" />
+                          ToolTip="オンのときは元を残します。フォルダは「名前_org」、zipは「名前_org.zip」に名前を変え、画像ファイルはそのまま残します(「_org」がすでにあるものは飛ばします)。オフのときは変換できた元の画像を削除し、zipは上書きします(元には戻せません)" />
                 <CheckBox x:Name="TimestampCheck" Content="日時を元ファイルに合わせる" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="変換結果の作成日時・更新日時を元のファイルと同じにします(zipの中の画像は、いつでも元の日時のままです)" />
                 <TextBlock Text="並列数" VerticalAlignment="Center" Margin="0,0,4,0" />
@@ -73,9 +73,12 @@
                 <TextBlock Text="画質" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <ComboBox x:Name="QualityCombo" stc:NumberStep.Enabled="True" Width="56" Margin="0,0,8,0"
                           ToolTip="WebPの画質(1〜100)。大きいほどきれいですが、サイズも大きくなります。普通の用途なら85で十分です。カーソルを乗せてマウスホイールでも変えられる" />
-                <CheckBox x:Name="LosslessCheck" Content="ロスレス(劣化なし)" VerticalAlignment="Center"
+                <CheckBox x:Name="LosslessCheck" Content="ロスレス(劣化なし)" VerticalAlignment="Center" Margin="0,0,16,0"
                           Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
                           ToolTip="画質を落とさずに変換します(画質の指定は使いません)。PNGにはよく効きますが、JPEGだと元よりかなり大きくなることがあります" />
+                <CheckBox x:Name="JpegLossyCheck" Content="JPEGは常に画質指定で変換" VerticalAlignment="Center"
+                          Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
+                          ToolTip="「ロスレス」がオンでも、JPEGだけはロスレスにせず、画質の指定で変換します(PNGはロスレスのまま)。JPEGをロスレスにすると、元より大きくなりがちです" />
             </WrapPanel>
 
             <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">

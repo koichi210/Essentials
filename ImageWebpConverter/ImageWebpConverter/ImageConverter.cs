@@ -26,18 +26,23 @@ namespace ImageWebpConverter
         public List<string> Sources { get; set; } = new List<string>();
         public bool IncludeSubfolders { get; set; } = true;
         public bool Overwrite { get; set; }
-        // zipの変換で、元のzipを「名前_org.zip」に残すか。false のときは元のzipを変換後のzipで上書きする
+        // 元を残すか。true のとき、フォルダは「名前_org」、zipは「名前_org.zip」に元を残し、画像ファイルは元を消さない。
+        // false のときは、変換できた画像の元ファイルを消し、zipは変換後のzipで上書きする
         public bool KeepBackup { get; set; } = true;
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 1;
-        // WebPの画質(1〜100)。Lossless のときと、PNGへの変換のときは使わない
+        // WebPの画質(1〜100)。PNGへの変換のときと、Lossless で変換する画像には使わない
         public int Quality { get; set; } = 85;
         public bool Lossless { get; set; }
+        // Lossless でも JPEG は画質指定で変換する(JPEGをロスレスにすると元より大きくなりがちなため)
+        public bool JpegAlwaysLossy { get; set; } = true;
     }
 
     internal sealed class ConvertProgress
     {
         public bool Enumerating { get; set; }
+        // バックアップありのフォルダの変換で、作業用フォルダへコピー中
+        public bool Copying { get; set; }
         public int Total { get; set; }
         public int Done { get; set; }
         public string CurrentPath { get; set; }
@@ -97,6 +102,8 @@ namespace ImageWebpConverter
 
     /// <summary>
     /// PNG / JPEG を WebP に、または WebP を PNG に変換する(向きは ConvertOptions.Mode)。画像ファイルは同じフォルダに同名の .webp(.png) を作り、
+    /// ConvertOptions.KeepBackup が false のときは変換できた元の画像を消す。true でフォルダを指定したときは、元のフォルダを「名前_org」にして、
+    /// 変換後のフォルダを元の名前で作る(画像以外のファイルもコピーする)。
     /// zip は中の変換元の画像だけを .webp(.png) に差し替えた新しい zip を、元と同じ名前で作る(それ以外のファイルはそのまま入れる)。
     /// 元の zip は「名前_org.zip」に名前を変えて残す(ConvertOptions.KeepBackup が false のときは残さず上書きする)。
     /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を一時ファイルの zip に書き、最後に名前を入れ替えるので、
@@ -110,8 +117,8 @@ namespace ImageWebpConverter
         // WebP → PNG のときの変換元
         public static readonly string[] WebpExtensions = { ".webp" };
         public const string ZipExtension = ".zip";
-        // 変換前の元のzipは「名前_org.zip」に名前を変えて残す
-        public const string ZipBackupSuffix = "_org";
+        // 変換前の元のzipは「名前_org.zip」、元のフォルダは「名前_org」に名前を変えて残す
+        public const string BackupSuffix = "_org";
 
         // WebPの仕様上の最大の幅・高さ
         private const int _maxWebpDimension = 16383;
@@ -160,12 +167,12 @@ namespace ImageWebpConverter
         /// <summary>zip の変換後に、元のzipが改名されて残る場所(名前_org.zip)</summary>
         public static string GetBackupPath(string zipPath)
         {
-            return Path.Combine(Path.GetDirectoryName(zipPath), Path.GetFileNameWithoutExtension(zipPath) + ZipBackupSuffix + ZipExtension);
+            return Path.Combine(Path.GetDirectoryName(zipPath), Path.GetFileNameWithoutExtension(zipPath) + BackupSuffix + ZipExtension);
         }
 
         private static bool IsBackupZip(string path)
         {
-            return Path.GetFileNameWithoutExtension(path).EndsWith(ZipBackupSuffix, StringComparison.OrdinalIgnoreCase);
+            return Path.GetFileNameWithoutExtension(path).EndsWith(BackupSuffix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>zip の中の名前(/ 区切り)の拡張子を .webp(PNGへの変換なら .png)にする。フォルダ名の「.」は拡張子と見なさない</summary>
@@ -281,7 +288,7 @@ namespace ImageWebpConverter
         private const string _pngCompressionLevel = "1";
 
         /// <summary>画像のバイト列を変換する(ToWebp: PNG/JPEG→WebP、ToPng: WebP→PNG)。失敗は例外で返す</summary>
-        public static byte[] ConvertImageBytes(byte[] source, int quality, bool lossless, ConvertMode mode = ConvertMode.ToWebp)
+        public static byte[] ConvertImageBytes(byte[] source, int quality, bool lossless, ConvertMode mode = ConvertMode.ToWebp, bool jpegAlwaysLossy = false)
         {
             using (var image = new MagickImage(source))
             {
@@ -296,10 +303,12 @@ namespace ImageWebpConverter
                 {
                     throw new ConvertFailedException(string.Format("WebPの最大サイズ({0}px)を超えています({1}x{2})", _maxWebpDimension, image.Width, image.Height));
                 }
+                // 拡張子ではなく中身で判定する(名前が .png でも中身が JPEG のことがある)
+                bool isJpeg = image.Format == MagickFormat.Jpeg || image.Format == MagickFormat.Jpg;
                 // JPEG の向きはEXIFに入っていることがある。メタデータを消す前に画素そのものを回しておく
                 image.AutoOrient();
                 RemoveMetadataExceptColor(image);
-                if (lossless)
+                if (lossless && !(jpegAlwaysLossy && isJpeg))
                 {
                     image.Settings.SetDefine(MagickFormat.WebP, "lossless", "true");
                 }
@@ -341,12 +350,17 @@ namespace ImageWebpConverter
             }
 
             byte[] source = File.ReadAllBytes(sourcePath);
-            byte[] webp = ConvertImageBytes(source, options.Quality, options.Lossless, options.Mode);
+            byte[] webp = ConvertImageBytes(source, options.Quality, options.Lossless, options.Mode, options.JpegAlwaysLossy);
             // 途中で中止・失敗しても書きかけの画像を残さない
             AtomicFile.Write(outputPath, tempPath => File.WriteAllBytes(tempPath, webp));
             if (options.KeepTimestamps)
             {
                 CopyTimestamps(sourcePath, outputPath);
+            }
+            // 変換後の画像を書き終えてから元を消す(途中で失敗したら元は残る)
+            if (!options.KeepBackup)
+            {
+                File.Delete(sourcePath);
             }
             inputBytes = source.Length;
             outputBytes = webp.Length;
@@ -573,7 +587,7 @@ namespace ImageWebpConverter
             {
                 try
                 {
-                    item.Webp = ConvertImageBytes(item.Source, options.Quality, options.Lossless, options.Mode);
+                    item.Webp = ConvertImageBytes(item.Source, options.Quality, options.Lossless, options.Mode, options.JpegAlwaysLossy);
                 }
                 catch (Exception ex) when (ex is MagickException || ex is ConvertFailedException)
                 {
@@ -629,6 +643,250 @@ namespace ImageWebpConverter
         // 全体の実行
 
         public static ConvertResult Run(ConvertOptions options, IProgress<ConvertProgress> progress, CancellationToken token)
+        {
+            if (!options.KeepBackup)
+            {
+                return RunInPlace(options, progress, token);
+            }
+
+            // バックアップありのときは、フォルダはフォルダごと「名前_org」に残す。ファイルはその場で変換する
+            var folders = new List<string>();
+            var files = new List<string>();
+            foreach (string source in options.Sources)
+            {
+                if (Directory.Exists(source))
+                {
+                    folders.Add(Path.GetFullPath(source).TrimEnd('\\'));
+                }
+                else
+                {
+                    files.Add(source);
+                }
+            }
+            if (folders.Count == 0)
+            {
+                return RunInPlace(options, progress, token);
+            }
+
+            var result = new ConvertResult();
+            // 別に指定したフォルダの中にあるものは、そのフォルダの変換に任せる(「名前_org」の中身を変えないため)
+            List<string> roots = folders.Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(f => !folders.Any(other => IsUnder(f, other))).ToList();
+            foreach (string covered in folders.Concat(files).Where(p => roots.Any(root => IsUnder(Path.GetFullPath(p), root))))
+            {
+                result.Notes.Add(covered + ": 指定したフォルダの中にあるので、フォルダとまとめて扱いました");
+            }
+            files.RemoveAll(p => roots.Any(root => IsUnder(Path.GetFullPath(p), root)));
+
+            if (files.Count > 0)
+            {
+                Merge(result, RunInPlace(CopyOptions(options, files, true), progress, token));
+            }
+            foreach (string root in roots)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    result.Cancelled = true;
+                    break;
+                }
+                Merge(result, ConvertFolderWithBackup(root, options, progress, token));
+            }
+            return result;
+        }
+
+        /// <summary>フォルダの変換後に、元のフォルダが改名されて残る場所(名前_org)</summary>
+        public static string GetFolderBackupPath(string folder)
+        {
+            return folder.TrimEnd('\\') + BackupSuffix;
+        }
+
+        private static bool IsUnder(string path, string folder)
+        {
+            return path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static ConvertOptions CopyOptions(ConvertOptions options, List<string> sources, bool keepBackup)
+        {
+            return new ConvertOptions
+            {
+                Mode = options.Mode,
+                Sources = sources,
+                IncludeSubfolders = options.IncludeSubfolders,
+                Overwrite = options.Overwrite,
+                KeepBackup = keepBackup,
+                KeepTimestamps = options.KeepTimestamps,
+                MaxParallelism = options.MaxParallelism,
+                Quality = options.Quality,
+                Lossless = options.Lossless,
+                JpegAlwaysLossy = options.JpegAlwaysLossy,
+            };
+        }
+
+        private static void Merge(ConvertResult total, ConvertResult part)
+        {
+            total.Total += part.Total;
+            total.Converted += part.Converted;
+            total.Skipped += part.Skipped;
+            total.Images += part.Images;
+            total.InputBytes += part.InputBytes;
+            total.OutputBytes += part.OutputBytes;
+            total.Failures.AddRange(part.Failures);
+            total.Notes.AddRange(part.Notes);
+            total.Cancelled |= part.Cancelled;
+        }
+
+        // 作業用フォルダに丸ごとコピーして、そのコピーの中を「元を残さない」変換にかけ、最後に名前を入れ替える。
+        // 入れ替えるまで元のフォルダには一切触らないので、途中で中止・失敗しても元はそのまま
+        private static ConvertResult ConvertFolderWithBackup(string folder, ConvertOptions options, IProgress<ConvertProgress> progress, CancellationToken token)
+        {
+            var result = new ConvertResult();
+            if (Path.GetDirectoryName(folder) == null || folder.EndsWith(":"))
+            {
+                result.Failures.Add(folder + ": ドライブ全体は名前を変えられないので変換できません(中のフォルダを指定するか、「バックアップを作成する」を外してください)");
+                return result;
+            }
+            string backup = GetFolderBackupPath(folder);
+            if (Directory.Exists(backup) || File.Exists(backup))
+            {
+                result.Notes.Add(folder + ": " + Path.GetFileName(backup) + " がすでにあるので変換しませんでした(前回の元のフォルダを残すため。要らなければ名前を変えるか消してからもう一度)");
+                return result;
+            }
+
+            string work = folder + ".tmp-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            bool swapped = false;
+            try
+            {
+                var planFailures = new List<string>();
+                int targets = PlanJobs(new[] { folder }, options.IncludeSubfolders, planFailures, null, token, options.Mode).Count;
+                if (targets == 0)
+                {
+                    result.Failures.AddRange(planFailures);
+                    return result;
+                }
+
+                CopyFolder(folder, work, options.KeepTimestamps, progress, token);
+                var relay = new RelayProgress(progress, work, folder);
+                result = RunInPlace(CopyOptions(options, new List<string> { work }, false), relay, token);
+                for (int i = 0; i < result.Failures.Count; i++)
+                {
+                    result.Failures[i] = result.Failures[i].Replace(work, folder);
+                }
+                if (result.Cancelled || result.Converted == 0)
+                {
+                    return result;
+                }
+
+                Directory.Move(folder, backup);
+                try
+                {
+                    Directory.Move(work, folder);
+                }
+                catch
+                {
+                    // 元の名前に戻す
+                    Directory.Move(backup, folder);
+                    throw;
+                }
+                swapped = true;
+            }
+            catch (OperationCanceledException)
+            {
+                result.Cancelled = true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                result.Failures.Add(folder + ": フォルダを変換できませんでした。元のフォルダはそのままです(" + ex.Message + ")");
+            }
+            finally
+            {
+                if (!swapped)
+                {
+                    // 入れ替えなかったので、変換したことにはならない
+                    result.Converted = 0;
+                    result.Images = 0;
+                    result.InputBytes = 0;
+                    result.OutputBytes = 0;
+                    DeleteWorkFolder(work, result.Notes);
+                }
+            }
+            return result;
+        }
+
+        private static void CopyFolder(string source, string destination, bool keepTimestamps, IProgress<ConvertProgress> progress, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var info = new DirectoryInfo(source);
+            Directory.CreateDirectory(destination);
+            foreach (FileInfo file in info.GetFiles())
+            {
+                token.ThrowIfCancellationRequested();
+                progress?.Report(new ConvertProgress { Copying = true, CurrentPath = file.FullName });
+                string target = Path.Combine(destination, file.Name);
+                file.CopyTo(target);
+                // 読み取り専用が付いたままだと、コピー側の元画像を消せない
+                if (file.IsReadOnly)
+                {
+                    File.SetAttributes(target, File.GetAttributes(target) & ~FileAttributes.ReadOnly);
+                }
+                else if (keepTimestamps)
+                {
+                    CopyTimestamps(file.FullName, target);
+                }
+            }
+            foreach (DirectoryInfo child in info.GetDirectories())
+            {
+                // リンクをたどると、フォルダの外の中身まで複製・変換してしまう
+                if ((child.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException("リンク(ジャンクション等)が入っています: " + child.FullName);
+                }
+                CopyFolder(child.FullName, Path.Combine(destination, child.Name), keepTimestamps, progress, token);
+            }
+            if (keepTimestamps)
+            {
+                Directory.SetCreationTimeUtc(destination, info.CreationTimeUtc);
+                Directory.SetLastWriteTimeUtc(destination, info.LastWriteTimeUtc);
+            }
+        }
+
+        // このクラスが作った作業用フォルダ(名前.tmp-xxxxxxxx)の後始末
+        private static void DeleteWorkFolder(string work, List<string> notes)
+        {
+            try
+            {
+                if (Directory.Exists(work))
+                {
+                    Directory.Delete(work, true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                notes.Add(work + ": 作業用フォルダが残りました。要らないので消して大丈夫です(" + ex.Message + ")");
+            }
+        }
+
+        // 作業用フォルダのパスを、元のフォルダのパスに読み替えて通知する
+        private sealed class RelayProgress : IProgress<ConvertProgress>
+        {
+            private readonly IProgress<ConvertProgress> _inner;
+            private readonly string _work;
+            private readonly string _folder;
+
+            public RelayProgress(IProgress<ConvertProgress> inner, string work, string folder)
+            {
+                _inner = inner;
+                _work = work;
+                _folder = folder;
+            }
+
+            public void Report(ConvertProgress value)
+            {
+                value.CurrentPath = value.CurrentPath?.Replace(_work, _folder);
+                _inner?.Report(value);
+            }
+        }
+
+        private static ConvertResult RunInPlace(ConvertOptions options, IProgress<ConvertProgress> progress, CancellationToken token)
         {
             var result = new ConvertResult();
             List<ConvertJob> jobs;

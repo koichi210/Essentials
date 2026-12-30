@@ -20,6 +20,7 @@ namespace ImageWebpConverter
         public ConvertMode Mode { get; set; } = ConvertMode.ToWebp;
         public int Quality { get; set; } = 85;
         public bool Lossless { get; set; }
+        public bool JpegAlwaysLossy { get; set; } = true;
 
         public static AppSettings Load(string filePath)
         {

@@ -27,6 +27,11 @@ namespace ImageWebpConverter.Tests
         public void TearDown()
         {
             Directory.Delete(_root, true);
+            // フォルダを丸ごと変換元にしたテストは、隣に「_org」ができる
+            if (Directory.Exists(_root + "_org"))
+            {
+                Directory.Delete(_root + "_org", true);
+            }
         }
 
         // *******************************************************************************
@@ -131,6 +136,19 @@ namespace ImageWebpConverter.Tests
             AssertBlue(PixelAt(webp, 60, 5));
             // 下半分は透明
             Assert.IsTrue(PixelAt(webp, 5, 28).A < 30);
+        }
+
+        [TestMethod]
+        public void ConvertImageBytes_JpegAlwaysLossy_AffectsOnlyJpeg()
+        {
+            byte[] jpeg = MakeImage(MagickFormat.Jpeg);
+            byte[] png = MakeImage(MagickFormat.Png);
+            Func<byte[], bool, bool, byte[]> convert = (source, lossless, jpegAlwaysLossy) =>
+                ImageConverter.ConvertImageBytes(source, 85, lossless, ConvertMode.ToWebp, jpegAlwaysLossy);
+
+            CollectionAssert.AreEqual(convert(jpeg, false, false), convert(jpeg, true, true), "JPEGは画質指定になる");
+            CollectionAssert.AreNotEqual(convert(jpeg, true, false), convert(jpeg, true, true), "オフならJPEGもロスレス");
+            CollectionAssert.AreEqual(convert(png, true, false), convert(png, true, true), "PNGはロスレスのまま");
         }
 
         [TestMethod]
@@ -619,18 +637,101 @@ namespace ImageWebpConverter.Tests
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.webp")));
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\sub\b.webp")));
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book.zip")));
-            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book_org.zip")), "元のzipは名前_org.zipで残る");
-            Assert.IsFalse(File.Exists(Path.Combine(_root, @"in\book_webp.zip")));
-            Assert.IsTrue(File.Exists(png), "元のファイルは残る");
+            Assert.IsFalse(File.Exists(Path.Combine(_root, @"in\book_org.zip")), "フォルダごと残すので、中にzipのバックアップは作らない");
+            Assert.IsFalse(File.Exists(png), "変換後のフォルダには元の画像を入れない");
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\broken.png")), "変換できなかった画像は残る");
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in_org\a.png")));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in_org\sub\b.jpg")));
+            Assert.IsFalse(File.Exists(Path.Combine(_root, @"in_org\a.webp")), "元のフォルダは変えない");
+            StringAssert.StartsWith(first.Failures[0], Path.Combine(_root, "in") + @"\", "作業用フォルダではなく元のパスで出す");
+            Assert.AreEqual(2, Directory.GetDirectories(_root).Length, "in と in_org だけ");
 
-            // もう一度: 画像は変換済みでスキップ、zip も名前_org.zip があるのでスキップ。
-            // 名前_org.zip(元のzip)は変換の対象に入らないので、book_org_org.zip のようなものも増えない
+            // もう一度: in_org があるので何もしない
             ConvertResult second = ImageConverter.Run(options, null, CancellationToken.None);
             Assert.AreEqual(0, second.Converted);
-            Assert.AreEqual(4, second.Total);
-            Assert.AreEqual(3, second.Skipped);
-            Assert.IsFalse(File.Exists(Path.Combine(_root, @"in\book_org_org.zip")));
-            Assert.AreEqual(1, second.Failures.Count);
+            Assert.AreEqual(1, second.Notes.Count);
+            StringAssert.Contains(second.Notes[0], "in_org");
+        }
+
+        [TestMethod]
+        public void Run_FolderNoBackup_DeletesOnlyConvertedSources()
+        {
+            string png = Write(@"in\a.png", MakeImage(MagickFormat.Png));
+            string broken = Write(@"in\broken.png", Encoding.ASCII.GetBytes("junk"));
+            string skipped = Write(@"in\c.png", MakeImage(MagickFormat.Png));
+            Write(@"in\c.webp", Encoding.ASCII.GetBytes("already"));
+            ConvertOptions options = Options(Path.Combine(_root, "in"));
+            options.KeepBackup = false;
+
+            ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.IsFalse(File.Exists(png));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.webp")));
+            Assert.IsTrue(File.Exists(broken), "変換に失敗した元は残る");
+            Assert.IsTrue(File.Exists(skipped), "飛ばした元は残る");
+            Assert.IsFalse(Directory.Exists(Path.Combine(_root, "in_org")));
+        }
+
+        [TestMethod]
+        public void Run_ImageFileWithBackup_KeepsSource()
+        {
+            string png = Write("a.png", MakeImage(MagickFormat.Png));
+            ImageConverter.Run(Options(png), null, CancellationToken.None);
+            Assert.IsTrue(File.Exists(png));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, "a.webp")));
+        }
+
+        [TestMethod]
+        public void Run_FolderWithNothingToConvert_IsNotRenamed()
+        {
+            Write(@"in\memo.txt", Encoding.ASCII.GetBytes("x"));
+            MakeZip(@"in\docs.zip", zip => AddEntry(zip, "d.pdf", Encoding.ASCII.GetBytes("x")));
+            ImageConverter.Run(Options(Path.Combine(_root, "in")), null, CancellationToken.None);
+            Assert.AreEqual(1, Directory.GetDirectories(_root).Length, "in だけ(_org も作業用フォルダもない)");
+        }
+
+        [TestMethod]
+        public void Run_FolderCancelledWhileCopying_LeavesSourceAsIs()
+        {
+            string png = Write(@"in\a.png", MakeImage(MagickFormat.Png));
+            Write(@"in\b.png", MakeImage(MagickFormat.Png));
+            var cts = new CancellationTokenSource();
+            ConvertResult result = ImageConverter.Run(Options(Path.Combine(_root, "in")), new CancelOnReport(cts), cts.Token);
+            Assert.IsTrue(result.Cancelled);
+            Assert.IsTrue(File.Exists(png));
+            Assert.AreEqual(1, Directory.GetDirectories(_root).Length);
+            Assert.AreEqual(2, Directory.GetFiles(Path.Combine(_root, "in")).Length);
+        }
+
+        private sealed class CancelOnReport : IProgress<ConvertProgress>
+        {
+            private readonly CancellationTokenSource _cts;
+
+            public CancelOnReport(CancellationTokenSource cts)
+            {
+                _cts = cts;
+            }
+
+            public void Report(ConvertProgress value)
+            {
+                _cts.Cancel();
+            }
+        }
+
+        [TestMethod]
+        public void Run_FolderInUse_LeavesSourceAsIs()
+        {
+            Write(@"in\a.png", MakeImage(MagickFormat.Png));
+            string locked = Write(@"in\lock.txt", Encoding.ASCII.GetBytes("x"));
+            // 中のファイルが開かれているフォルダは名前を変えられない
+            using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                ConvertResult result = ImageConverter.Run(Options(Path.Combine(_root, "in")), null, CancellationToken.None);
+                Assert.AreEqual(0, result.Converted);
+                Assert.AreEqual(1, result.Failures.Count);
+            }
+            Assert.AreEqual(1, Directory.GetDirectories(_root).Length);
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.png")));
         }
 
         [TestMethod]
@@ -722,12 +823,12 @@ namespace ImageWebpConverter.Tests
             Assert.AreEqual(2, result.Converted);
             Assert.AreEqual(2, result.Images);
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.png")));
-            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.webp")), "元のwebpは残る");
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in_org\a.webp")), "元のwebpは残る");
             Dictionary<string, byte[]> contents = ReadZip(Path.Combine(_root, @"in\book.zip"));
             CollectionAssert.AreEquivalent(new[] { "1.png", "2.png", "doc.pdf" }, contents.Keys.ToArray());
             CollectionAssert.AreEqual(pdf, contents["doc.pdf"], "画像以外はそのまま");
             Assert.AreEqual((byte)0x89, contents["1.png"][0]);
-            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\book_org.zip")));
+            Assert.IsTrue(File.Exists(Path.Combine(_root, @"in_org\book.zip")));
         }
 
         [TestMethod]

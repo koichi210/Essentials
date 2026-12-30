@@ -138,6 +138,7 @@ namespace ImageWebpConverter
             ToPngRadio.IsChecked = settings.Mode == ConvertMode.ToPng;
             ToWebpRadio.IsChecked = settings.Mode != ConvertMode.ToPng;
             LosslessCheck.IsChecked = settings.Lossless;
+            JpegLossyCheck.IsChecked = settings.JpegAlwaysLossy;
         }
 
         private AppSettings CollectSettings()
@@ -153,6 +154,7 @@ namespace ImageWebpConverter
                 Mode = ToPngRadio.IsChecked == true ? ConvertMode.ToPng : ConvertMode.ToWebp,
                 Quality = QualityCombo.SelectedItem is int quality ? quality : 85,
                 Lossless = LosslessCheck.IsChecked == true,
+                JpegAlwaysLossy = JpegLossyCheck.IsChecked == true,
             };
         }
 
@@ -233,7 +235,11 @@ namespace ImageWebpConverter
                 Mode = settings.Mode,
                 Quality = settings.Quality,
                 Lossless = settings.Lossless,
+                JpegAlwaysLossy = settings.JpegAlwaysLossy,
             };
+
+            // 作業フォルダが変換元の中だと、フォルダの名前を変えられない(変換元はフルパスなので移して困らない)
+            Environment.CurrentDirectory = AppDomain.CurrentDomain.BaseDirectory;
 
             _cts = new CancellationTokenSource();
             _isConverting = true;
@@ -268,6 +274,12 @@ namespace ImageWebpConverter
             // 変換が終わった後に、間引かれて遅れて届いた通知で表示を上書きしない
             if (!_isConverting)
             {
+                return;
+            }
+            if (progress.Copying)
+            {
+                WorkProgressBar.IsIndeterminate = true;
+                StatusText.Text = "バックアップ用にコピーしています…  " + progress.CurrentPath;
                 return;
             }
             if (progress.Enumerating)
@@ -366,10 +378,10 @@ namespace ImageWebpConverter
                 ? "WebPは元と同じフォルダに同名の .png を作ります。"
                 : "画像は元と同じフォルダに同名の .webp を作ります。";
             string targets = CurrentMode == ConvertMode.ToPng ? "中のWebPだけPNG" : "中のPNG/JPEGだけWebP";
-            string zip = BackupCheck.IsChecked == true
-                ? "zipは" + targets + "に差し替えて元と同じ名前で作り、元のzipは「名前_org.zip」に名前を変えて残します。元のファイルはそのまま残します。"
-                : "zipは" + targets + "に差し替えて、元のzipを上書きします(元のzipは残りません)。画像ファイルは元のまま残します。";
-            NoteText.Text = images + zip;
+            string backup = BackupCheck.IsChecked == true
+                ? "zipは" + targets + "に差し替えて元と同じ名前で作ります。元は残します(フォルダは「名前_org」、zipは「名前_org.zip」に改名。画像ファイルはそのまま)。"
+                : "zipは" + targets + "に差し替えて上書きし、変換できた元の画像は削除します(元には戻せません)。";
+            NoteText.Text = images + backup;
         }
 
         private static string FormatSize(long bytes)
@@ -400,10 +412,12 @@ namespace ImageWebpConverter
             ParallelCombo.IsEnabled = !busy;
             ToWebpRadio.IsEnabled = !busy;
             ToPngRadio.IsEnabled = !busy;
-            // 画質とロスレスはWebPにするときだけ。ロスレスのときは画質の指定も効かない
+            // 画質とロスレスはWebPにするときだけ。JPEGの指定はロスレスのときだけ意味があり、
+            // ロスレスでもJPEGを画質指定にするなら画質は効く
             bool toWebp = CurrentMode == ConvertMode.ToWebp;
             LosslessCheck.IsEnabled = !busy && toWebp;
-            QualityCombo.IsEnabled = !busy && toWebp && LosslessCheck.IsChecked != true;
+            JpegLossyCheck.IsEnabled = !busy && toWebp && LosslessCheck.IsChecked == true;
+            QualityCombo.IsEnabled = !busy && toWebp && (LosslessCheck.IsChecked != true || JpegLossyCheck.IsChecked == true);
             ConvertButton.IsEnabled = !busy;
             CancelButton.IsEnabled = busy;
         }
@@ -571,7 +585,7 @@ namespace ImageWebpConverter
         {
             if (_isConverting)
             {
-                MessageBoxResult answer = MessageBox.Show(this, "変換中です。中止して閉じますか？(変換済みのWebP・zipは残ります)",
+                MessageBoxResult answer = MessageBox.Show(this, "変換中です。中止して閉じますか？(変換が終わった分は残ります)",
                     Title, MessageBoxButton.YesNo, MessageBoxImage.Question);
                 // 今すぐ閉じると変換中のスレッドが書きかけの一時ファイル(.webp.tmp・.zip.tmp)を残して終わるので、
                 // 中止を待ってから閉じ直す(ConvertButton_Click の finally)
