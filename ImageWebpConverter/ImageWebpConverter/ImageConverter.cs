@@ -126,6 +126,9 @@ namespace ImageWebpConverter
         // 進捗の通知は間引く(1件ごとに出すと数千件で画面が詰まる)
         private const int _progressIntervalMs = 100;
 
+        // ウイルス対策ソフトやエクスプローラーが一瞬開いているだけで失敗する操作を、やり直すまでの待ち時間(合計約3秒)
+        private static readonly int[] _retryDelaysMs = { 100, 200, 400, 800, 1600 };
+
         // 日本のzip(Windows標準の圧縮など)は名前が Shift_JIS のことがある。UTF-8 の印が付いていればそちらが優先される。
         // 書くときは文字コードを指定しない(英数字だけの名前はそのまま、日本語を含む名前は UTF-8 の印付きで書かれ、どのソフトでも読める。
         // UTF-8 を明示して指定すると .NET Framework は印を付けないので、指定してはいけない)
@@ -340,7 +343,8 @@ namespace ImageWebpConverter
         }
 
         /// <summary>画像ファイル1つを変換する。出力先に変換後の画像があって上書きしないなら SkippedExists</summary>
-        public static JobOutcome ConvertImageFile(string sourcePath, string outputPath, ConvertOptions options, out long inputBytes, out long outputBytes)
+        public static JobOutcome ConvertImageFile(string sourcePath, string outputPath, ConvertOptions options, out long inputBytes, out long outputBytes,
+            List<string> notes = null)
         {
             inputBytes = 0;
             outputBytes = 0;
@@ -355,7 +359,7 @@ namespace ImageWebpConverter
             AtomicFile.Write(outputPath, tempPath => File.WriteAllBytes(tempPath, webp));
             if (options.KeepTimestamps)
             {
-                CopyTimestamps(sourcePath, outputPath);
+                CopyTimestamps(sourcePath, outputPath, notes);
             }
             // 変換後の画像を書き終えてから元を消す(途中で失敗したら元は残る)
             if (!options.KeepBackup)
@@ -368,10 +372,49 @@ namespace ImageWebpConverter
         }
 
         // 撮影順・作成順に並べたいとき日時で並べられるように、元ファイルの日時を写す
-        private static void CopyTimestamps(string sourcePath, string outputPath)
+        private static void CopyTimestamps(string sourcePath, string outputPath, List<string> notes)
         {
-            File.SetCreationTimeUtc(outputPath, File.GetCreationTimeUtc(sourcePath));
-            File.SetLastWriteTimeUtc(outputPath, File.GetLastWriteTimeUtc(sourcePath));
+            TrySetTimes(sourcePath, notes, () =>
+            {
+                File.SetCreationTimeUtc(outputPath, File.GetCreationTimeUtc(sourcePath));
+                File.SetLastWriteTimeUtc(outputPath, File.GetLastWriteTimeUtc(sourcePath));
+            });
+        }
+
+        // 日時は合わせられなくても中身には影響しないので、変換は止めずに注意を残す
+        private static void TrySetTimes(string sourcePath, List<string> notes, Action setTimes)
+        {
+            try
+            {
+                Retry(setTimes);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                if (notes != null)
+                {
+                    lock (notes)
+                    {
+                        notes.Add(sourcePath + ": 日時を元に合わせられませんでした(変換はできています。" + ex.Message + ")");
+                    }
+                }
+            }
+        }
+
+        // 他のプロセスが開いていて失敗したときは、少し待ってやり直す。最後まで失敗したら例外をそのまま返す
+        private static void Retry(Action action)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    action();
+                    return;
+                }
+                catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && attempt < _retryDelaysMs.Length)
+                {
+                    Thread.Sleep(_retryDelaysMs[attempt]);
+                }
+            }
         }
 
         // *******************************************************************************
@@ -461,7 +504,7 @@ namespace ImageWebpConverter
                     writeNewZip(tempZip);
                     if (options.KeepTimestamps)
                     {
-                        CopyTimestamps(sourcePath, tempZip);
+                        CopyTimestamps(sourcePath, tempZip, warnings);
                     }
                 }
                 catch
@@ -493,7 +536,7 @@ namespace ImageWebpConverter
         {
             try
             {
-                File.Move(sourcePath, backupPath);
+                Retry(() => File.Move(sourcePath, backupPath));
             }
             catch
             {
@@ -502,12 +545,12 @@ namespace ImageWebpConverter
             }
             try
             {
-                File.Move(tempZip, sourcePath);
+                Retry(() => File.Move(tempZip, sourcePath));
             }
             catch
             {
                 // 元の名前に戻す
-                File.Move(backupPath, sourcePath);
+                Retry(() => File.Move(backupPath, sourcePath));
                 AtomicFile.TryDelete(tempZip);
                 throw;
             }
@@ -518,7 +561,7 @@ namespace ImageWebpConverter
         {
             try
             {
-                File.Replace(tempZip, sourcePath, null);
+                Retry(() => File.Replace(tempZip, sourcePath, null));
             }
             catch
             {
@@ -754,6 +797,7 @@ namespace ImageWebpConverter
 
             string work = folder + ".tmp-" + Guid.NewGuid().ToString("N").Substring(0, 8);
             bool swapped = false;
+            var copyNotes = new List<string>();
             try
             {
                 var planFailures = new List<string>();
@@ -764,7 +808,7 @@ namespace ImageWebpConverter
                     return result;
                 }
 
-                CopyFolder(folder, work, options.KeepTimestamps, progress, token);
+                CopyFolder(folder, work, options.KeepTimestamps, copyNotes, progress, token);
                 var relay = new RelayProgress(progress, work, folder);
                 result = RunInPlace(CopyOptions(options, new List<string> { work }, false), relay, token);
                 for (int i = 0; i < result.Failures.Count; i++)
@@ -776,15 +820,15 @@ namespace ImageWebpConverter
                     return result;
                 }
 
-                Directory.Move(folder, backup);
+                Retry(() => Directory.Move(folder, backup));
                 try
                 {
-                    Directory.Move(work, folder);
+                    Retry(() => Directory.Move(work, folder));
                 }
                 catch
                 {
                     // 元の名前に戻す
-                    Directory.Move(backup, folder);
+                    Retry(() => Directory.Move(backup, folder));
                     throw;
                 }
                 swapped = true;
@@ -799,6 +843,8 @@ namespace ImageWebpConverter
             }
             finally
             {
+                // result は途中で差し替わるので、コピー中の注意は最後に足す
+                result.Notes.AddRange(copyNotes);
                 if (!swapped)
                 {
                     // 入れ替えなかったので、変換したことにはならない
@@ -812,7 +858,8 @@ namespace ImageWebpConverter
             return result;
         }
 
-        private static void CopyFolder(string source, string destination, bool keepTimestamps, IProgress<ConvertProgress> progress, CancellationToken token)
+        private static void CopyFolder(string source, string destination, bool keepTimestamps, List<string> notes,
+            IProgress<ConvertProgress> progress, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var info = new DirectoryInfo(source);
@@ -830,7 +877,7 @@ namespace ImageWebpConverter
                 }
                 else if (keepTimestamps)
                 {
-                    CopyTimestamps(file.FullName, target);
+                    CopyTimestamps(file.FullName, target, notes);
                 }
             }
             foreach (DirectoryInfo child in info.GetDirectories())
@@ -840,12 +887,15 @@ namespace ImageWebpConverter
                 {
                     throw new IOException("リンク(ジャンクション等)が入っています: " + child.FullName);
                 }
-                CopyFolder(child.FullName, Path.Combine(destination, child.Name), keepTimestamps, progress, token);
+                CopyFolder(child.FullName, Path.Combine(destination, child.Name), keepTimestamps, notes, progress, token);
             }
             if (keepTimestamps)
             {
-                Directory.SetCreationTimeUtc(destination, info.CreationTimeUtc);
-                Directory.SetLastWriteTimeUtc(destination, info.LastWriteTimeUtc);
+                TrySetTimes(source, notes, () =>
+                {
+                    Directory.SetCreationTimeUtc(destination, info.CreationTimeUtc);
+                    Directory.SetLastWriteTimeUtc(destination, info.LastWriteTimeUtc);
+                });
             }
         }
 
@@ -965,7 +1015,7 @@ namespace ImageWebpConverter
                         {
                             long inBytes;
                             long outBytes;
-                            if (ConvertImageFile(job.SourcePath, job.OutputPath, options, out inBytes, out outBytes) == JobOutcome.Converted)
+                            if (ConvertImageFile(job.SourcePath, job.OutputPath, options, out inBytes, out outBytes, notes) == JobOutcome.Converted)
                             {
                                 Interlocked.Increment(ref converted);
                                 Interlocked.Increment(ref images);

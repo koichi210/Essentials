@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using ImageMagick;
 using ImageMagick.Formats;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.Win32.SafeHandles;
 
 namespace ImageWebpConverter.Tests
 {
@@ -842,6 +845,95 @@ namespace ImageWebpConverter.Tests
             Assert.AreEqual(0, result.Failures.Count);
             Assert.AreEqual(1, result.Notes.Count);
             StringAssert.Contains(result.Notes[0], "e_org.zip");
+        }
+
+        // *******************************************************************************
+        // 他のプロセスが開いているとき
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        // エクスプローラーなどが一覧を読んでいるのと同じ状態(改名はできるが、日時は変えられない)
+        private static SafeFileHandle OpenFolderForListing(string folder)
+        {
+            const uint listDirectory = 1, shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
+            SafeFileHandle handle = CreateFile(folder, listDirectory, shareAll, IntPtr.Zero, openExisting, backupSemantics, IntPtr.Zero);
+            Assert.IsFalse(handle.IsInvalid);
+            return handle;
+        }
+
+        private sealed class ActionProgress : IProgress<ConvertProgress>
+        {
+            private readonly Action<ConvertProgress> _action;
+
+            public ActionProgress(Action<ConvertProgress> action)
+            {
+                _action = action;
+            }
+
+            public void Report(ConvertProgress value)
+            {
+                _action(value);
+            }
+        }
+
+        // コピーが始まったところで作業用フォルダを開く。releaseAfterMs が 0 以上ならその時間で閉じる
+        private ConvertResult RunWithWorkFolderOpened(string folder, int releaseAfterMs)
+        {
+            SafeFileHandle handle = null;
+            var progress = new ActionProgress(value =>
+            {
+                if (value.Copying && handle == null)
+                {
+                    handle = OpenFolderForListing(Directory.GetDirectories(_root, "book.tmp-*").Single());
+                    if (releaseAfterMs >= 0)
+                    {
+                        SafeFileHandle opened = handle;
+                        Task.Delay(releaseAfterMs).ContinueWith(_ => opened.Close());
+                    }
+                }
+            });
+            ConvertOptions options = Options(folder);
+            options.KeepBackup = true;
+            options.KeepTimestamps = true;
+            try
+            {
+                ConvertResult result = ImageConverter.Run(options, progress, CancellationToken.None);
+                Assert.IsNotNull(handle, "作業用フォルダを開けていない");
+                return result;
+            }
+            finally
+            {
+                handle?.Close();
+            }
+        }
+
+        [TestMethod]
+        public void Run_FolderTimestampBlocked_StillConvertsAndAddsNote()
+        {
+            string source = Write(@"book\a.png", MakeImage(MagickFormat.Png));
+            string folder = Path.GetDirectoryName(source);
+
+            ConvertResult result = RunWithWorkFolderOpened(folder, -1);
+
+            Assert.AreEqual(0, result.Failures.Count, string.Join("\n", result.Failures));
+            Assert.AreEqual(1, result.Converted);
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "a.webp")));
+            Assert.IsTrue(File.Exists(Path.Combine(folder + "_org", "a.png")));
+            Assert.IsTrue(result.Notes.Any(n => n.StartsWith(folder + ": 日時を元に合わせられませんでした")), string.Join("\n", result.Notes));
+        }
+
+        [TestMethod]
+        public void Run_FolderTimestampBlockedBriefly_RetriesWithoutNote()
+        {
+            string source = Write(@"book\a.png", MakeImage(MagickFormat.Png));
+            string folder = Path.GetDirectoryName(source);
+
+            ConvertResult result = RunWithWorkFolderOpened(folder, 500);
+
+            Assert.AreEqual(0, result.Failures.Count, string.Join("\n", result.Failures));
+            Assert.AreEqual(1, result.Converted);
+            Assert.AreEqual(0, result.Notes.Count, string.Join("\n", result.Notes));
         }
     }
 }
