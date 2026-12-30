@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 namespace ZipTool
@@ -28,7 +27,7 @@ namespace ZipTool
             get { return Path.Combine(_userDataFolder, AppSettings.FileName); }
         }
 
-        /// <param name="verb">"compress"・"extract"・null(設定画面だけ)</param>
+        /// <param name="verb">"compress"・"extract"・null(設定画面だけ)。すぐ処理を始める右クリックの項目は QuickWindow</param>
         public MainWindow(string verb, IEnumerable<string> paths)
         {
             _verb = verb;
@@ -67,17 +66,6 @@ namespace ZipTool
 
             CompressButton.IsDefault = _verb == "compress";
             ExtractButton.IsDefault = _verb == "extract";
-            if (_verb == "extracthere")
-            {
-                // 「ここに解凍」: 設定を確認する画面は挟まず、開いたらすぐ、zip・rarと同じ場所へ解凍を始める
-                Loaded += (sender, args) => ExtractTargets(true);
-            }
-            else if (_verb == "compresseach" || _verb == "compressbundle")
-            {
-                // 「個別に圧縮」「まとめて1ファイルに圧縮」: 設定の まとめる/個別 に関わらず、選んだ方で、すぐ圧縮を始める
-                bool bundle = _verb == "compressbundle";
-                Loaded += (sender, args) => CompressTargets(bundle);
-            }
             UpdateControlState();
             _loading = false;
         }
@@ -300,11 +288,10 @@ namespace ZipTool
 
         private void CompressButton_Click(object sender, RoutedEventArgs e)
         {
-            CompressTargets(null);
+            CompressTargets();
         }
 
-        /// <param name="bundleOverride">null なら画面の「まとめる/個別」の選択どおり。true・false なら、それに関わらず、まとめる・個別にする(右クリックの専用メニュー)</param>
-        private async void CompressTargets(bool? bundleOverride)
+        private async void CompressTargets()
         {
             List<string> items = _targets.Where(p => Directory.Exists(p) || File.Exists(p)).ToList();
             if (items.Count == 0)
@@ -323,19 +310,17 @@ namespace ZipTool
                     return;
                 }
             }
-            // 右クリックの「まとめて1ファイルに圧縮」は1つだけの選択なら個別と同じ。設定画面は選んだとおりにする
-            bool bundle = bundleOverride.HasValue ? (bundleOverride.Value && items.Count > 1) : s.Bundle;
+            bool bundle = s.Bundle;
             string bundleName = BundleNameBox.Text;
             await RunAsync((svc, ct) => svc.Compress(items, bundle, bundleName, outDir, s.Level, ct), "圧縮");
         }
 
         private void ExtractButton_Click(object sender, RoutedEventArgs e)
         {
-            ExtractTargets(false);
+            ExtractTargets();
         }
 
-        /// <param name="here">true なら、解凍先の設定に関わらず、各zip・rarと同じ場所へ解凍する(右クリックの「ここに解凍」)</param>
-        private async void ExtractTargets(bool here)
+        private async void ExtractTargets()
         {
             List<string> zips = _targets.Where(IsZip).ToList();
             if (zips.Count == 0)
@@ -345,7 +330,7 @@ namespace ZipTool
             }
             AppSettings s = CollectSettings();
             string outDir = null;
-            if (s.ExtractToCustomFolder && !here)
+            if (s.ExtractToCustomFolder)
             {
                 outDir = s.ExtractFolder;
                 if (outDir.Length == 0)
@@ -360,43 +345,14 @@ namespace ZipTool
         private async Task RunAsync(Func<ZipService, CancellationToken, ZipResult> work, string label)
         {
             SaveSettings();
-            LogBox.Clear();
             _cts = new CancellationTokenSource();
             _running = true;
             UpdateControlState();
-            WorkProgressBar.Value = 0;
-            int jobsDone = 0, jobsTotal = 0;
-            ShowStatus("準備中…");
 
-            var service = new ZipService
-            {
-                // 完了数 / 全体数(複数のフォルダ・zipを処理するとき、いくつ終わったか)
-                JobProgress = (done, total) => Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    jobsDone = done;
-                    jobsTotal = total;
-                    ShowStatus(done + " / " + total + " 完了");
-                })),
-                Log = line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))),
-                Progress = (done, total) => Dispatcher.BeginInvoke(new Action(() =>
-                    WorkProgressBar.Value = total == 0 ? 0 : 1000.0 * done / total)),
-            };
-
-            ZipResult result = null;
-            bool cancelled = false;
+            bool succeeded;
             try
             {
-                CancellationToken token = _cts.Token;
-                result = await Task.Run(() => work(service, token));
-            }
-            catch (OperationCanceledException)
-            {
-                cancelled = true;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
-            {
-                AppendLog("失敗: " + ex.Message);
-                result = new ZipResult { Failed = 1 };
+                succeeded = await JobRunner.RunAsync(work, label, _cts.Token, WorkProgressBar, LogBox, StatusText);
             }
             finally
             {
@@ -406,29 +362,9 @@ namespace ZipTool
             }
 
             UpdateControlState();
-            if (cancelled)
+            if (succeeded && _verb != null && CloseWhenDoneCheck.IsChecked == true)
             {
-                ShowStatus(label + "を中止しました(" + jobsDone + " / " + jobsTotal + " 完了)");
-                return;
-            }
-
-            WorkProgressBar.Value = 1000;
-            foreach (string output in result.Outputs)
-            {
-                AppendLog("→ " + output);
-            }
-            int total = result.Succeeded + result.Failed;
-            ShowStatus(result.Succeeded + " / " + total + " 完了" + (result.Failed > 0 ? "(失敗 " + result.Failed + ")" : ""));
-
-            if (result.Failed == 0 && _verb != null && CloseWhenDoneCheck.IsChecked == true)
-            {
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
-                timer.Tick += (s2, e2) =>
-                {
-                    timer.Stop();
-                    Close();
-                };
-                timer.Start();
+                JobRunner.CloseSoon(this);
             }
         }
 
@@ -438,12 +374,6 @@ namespace ZipTool
             {
                 _cts.Cancel();
             }
-        }
-
-        private void AppendLog(string line)
-        {
-            LogBox.AppendText(line + Environment.NewLine);
-            LogBox.ScrollToEnd();
         }
 
         private void ShowStatus(string text)

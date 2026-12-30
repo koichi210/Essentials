@@ -44,7 +44,15 @@ namespace ZipTool
                 return;
             }
 
-            new MainWindow(verb, paths).Show();
+            // すぐ処理を始める項目は、設定の無い小さな画面。ほかは設定画面
+            if (verb == "extracthere" || verb == "compresseach" || verb == "compressbundle")
+            {
+                new QuickWindow(verb, paths).Show();
+            }
+            else
+            {
+                new MainWindow(verb, paths).Show();
+            }
         }
     }
 }
