@@ -164,6 +164,7 @@ namespace ImageWebpConverter
             ToWebpRadio.IsChecked = settings.Mode != ConvertMode.ToPng;
             LosslessCheck.IsChecked = settings.Lossless;
             JpegLossyCheck.IsChecked = settings.JpegAlwaysLossy;
+            KeepSmallerCheck.IsChecked = settings.KeepOriginalIfNotSmaller;
         }
 
         private AppSettings CollectSettings()
@@ -180,6 +181,7 @@ namespace ImageWebpConverter
                 Quality = QualityCombo.SelectedItem is int quality ? quality : 85,
                 Lossless = LosslessCheck.IsChecked == true,
                 JpegAlwaysLossy = JpegLossyCheck.IsChecked == true,
+                KeepOriginalIfNotSmaller = KeepSmallerCheck.IsChecked == true,
             };
         }
 
@@ -261,6 +263,7 @@ namespace ImageWebpConverter
                 Quality = settings.Quality,
                 Lossless = settings.Lossless,
                 JpegAlwaysLossy = settings.JpegAlwaysLossy,
+                KeepOriginalIfNotSmaller = settings.KeepOriginalIfNotSmaller,
             };
 
             // 作業フォルダが変換元の中だと、フォルダの名前を変えられない(変換元はフルパスなので移して困らない)
@@ -341,6 +344,10 @@ namespace ImageWebpConverter
             }
             string summary = string.Format("{0}: 対象 {1:N0} 件 / 変換 {2:N0} 件(画像 {3:N0} 枚) / スキップ(変換済み・画像なし) {4:N0} 件 / 失敗・注意 {5:N0} 件",
                 result.Cancelled ? "中止" : "完了", result.Total, result.Converted, result.Images, result.Skipped, result.Failures.Count);
+            if (result.KeptOriginals > 0)
+            {
+                summary += string.Format(" / 小さくならず元のまま {0:N0} 枚", result.KeptOriginals);
+            }
             if (result.InputBytes > 0)
             {
                 summary += string.Format(" / 画像サイズ {0} → {1}({2:P0})", FormatSize(result.InputBytes), FormatSize(result.OutputBytes),
@@ -439,6 +446,7 @@ namespace ImageWebpConverter
             // ロスレスでもJPEGを画質指定にするなら画質は効く
             bool toWebp = CurrentMode == ConvertMode.ToWebp;
             LosslessCheck.IsEnabled = !busy && toWebp;
+            KeepSmallerCheck.IsEnabled = !busy && toWebp;
             JpegLossyCheck.IsEnabled = !busy && toWebp && LosslessCheck.IsChecked == true;
             QualityCombo.IsEnabled = !busy && toWebp && (LosslessCheck.IsChecked != true || JpegLossyCheck.IsChecked == true);
             ConvertButton.IsEnabled = !busy;

@@ -36,6 +36,8 @@ namespace ImageWebpConverter
         public bool Lossless { get; set; }
         // Lossless でも JPEG は画質指定で変換する(JPEGをロスレスにすると元より大きくなりがちなため)
         public bool JpegAlwaysLossy { get; set; } = true;
+        // WebPにしても小さくならない画像は、変換せず元のまま残す(PNGへの変換には使わない)
+        public bool KeepOriginalIfNotSmaller { get; set; }
     }
 
     internal sealed class ConvertProgress
@@ -61,6 +63,8 @@ namespace ImageWebpConverter
         public int Images { get; set; }
         public long InputBytes { get; set; }
         public long OutputBytes { get; set; }
+        // WebPにしても小さくならないので元のまま残した画像の枚数。そのサイズは InputBytes と OutputBytes の両方に入る
+        public int KeptOriginals { get; set; }
         // 「パス: 理由」の形
         public List<string> Failures { get; } = new List<string>();
         // 失敗ではないが知らせたいこと(「名前_webp」がすでにあるので飛ばした、など)
@@ -90,6 +94,8 @@ namespace ImageWebpConverter
         SkippedExists,
         // zipに変換できる画像が1枚もない
         SkippedNoImages,
+        // どの画像もWebPにすると小さくならないので、何も書かなかった
+        KeptOriginal,
     }
 
     // 変換できない理由をそのまま利用者に見せたいときの例外
@@ -349,7 +355,16 @@ namespace ImageWebpConverter
             }
         }
 
-        /// <summary>画像ファイル1つを変換する。出力先に変換後の画像があって上書きしないなら SkippedExists</summary>
+        // 元のまま残すか(同じサイズも、変換する意味がないので残す)
+        private static bool ShouldKeepOriginal(ConvertOptions options, byte[] source, byte[] converted)
+        {
+            return options.KeepOriginalIfNotSmaller && options.Mode == ConvertMode.ToWebp && converted.Length >= source.Length;
+        }
+
+        /// <summary>
+        /// 画像ファイル1つを変換する。出力先に変換後の画像があって上書きしないなら SkippedExists。
+        /// 小さくならないので元のまま残すときは何も書かずに KeptOriginal(サイズは入力・出力とも元のサイズ)
+        /// </summary>
         public static JobOutcome ConvertImageFile(string sourcePath, string outputPath, ConvertOptions options, out long inputBytes, out long outputBytes,
             List<string> notes = null)
         {
@@ -362,6 +377,12 @@ namespace ImageWebpConverter
 
             byte[] source = File.ReadAllBytes(sourcePath);
             byte[] webp = ConvertImageBytes(source, options.Quality, options.Lossless, options.Mode, options.JpegAlwaysLossy);
+            if (ShouldKeepOriginal(options, source, webp))
+            {
+                inputBytes = source.Length;
+                outputBytes = source.Length;
+                return JobOutcome.KeptOriginal;
+            }
             // 途中で中止・失敗しても書きかけの画像を残さない
             AtomicFile.Write(outputPath, tempPath => File.WriteAllBytes(tempPath, webp));
             if (options.KeepTimestamps)
@@ -436,14 +457,24 @@ namespace ImageWebpConverter
             public Exception Error { get; set; }
         }
 
+        // 1つのzipの中の画像の数え上げ
+        private sealed class ZipCounts
+        {
+            public int Converted;
+            public int Kept;
+            public long InputBytes;
+            public long OutputBytes;
+        }
+
         /// <summary>
         /// zip の中の PNG / JPEG を WebP にした新しい zip を作る。options.KeepBackup なら元の zip には触らず「名前_webp.zip」にして、
         /// それがすでにあって上書きしないなら何もしない(SkippedExists)。false なら元の zip を上書きする。
-        /// 変換できなかった画像と、名前が重なって変換しなかった画像は、元のままの形で新しい zip に入れて warnings に理由を積む
+        /// 変換できなかった画像と、名前が重なって変換しなかった画像は、元のままの形で新しい zip に入れて warnings に理由を積む。
+        /// 小さくならないので元のまま入れた枚数は onKept で知らせる。全部がそうで上書きになるときは、zipを書き換えず KeptOriginal
         /// </summary>
         public static JobOutcome ConvertZipFile(string sourcePath, ConvertOptions options, List<string> warnings,
             Action<int, int> onEntryDone, CancellationToken token, out int images, out long inputBytes, out long outputBytes,
-            List<string> notes = null)
+            List<string> notes = null, Action<int> onKept = null)
         {
             images = 0;
             inputBytes = 0;
@@ -455,9 +486,7 @@ namespace ImageWebpConverter
             }
             string tempZip = outputPath + ".tmp";
 
-            int imageCount = 0;
-            long inputTotal = 0;
-            long outputTotal = 0;
+            var counts = new ZipCounts();
             JobOutcome outcome = JobOutcome.SkippedNoImages;
             // ZipArchive のコンストラクターが zip として読めずに例外を投げるとストリームが開いたままになるので、先に自分で開いて閉じる
             using (FileStream inputStream = File.OpenRead(sourcePath))
@@ -487,7 +516,7 @@ namespace ImageWebpConverter
                                 pending.Add(new PendingImage { Entry = entry, OutputName = outputName, Source = ReadAll(entry) });
                                 if (pending.Count >= batchSize)
                                 {
-                                    FlushImages(pending, output, options, token, sourcePath, warnings, ref imageCount, ref inputTotal, ref outputTotal);
+                                    FlushImages(pending, output, options, token, sourcePath, warnings, counts);
                                     doneEntries += batchSize;
                                     onEntryDone?.Invoke(doneEntries, targets.Count);
                                 }
@@ -496,12 +525,12 @@ namespace ImageWebpConverter
 
                             // 画像以外はそのまま写す。順番が変わらないよう、先にたまっている画像を書き出してから
                             int flushed = pending.Count;
-                            FlushImages(pending, output, options, token, sourcePath, warnings, ref imageCount, ref inputTotal, ref outputTotal);
+                            FlushImages(pending, output, options, token, sourcePath, warnings, counts);
                             doneEntries += flushed;
                             CopyEntry(entry, output);
                         }
                         int rest = pending.Count;
-                        FlushImages(pending, output, options, token, sourcePath, warnings, ref imageCount, ref inputTotal, ref outputTotal);
+                        FlushImages(pending, output, options, token, sourcePath, warnings, counts);
                         doneEntries += rest;
                         onEntryDone?.Invoke(doneEntries, targets.Count);
                     }
@@ -521,6 +550,16 @@ namespace ImageWebpConverter
                     throw;
                 }
                 outcome = JobOutcome.Converted;
+            }
+
+            // 何も変わらないzipで元を上書きしない(ここで消すのは、今作った一時ファイルだけ)
+            if (!options.KeepBackup && counts.Converted == 0 && counts.Kept > 0)
+            {
+                AtomicFile.TryDelete(tempZip);
+                inputBytes = counts.InputBytes;
+                outputBytes = counts.OutputBytes;
+                onKept?.Invoke(counts.Kept);
+                return JobOutcome.KeptOriginal;
             }
 
             // 元のzipを閉じてから名前を付ける。失敗しても作ったzipは残す
@@ -543,9 +582,10 @@ namespace ImageWebpConverter
             {
                 throw new ConvertFailedException("作ったzipを " + Path.GetFileName(outputPath) + " にできませんでした。" + tempZip + " に残してあります(" + ex.Message + ")");
             }
-            images = imageCount;
-            inputBytes = inputTotal;
-            outputBytes = outputTotal;
+            images = counts.Converted;
+            inputBytes = counts.InputBytes;
+            outputBytes = counts.OutputBytes;
+            onKept?.Invoke(counts.Kept);
             return outcome;
         }
 
@@ -593,7 +633,7 @@ namespace ImageWebpConverter
 
         // たまっている画像を並列で変換して、元の順番のまま書き出す
         private static void FlushImages(List<PendingImage> pending, ZipArchive output, ConvertOptions options, CancellationToken token,
-            string sourcePath, List<string> warnings, ref int imageCount, ref long inputTotal, ref long outputTotal)
+            string sourcePath, List<string> warnings, ZipCounts counts)
         {
             if (pending.Count == 0)
             {
@@ -622,11 +662,19 @@ namespace ImageWebpConverter
                     WriteEntry(output, item.Entry.FullName, item.Entry.LastWriteTime, item.Source, CompressionLevel.Fastest);
                     continue;
                 }
+                if (ShouldKeepOriginal(options, item.Source, item.Webp))
+                {
+                    WriteEntry(output, item.Entry.FullName, item.Entry.LastWriteTime, item.Source, CompressionLevel.Fastest);
+                    counts.Kept++;
+                    counts.InputBytes += item.Source.Length;
+                    counts.OutputBytes += item.Source.Length;
+                    continue;
+                }
                 // WebP・PNGはすでに圧縮されているので、zipの圧縮はかけない(時間のむだ)
                 WriteEntry(output, item.OutputName, item.Entry.LastWriteTime, item.Webp, CompressionLevel.NoCompression);
-                imageCount++;
-                inputTotal += item.Source.Length;
-                outputTotal += item.Webp.Length;
+                counts.Converted++;
+                counts.InputBytes += item.Source.Length;
+                counts.OutputBytes += item.Webp.Length;
             }
             pending.Clear();
         }
@@ -737,6 +785,7 @@ namespace ImageWebpConverter
                 Quality = options.Quality,
                 Lossless = options.Lossless,
                 JpegAlwaysLossy = options.JpegAlwaysLossy,
+                KeepOriginalIfNotSmaller = options.KeepOriginalIfNotSmaller,
             };
         }
 
@@ -748,6 +797,7 @@ namespace ImageWebpConverter
             total.Images += part.Images;
             total.InputBytes += part.InputBytes;
             total.OutputBytes += part.OutputBytes;
+            total.KeptOriginals += part.KeptOriginals;
             total.Failures.AddRange(part.Failures);
             total.Notes.AddRange(part.Notes);
             total.Cancelled |= part.Cancelled;
@@ -796,6 +846,10 @@ namespace ImageWebpConverter
                     }
                 }
                 discard = result.Cancelled || (result.Converted == 0 && !Directory.EnumerateFiles(output, "*.zip.tmp", SearchOption.AllDirectories).Any());
+                if (discard && !result.Cancelled && result.KeptOriginals > 0)
+                {
+                    result.Notes.Add(folder + ": どの画像もWebPにすると小さくならないので、" + Path.GetFileName(output) + " は作りませんでした");
+                }
                 finished = true;
             }
             catch (OperationCanceledException)
@@ -818,6 +872,10 @@ namespace ImageWebpConverter
                     result.Images = 0;
                     result.InputBytes = 0;
                     result.OutputBytes = 0;
+                }
+                if (result.Cancelled)
+                {
+                    result.KeptOriginals = 0;
                 }
                 if (discard)
                 {
@@ -934,6 +992,7 @@ namespace ImageWebpConverter
             int converted = 0;
             int skipped = 0;
             int images = 0;
+            int kept = 0;
             long inputBytes = 0;
             long outputBytes = 0;
             object reportLock = new object();
@@ -984,16 +1043,24 @@ namespace ImageWebpConverter
                         {
                             long inBytes;
                             long outBytes;
-                            if (ConvertImageFile(job.SourcePath, job.OutputPath, options, out inBytes, out outBytes, notes) == JobOutcome.Converted)
+                            JobOutcome outcome = ConvertImageFile(job.SourcePath, job.OutputPath, options, out inBytes, out outBytes, notes);
+                            if (outcome == JobOutcome.SkippedExists)
                             {
-                                Interlocked.Increment(ref converted);
-                                Interlocked.Increment(ref images);
-                                Interlocked.Add(ref inputBytes, inBytes);
-                                Interlocked.Add(ref outputBytes, outBytes);
+                                Interlocked.Increment(ref skipped);
                             }
                             else
                             {
-                                Interlocked.Increment(ref skipped);
+                                if (outcome == JobOutcome.Converted)
+                                {
+                                    Interlocked.Increment(ref converted);
+                                    Interlocked.Increment(ref images);
+                                }
+                                else
+                                {
+                                    Interlocked.Increment(ref kept);
+                                }
+                                Interlocked.Add(ref inputBytes, inBytes);
+                                Interlocked.Add(ref outputBytes, outBytes);
                             }
                         }
                         catch (Exception ex) when (IsExpectedFailure(ex))
@@ -1023,7 +1090,8 @@ namespace ImageWebpConverter
                             long outBytes;
                             ConvertJob current = job;
                             JobOutcome outcome = ConvertZipFile(job.SourcePath, options, warnings,
-                                (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes, notes);
+                                (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes, notes,
+                                count => kept += count);
                             if (outcome == JobOutcome.SkippedExists)
                             {
                                 notes.Add(Path.GetFileName(job.SourcePath) + ": " + Path.GetFileName(job.OutputPath) + " がすでにあるので変換しませんでした(作り直すなら消してからもう一度)");
@@ -1032,13 +1100,13 @@ namespace ImageWebpConverter
                             {
                                 converted++;
                                 images += zipImages;
-                                inputBytes += inBytes;
-                                outputBytes += outBytes;
                             }
-                            else
+                            else if (outcome != JobOutcome.KeptOriginal)
                             {
                                 skipped++;
                             }
+                            inputBytes += inBytes;
+                            outputBytes += outBytes;
                         }
                         catch (Exception ex) when (IsExpectedFailure(ex) || ex is InvalidDataException || ex is NotSupportedException)
                         {
@@ -1061,6 +1129,7 @@ namespace ImageWebpConverter
             result.Skipped = skipped;
             result.Notes.AddRange(notes);
             result.Images = images;
+            result.KeptOriginals = kept;
             result.InputBytes = inputBytes;
             result.OutputBytes = outputBytes;
             // 並列で終わった順はバラバラなので、パス順に並べ直して出す

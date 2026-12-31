@@ -21,6 +21,7 @@ namespace ImageWebpConverter
         public int Quality { get; set; } = 85;
         public bool Lossless { get; set; }
         public bool JpegAlwaysLossy { get; set; } = true;
+        public bool KeepOriginalIfNotSmaller { get; set; }
 
         public static AppSettings Load(string filePath)
         {

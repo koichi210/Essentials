@@ -212,6 +212,119 @@ namespace ImageWebpConverter.Tests
             Assert.AreEqual(-1, IndexOf(webp, Encoding.ASCII.GetBytes("EXIF")));
         }
 
+        // *******************************************************************************
+        // 小さくならない画像は元のまま
+
+        // 画質の低いJPEGは、画質100のWebPにすると大きくなる
+        private static byte[] MakeRoughJpeg()
+        {
+            return MakeImage(MagickFormat.Jpeg, 256, 256, customize: image =>
+            {
+                image.AddNoise(NoiseType.Gaussian);
+                image.Quality = 20;
+            });
+        }
+
+        private static ConvertOptions KeepSmallerOptions(params string[] sources)
+        {
+            ConvertOptions options = Options(sources);
+            options.Quality = 100;
+            options.KeepOriginalIfNotSmaller = true;
+            return options;
+        }
+
+        private static List<string> EntryNames(string zipPath)
+        {
+            using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+            {
+                return zip.Entries.Select(e => e.FullName).ToList();
+            }
+        }
+
+        private string WriteZip(string name, params KeyValuePair<string, byte[]>[] entries)
+        {
+            string path = Path.Combine(_root, name);
+            using (var stream = new FileStream(path, FileMode.Create))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+            {
+                foreach (KeyValuePair<string, byte[]> pair in entries)
+                {
+                    using (Stream entry = zip.CreateEntry(pair.Key).Open())
+                    {
+                        entry.Write(pair.Value, 0, pair.Value.Length);
+                    }
+                }
+            }
+            return path;
+        }
+
+        private static KeyValuePair<string, byte[]> Entry(string name, byte[] data)
+        {
+            return new KeyValuePair<string, byte[]>(name, data);
+        }
+
+        [TestMethod]
+        public void KeepSmaller_ImageFile_LeavesOriginalAndWritesNothing()
+        {
+            byte[] jpeg = MakeRoughJpeg();
+            string path = Write("a.jpg", jpeg);
+            ConvertOptions options = KeepSmallerOptions(path);
+            options.KeepBackup = false;
+
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.AreEqual(1, result.KeptOriginals);
+            Assert.AreEqual(0, result.Converted);
+            Assert.AreEqual(result.InputBytes, result.OutputBytes);
+            CollectionAssert.AreEqual(jpeg, File.ReadAllBytes(path));
+            Assert.IsFalse(File.Exists(Path.Combine(_root, "a.webp")));
+        }
+
+        [TestMethod]
+        public void KeepSmaller_Zip_MixesWebpAndOriginal()
+        {
+            byte[] big = MakeImage(MagickFormat.Png, 256, 256, customize: image => image.AddNoise(NoiseType.Gaussian));
+            string zip = WriteZip("book.zip", Entry("1.jpg", MakeRoughJpeg()), Entry("2.png", big));
+            ConvertOptions options = KeepSmallerOptions(zip);
+            options.Quality = 50;
+            // 1.jpg は画質20なので画質50でも大きくなり、2.png は小さくなる
+
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.AreEqual(1, result.KeptOriginals);
+            Assert.AreEqual(1, result.Images);
+            CollectionAssert.AreEqual(new[] { "1.jpg", "2.webp" }, EntryNames(Path.Combine(_root, "book_webp.zip")));
+        }
+
+        [TestMethod]
+        public void KeepSmaller_ZipInPlace_AllKept_DoesNotRewrite()
+        {
+            string zip = WriteZip("book.zip", Entry("1.jpg", MakeRoughJpeg()));
+            byte[] before = File.ReadAllBytes(zip);
+            ConvertOptions options = KeepSmallerOptions(zip);
+            options.KeepBackup = false;
+
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.AreEqual(1, result.KeptOriginals);
+            Assert.AreEqual(0, result.Converted);
+            Assert.AreEqual(0, result.Skipped);
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(zip));
+            Assert.IsFalse(File.Exists(zip + ".tmp"));
+        }
+
+        [TestMethod]
+        public void KeepSmaller_Folder_AllKept_MakesNoCopyAndSaysWhy()
+        {
+            Write("a.jpg", MakeRoughJpeg());
+
+            ConvertResult result = ImageConverter.Run(KeepSmallerOptions(_root), null, CancellationToken.None);
+
+            Assert.AreEqual(1, result.KeptOriginals);
+            Assert.IsFalse(Directory.Exists(_root + "_webp"));
+            Assert.IsTrue(result.Notes.Any(n => n.Contains("作りませんでした")));
+        }
+
         private static int IndexOf(byte[] data, byte[] pattern)
         {
             for (int i = 0; i <= data.Length - pattern.Length; i++)

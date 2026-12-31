@@ -76,9 +76,11 @@
                 <CheckBox x:Name="LosslessCheck" Content="ロスレス(劣化なし)" VerticalAlignment="Center" Margin="0,0,16,0"
                           Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
                           ToolTip="画質を落とさずに変換します(画質の指定は使いません)。PNGにはよく効きますが、JPEGだと元よりかなり大きくなることがあります" />
-                <CheckBox x:Name="JpegLossyCheck" Content="JPEGは常に画質指定で変換" VerticalAlignment="Center"
+                <CheckBox x:Name="JpegLossyCheck" Content="JPEGは常に画質指定で変換" VerticalAlignment="Center" Margin="0,0,16,0"
                           Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
                           ToolTip="「ロスレス」がオンでも、JPEGだけはロスレスにせず、画質の指定で変換します(PNGはロスレスのまま)。JPEGをロスレスにすると、元より大きくなりがちです" />
+                <CheckBox x:Name="KeepSmallerCheck" Content="小さくならない画像は元のまま" VerticalAlignment="Center"
+                          ToolTip="WebPにしても元より小さくならない画像は、変換せずPNG/JPEGのまま残します(zipの中では元の画像がそのまま入ります)。元のまま残した画像は、撮影位置などの情報(EXIF)も消えません" />
             </WrapPanel>
 
             <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
