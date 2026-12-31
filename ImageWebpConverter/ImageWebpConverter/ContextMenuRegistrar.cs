@@ -20,6 +20,21 @@ namespace ImageWebpConverter
         internal const string DllName = "ShellMenu.dll";
         internal const string JsonName = "ShellMenu.json";
 
+        // 番号を変える前の登録。エクスプローラは登録キー名の順にメニューを並べるので、
+        // ImageWebpConverter が EpubImageConverter より上に来るように clsid を「05…」に変えた。移行のため、見つけたら消す
+        private const string LegacyClsid = "{A74764E0-CFE9-4D38-A929-DC1930A7EDF1}";
+        private const string LegacyHandler = @"\shellex\ContextMenuHandlers\ShellMenu.A74764E0-CFE9-4D38-A929-DC1930A7EDF1";
+        internal static readonly string[] LegacyKeys =
+        {
+            @"Software\Classes\Directory" + LegacyHandler,
+            @"Software\Classes\SystemFileAssociations\.zip" + LegacyHandler,
+            @"Software\Classes\SystemFileAssociations\.png" + LegacyHandler,
+            @"Software\Classes\SystemFileAssociations\.jpg" + LegacyHandler,
+            @"Software\Classes\SystemFileAssociations\.jpeg" + LegacyHandler,
+            @"Software\Classes\SystemFileAssociations\.webp" + LegacyHandler,
+            @"Software\Classes\CLSID\" + LegacyClsid,
+        };
+
         private delegate int HResultFunction();
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -78,13 +93,40 @@ namespace ImageWebpConverter
             }
         }
 
+        private static bool HasLegacy()
+        {
+            foreach (string path in LegacyKeys)
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(path))
+                {
+                    if (key != null)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void DeleteLegacy()
+        {
+            foreach (string path in LegacyKeys)
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(path, false);
+            }
+        }
+
         /// <summary>
-        /// 登録しなおしが要るか。登録先の DLL が無くなった(移動・削除した)、
+        /// 登録しなおしが要るか。古い番号の登録が残っている、登録先の DLL が無くなった(移動・削除した)、
         /// ShellMenu.json の変更などでハンドラが足りなくなった、のとき。
         /// 別の場所にある同じツールを起動しただけでは、登録先を奪わない(登録先を変えたいときはチェックを入れ直す)。
         /// </summary>
         public static bool NeedsRefresh()
         {
+            if (HasLegacy())
+            {
+                return true;
+            }
             string dll = RegisteredDll();
             if (dll == null)
             {
@@ -128,6 +170,8 @@ namespace ImageWebpConverter
             {
                 throw new IOException(JsonName + " を読めなかったか、登録に失敗しました(HRESULT 0x" + hr.ToString("X8") + ")。");
             }
+            // 新しい番号で登録できてから古い番号を消す(失敗したときにメニューが無くならないように)
+            DeleteLegacy();
         }
 
         public static void Unregister()
@@ -141,6 +185,7 @@ namespace ImageWebpConverter
             {
                 Call(dll, "DllUnregisterServer");
             }
+            DeleteLegacy();
         }
 
         /// <summary>DLL を読み込んで、引数なしで HRESULT を返す関数(エクスポート)を呼ぶ</summary>

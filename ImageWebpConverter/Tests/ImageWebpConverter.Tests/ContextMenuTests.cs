@@ -69,6 +69,30 @@ namespace ImageWebpConverter.Tests
         }
 
         [TestMethod]
+        public void Menu_Clsid_SortsBetweenZipToolAndEpubImageConverter()
+        {
+            // エクスプローラは登録キー名(clsid)の順にメニューを並べる
+            Func<string, string> clsidOf = tool =>
+                (string)JObject.Parse(File.ReadAllText(Path.Combine(EssentialsRoot(), tool, tool, "ShellMenu.json")))["clsid"];
+            string mine = (string)LoadMenu()["clsid"];
+            Assert.IsTrue(string.CompareOrdinal(clsidOf("ZipTool"), mine) < 0, mine);
+            Assert.IsTrue(string.CompareOrdinal(mine, clsidOf("EpubImageConverter")) < 0, mine);
+        }
+
+        [TestMethod]
+        public void LegacyKeys_CoverEveryTargetOfTheMenu_AndNotTheCurrentClsid()
+        {
+            JObject menu = LoadMenu();
+            string current = ((string)menu["clsid"]).Trim('{', '}');
+            foreach (string target in menu["items"].SelectMany(i => i["target"]).Select(t => (string)t).Distinct())
+            {
+                string place = target == "folder" ? @"\Directory\" : @"\" + target + @"\";
+                Assert.IsTrue(ContextMenuRegistrar.LegacyKeys.Any(k => k.Contains(place)), target);
+            }
+            Assert.IsFalse(ContextMenuRegistrar.LegacyKeys.Any(k => k.Contains(current)));
+        }
+
+        [TestMethod]
         public void Menu_FolderAndZip_GetOpenWebpAndPng()
         {
             JObject menu = LoadMenu();
