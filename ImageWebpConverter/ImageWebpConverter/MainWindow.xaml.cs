@@ -280,7 +280,6 @@ namespace ImageWebpConverter
                 ConvertResult result = await Task.Run(() => ImageConverter.Run(options, progress, token));
                 _isConverting = false;
                 ShowResult(result);
-                await RetryPendingSwaps(result);
             }
             finally
             {
@@ -305,7 +304,7 @@ namespace ImageWebpConverter
             if (progress.Copying)
             {
                 WorkProgressBar.IsIndeterminate = true;
-                StatusText.Text = "バックアップ用にコピーしています…  " + progress.CurrentPath;
+                StatusText.Text = "新しいフォルダにコピーしています…  " + progress.CurrentPath;
                 return;
             }
             if (progress.Enumerating)
@@ -361,45 +360,10 @@ namespace ImageWebpConverter
                     + string.Join(" / ", ImageConverter.SourceExtensions(CurrentMode)) + ")もzipも見つかりませんでした。",
                     Title, MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            // 名前の入れ替えに失敗したものがあるときは、この後で再試行のダイアログを出す
-            else if (result.Failures.Count > 0 && result.PendingSwaps.Count == 0)
+            else if (result.Failures.Count > 0)
             {
                 MessageBox.Show(this, summary + Environment.NewLine + Environment.NewLine + "失敗したファイルはログに出しています。",
                     Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        // 変換はできたのに改名で失敗したものは、改名だけをやり直せるようにする(やめても変換結果は残る)
-        private async Task RetryPendingSwaps(ConvertResult result)
-        {
-            while (result.PendingSwaps.Count > 0 && !_closeRequested)
-            {
-                string message = string.Format("{0:N0} 件は、変換できたけど名前の入れ替えに失敗したよ。{2}{2}{1}{2}{2}"
-                    + "そのフォルダやファイルを開いているエクスプローラーやアプリを閉じてから「OK」を押すと、名前の入れ替えだけをやり直すよ。{2}"
-                    + "「キャンセル」でも、変換した結果は残るよ(場所はログに出ています)。",
-                    result.PendingSwaps.Count, string.Join(Environment.NewLine, result.PendingSwaps.Take(5).Select(s => s.Target)), Environment.NewLine);
-                if (MessageBox.Show(this, message, Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
-                {
-                    return;
-                }
-
-                _isConverting = true;
-                UpdateControlState();
-                CancelButton.IsEnabled = false;
-                foreach (PendingSwap swap in result.PendingSwaps.ToList())
-                {
-                    string error = null;
-                    bool done = await Task.Run(() => ImageConverter.RetrySwap(result, swap, out error));
-                    AddLog(done ? "  再試行できた: " + swap.Target : "  再試行も失敗: " + swap.Target + ": " + error,
-                        done ? LogLevel.Normal : LogLevel.Error);
-                }
-                _isConverting = false;
-                UpdateControlState();
-                if (result.PendingSwaps.Count == 0)
-                {
-                    StatusText.Text = string.Format("名前の入れ替えが終わりました(変換 {0:N0} 件 / 画像 {1:N0} 枚)", result.Converted, result.Images);
-                    AddLog(string.Format("{0:HH:mm:ss} {1}", DateTime.Now, StatusText.Text));
-                }
             }
         }
 
@@ -432,17 +396,15 @@ namespace ImageWebpConverter
             UpdateNote();
         }
 
-        // 画面の下の説明は、変換の向きとバックアップの有無で変わる
+        // 画面の下の説明は、変換の向きと、元を残すかで変わる
         private void UpdateNote()
         {
-            string images = CurrentMode == ConvertMode.ToPng
-                ? "WebPは元と同じフォルダに同名の .png を作ります。"
-                : "画像は元と同じフォルダに同名の .webp を作ります。";
+            string extension = CurrentMode == ConvertMode.ToPng ? ".png" : ".webp";
             string targets = CurrentMode == ConvertMode.ToPng ? "中のWebPだけPNG" : "中のPNG/JPEGだけWebP";
-            string backup = BackupCheck.IsChecked == true
-                ? "zipは" + targets + "に差し替えて元と同じ名前で作ります。元は残します(フォルダは「名前_org」、zipは「名前_org.zip」に改名。画像ファイルはそのまま)。"
-                : "zipは" + targets + "に差し替えて上書きし、変換できた元の画像は削除します(元には戻せません)。";
-            NoteText.Text = images + backup;
+            string suffix = ImageConverter.OutputSuffix(CurrentMode);
+            NoteText.Text = BackupCheck.IsChecked == true
+                ? string.Format("元は変えずに、名前に {0} を付けて新しく作ります(フォルダは「名前{0}」、zipは{1}に差し替えた「名前{0}.zip」、画像は「名前{0}{2}」)。", suffix, targets, extension)
+                : string.Format("画像は元と同じ名前の {0} を作り、zipは{1}に差し替えて上書きします。変換できた元の画像は削除します(元には戻せません)。", extension, targets);
         }
 
         private static string FormatSize(long bytes)

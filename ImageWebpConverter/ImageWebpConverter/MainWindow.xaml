@@ -61,10 +61,10 @@
             <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
                 <CheckBox x:Name="SubfolderCheck" Content="サブフォルダも含める" VerticalAlignment="Center" Margin="0,0,16,0" />
                 <CheckBox x:Name="OverwriteCheck" Content="同じ名前の画像があれば上書きする" VerticalAlignment="Center" Margin="0,0,16,0"
-                          ToolTip="オフのときは、変換後と同じ名前の画像(.webp / .png)がすでにあるものを飛ばします(途中で中止してからの再開にも使えます)。元を残すかは「バックアップを作成する」で決まります" />
-                <CheckBox x:Name="BackupCheck" Content="バックアップを作成する" VerticalAlignment="Center" Margin="0,0,16,0"
+                          ToolTip="オフのときは、変換後と同じ名前の画像(.webp / .png)がすでにあるものを飛ばします(途中で中止してからの再開にも使えます)。元を残すかは「元を残して別に作る」で決まります" />
+                <CheckBox x:Name="BackupCheck" Content="元を残して別に作る" VerticalAlignment="Center" Margin="0,0,16,0"
                           Checked="BackupCheck_Changed" Unchecked="BackupCheck_Changed"
-                          ToolTip="オンのときは元を残します。フォルダは「名前_org」、zipは「名前_org.zip」に名前を変え、画像ファイルはそのまま残します(「_org」がすでにあるものは飛ばします)。オフのときは変換できた元の画像を削除し、zipは上書きします(元には戻せません)" />
+                          ToolTip="オンのときは元を一切変えず、名前に _webp(PNGへの変換は _png)を付けたフォルダ・zip・画像を新しく作ります。オフのときは変換できた元の画像を削除し、zipは上書きします(元には戻せません)" />
                 <CheckBox x:Name="TimestampCheck" Content="日時を元ファイルに合わせる" VerticalAlignment="Center" Margin="0,0,16,0"
                           ToolTip="変換結果の作成日時・更新日時を元のファイルと同じにします(zipの中の画像は、いつでも元の日時のままです)" />
                 <TextBlock Text="並列数" VerticalAlignment="Center" Margin="0,0,4,0" />

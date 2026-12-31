@@ -26,8 +26,8 @@ namespace ImageWebpConverter
         public List<string> Sources { get; set; } = new List<string>();
         public bool IncludeSubfolders { get; set; } = true;
         public bool Overwrite { get; set; }
-        // 元を残すか。true のとき、フォルダは「名前_org」、zipは「名前_org.zip」に元を残し、画像ファイルは元を消さない。
-        // false のときは、変換できた画像の元ファイルを消し、zipは変換後のzipで上書きする
+        // 元を残すか。true のとき元には一切触らず、フォルダは「名前_webp」、zipは「名前_webp.zip」、画像は「名前_webp.webp」を作る
+        // (PNGへの変換は _png)。false のときは、変換できた画像の元ファイルを消し、zipは変換後のzipで上書きする
         public bool KeepBackup { get; set; } = true;
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 1;
@@ -41,7 +41,7 @@ namespace ImageWebpConverter
     internal sealed class ConvertProgress
     {
         public bool Enumerating { get; set; }
-        // バックアップありのフォルダの変換で、作業用フォルダへコピー中
+        // 元を残すフォルダの変換で、新しいフォルダへコピー中
         public bool Copying { get; set; }
         public int Total { get; set; }
         public int Done { get; set; }
@@ -63,39 +63,9 @@ namespace ImageWebpConverter
         public long OutputBytes { get; set; }
         // 「パス: 理由」の形
         public List<string> Failures { get; } = new List<string>();
-        // 失敗ではないが知らせたいこと(「名前_org.zip」があるのでzipを飛ばした、など)
+        // 失敗ではないが知らせたいこと(「名前_webp」がすでにあるので飛ばした、など)
         public List<string> Notes { get; } = new List<string>();
         public bool Cancelled { get; set; }
-        // 変換はできたのに名前の入れ替えだけ失敗したもの。入れ替えだけやり直せる
-        public List<PendingSwap> PendingSwaps { get; } = new List<PendingSwap>();
-    }
-
-    // 変換結果(Work)は残っていて、元(Target)との入れ替えが終わっていないもの
-    internal sealed class PendingSwap
-    {
-        public string Target { get; set; }
-        public string Work { get; set; }
-        // 元を改名して残す名前。null なら Target を上書きする(zipだけ)
-        public string Backup { get; set; }
-        public bool IsFolder { get; set; }
-        // この入れ替えに対応する失敗の文章(やり直せたら取り下げる)
-        public string Failure { get; set; }
-        // 入れ替えできたときに結果へ足す数
-        public int Converted { get; set; }
-        public int Images { get; set; }
-        public long InputBytes { get; set; }
-        public long OutputBytes { get; set; }
-    }
-
-    internal sealed class SwapFailedException : Exception
-    {
-        public PendingSwap Swap { get; }
-
-        public SwapFailedException(PendingSwap swap, Exception inner)
-            : base("名前の入れ替えに失敗しました。変換した結果は " + swap.Work + " に残してあります(" + inner.Message + ")", inner)
-        {
-            Swap = swap;
-        }
     }
 
     internal enum JobKind
@@ -132,11 +102,10 @@ namespace ImageWebpConverter
 
     /// <summary>
     /// PNG / JPEG を WebP に、または WebP を PNG に変換する(向きは ConvertOptions.Mode)。画像ファイルは同じフォルダに同名の .webp(.png) を作り、
-    /// ConvertOptions.KeepBackup が false のときは変換できた元の画像を消す。true でフォルダを指定したときは、元のフォルダを「名前_org」にして、
-    /// 変換後のフォルダを元の名前で作る(画像以外のファイルもコピーする)。
-    /// zip は中の変換元の画像だけを .webp(.png) に差し替えた新しい zip を、元と同じ名前で作る(それ以外のファイルはそのまま入れる)。
-    /// 元の zip は「名前_org.zip」に名前を変えて残す(ConvertOptions.KeepBackup が false のときは残さず上書きする)。
-    /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を一時ファイルの zip に書き、最後に名前を入れ替えるので、
+    /// ConvertOptions.KeepBackup が true のときは元に一切触らず、「名前_webp」(PNGへの変換は「名前_png」)のフォルダ・zip・画像を新しく作る
+    /// (フォルダは画像以外のファイルもコピーする)。false のときは変換できた元の画像を消し、zipは上書きする。
+    /// zip は中の変換元の画像だけを .webp(.png) に差し替えた新しい zip にする(それ以外のファイルはそのまま入れる)。
+    /// zip は解凍せず、メモリ上で1枚ずつ読んで変換した結果を一時ファイルの zip に書き、最後に名前を付けるので、
     /// 一時フォルダは要らず、途中で止めても元の zip は変わらない(変換結果が壊れた zip になって元を失うことがない)。
     /// 撮影位置などのメタデータ(EXIF・XMP)は変換後に残さず、色のプロファイル(ICC)だけ持っていく。
     /// </summary>
@@ -147,8 +116,8 @@ namespace ImageWebpConverter
         // WebP → PNG のときの変換元
         public static readonly string[] WebpExtensions = { ".webp" };
         public const string ZipExtension = ".zip";
-        // 変換前の元のzipは「名前_org.zip」、元のフォルダは「名前_org」に名前を変えて残す
-        public const string BackupSuffix = "_org";
+        // 以前のバージョンが元のzipを残した名前。フォルダをまとめて変換するときは対象にしない
+        private const string _oldBackupSuffix = "_org";
 
         // WebPの仕様上の最大の幅・高さ
         private const int _maxWebpDimension = 16383;
@@ -191,21 +160,30 @@ namespace ImageWebpConverter
             return extensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase));
         }
 
-        public static string GetOutputPath(string sourcePath, ConvertMode mode = ConvertMode.ToWebp)
+        /// <summary>元を残すときに、新しく作るものの名前に付ける文字</summary>
+        public static string OutputSuffix(ConvertMode mode)
         {
-            // zip は変換結果が元と同じ名前になる(元のzipは GetBackupPath の名前に変わる)
-            return IsZip(sourcePath) ? sourcePath : Path.ChangeExtension(sourcePath, OutputExtension(mode));
+            return mode == ConvertMode.ToPng ? "_png" : "_webp";
         }
 
-        /// <summary>zip の変換後に、元のzipが改名されて残る場所(名前_org.zip)</summary>
-        public static string GetBackupPath(string zipPath)
+        /// <summary>画像ファイル・zip の変換結果の場所。keepSource なら「名前_webp」、そうでなければ元の名前(画像は拡張子だけ変える)</summary>
+        public static string GetOutputPath(string sourcePath, ConvertMode mode = ConvertMode.ToWebp, bool keepSource = false)
         {
-            return Path.Combine(Path.GetDirectoryName(zipPath), Path.GetFileNameWithoutExtension(zipPath) + BackupSuffix + ZipExtension);
+            if (IsZip(sourcePath) && !keepSource)
+            {
+                return sourcePath;
+            }
+            string extension = IsZip(sourcePath) ? ZipExtension : OutputExtension(mode);
+            string name = Path.GetFileNameWithoutExtension(sourcePath) + (keepSource ? OutputSuffix(mode) : "");
+            return Path.Combine(Path.GetDirectoryName(sourcePath), name + extension);
         }
 
-        private static bool IsBackupZip(string path)
+        // 前回作った zip(名前_webp.zip)や、残してある元の zip は、まとめて変換するときに拾わない
+        private static bool IsGeneratedZip(string path, ConvertMode mode)
         {
-            return Path.GetFileNameWithoutExtension(path).EndsWith(BackupSuffix, StringComparison.OrdinalIgnoreCase);
+            string name = Path.GetFileNameWithoutExtension(path);
+            return name.EndsWith(OutputSuffix(mode), StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(_oldBackupSuffix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>zip の中の名前(/ 区切り)の拡張子を .webp(PNGへの変換なら .png)にする。フォルダ名の「.」は拡張子と見なさない</summary>
@@ -225,7 +203,7 @@ namespace ImageWebpConverter
         /// 同じファイルを2回指定しても1回だけにし、a.png と a.jpg のように出力先が重なるものは先の1つだけを変換する
         /// </summary>
         public static List<ConvertJob> PlanJobs(IEnumerable<string> sources, bool includeSubfolders, List<string> failures,
-            Action<int, string> onFound, CancellationToken token, ConvertMode mode = ConvertMode.ToWebp)
+            Action<int, string> onFound, CancellationToken token, ConvertMode mode = ConvertMode.ToWebp, bool keepSource = false)
         {
             var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var outputOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -258,7 +236,7 @@ namespace ImageWebpConverter
                     var job = new ConvertJob
                     {
                         SourcePath = fullPath,
-                        OutputPath = GetOutputPath(fullPath, mode),
+                        OutputPath = GetOutputPath(fullPath, mode, keepSource),
                         Kind = IsZip(fullPath) ? JobKind.Zip : JobKind.Image,
                     };
                     string owner;
@@ -300,8 +278,7 @@ namespace ImageWebpConverter
                 }
 
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-                // 「名前_org.zip」は変換前の元のzip(残してあるもの)なので、フォルダをまとめて変換するときは対象にしない
-                foreach (string file in files.Where(f => IsImage(f, mode) || (IsZip(f) && !IsBackupZip(f))))
+                foreach (string file in files.Where(f => IsImage(f, mode) || (IsZip(f) && !IsGeneratedZip(f, mode))))
                 {
                     yield return file;
                 }
@@ -460,9 +437,8 @@ namespace ImageWebpConverter
         }
 
         /// <summary>
-        /// zip の中の PNG / JPEG を WebP にした新しい zip を作り、元の名前(名前.zip)にする。元の zip は「名前_org.zip」に改名して残す。
-        /// 「名前_org.zip」がすでにあるときは、前回の元のzipを消してしまわないよう何もしない(SkippedExists)。
-        /// options.KeepBackup が false のときは元の zip を新しい zip で上書きし、「名前_org.zip」には一切触らない。
+        /// zip の中の PNG / JPEG を WebP にした新しい zip を作る。options.KeepBackup なら元の zip には触らず「名前_webp.zip」にして、
+        /// それがすでにあって上書きしないなら何もしない(SkippedExists)。false なら元の zip を上書きする。
         /// 変換できなかった画像と、名前が重なって変換しなかった画像は、元のままの形で新しい zip に入れて warnings に理由を積む
         /// </summary>
         public static JobOutcome ConvertZipFile(string sourcePath, ConvertOptions options, List<string> warnings,
@@ -472,12 +448,12 @@ namespace ImageWebpConverter
             images = 0;
             inputBytes = 0;
             outputBytes = 0;
-            string backupPath = GetBackupPath(sourcePath);
-            if (options.KeepBackup && File.Exists(backupPath))
+            string outputPath = GetOutputPath(sourcePath, options.Mode, options.KeepBackup);
+            if (options.KeepBackup && !options.Overwrite && File.Exists(outputPath))
             {
                 return JobOutcome.SkippedExists;
             }
-            string tempZip = sourcePath + ".tmp";
+            string tempZip = outputPath + ".tmp";
 
             int imageCount = 0;
             long inputTotal = 0;
@@ -547,116 +523,30 @@ namespace ImageWebpConverter
                 outcome = JobOutcome.Converted;
             }
 
-            // 元のzipを閉じてから入れ替える。失敗しても作ったzipは消さない
-            var swap = new PendingSwap
-            {
-                Target = sourcePath,
-                Work = tempZip,
-                Backup = options.KeepBackup ? backupPath : null,
-                Converted = 1,
-                Images = imageCount,
-                InputBytes = inputTotal,
-                OutputBytes = outputTotal,
-            };
+            // 元のzipを閉じてから名前を付ける。失敗しても作ったzipは残す
             try
             {
-                Swap(swap);
+                Retry(() =>
+                {
+                    // 先に消してから移すと、移すのに失敗したときに何も残らないので、あるときは File.Replace を使う
+                    if (File.Exists(outputPath))
+                    {
+                        File.Replace(tempZip, outputPath, null);
+                    }
+                    else
+                    {
+                        File.Move(tempZip, outputPath);
+                    }
+                });
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                throw new SwapFailedException(swap, ex);
+                throw new ConvertFailedException("作ったzipを " + Path.GetFileName(outputPath) + " にできませんでした。" + tempZip + " に残してあります(" + ex.Message + ")");
             }
             images = imageCount;
             inputBytes = inputTotal;
             outputBytes = outputTotal;
             return outcome;
-        }
-
-        // 元 → バックアップ名、変換結果 → 元の名前。バックアップ名が無ければ上書きする
-        private static void Swap(PendingSwap swap)
-        {
-            if (swap.Backup == null)
-            {
-                // 先に消してから移すと、移すのに失敗したときに何も残らないので File.Replace を使う
-                Retry(() => File.Replace(swap.Work, swap.Target, null));
-                return;
-            }
-
-            Action<string, string> move = (from, to) => Retry(() =>
-            {
-                if (swap.IsFolder)
-                {
-                    Directory.Move(from, to);
-                }
-                else
-                {
-                    File.Move(from, to);
-                }
-            });
-            // 前回、元を戻せなかったときは、元はもうバックアップ名になっている
-            bool alreadyMoved = !File.Exists(swap.Target) && !Directory.Exists(swap.Target)
-                && (File.Exists(swap.Backup) || Directory.Exists(swap.Backup));
-            if (!alreadyMoved)
-            {
-                move(swap.Target, swap.Backup);
-            }
-            try
-            {
-                move(swap.Work, swap.Target);
-            }
-            catch
-            {
-                // 元の名前に戻す
-                move(swap.Backup, swap.Target);
-                throw;
-            }
-        }
-
-        /// <summary>失敗した名前の入れ替えだけをやり直す。できたら result の失敗を取り下げて、件数に足す</summary>
-        public static bool RetrySwap(ConvertResult result, PendingSwap swap, out string error)
-        {
-            error = null;
-            try
-            {
-                Swap(swap);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                error = ex.Message;
-                return false;
-            }
-            result.PendingSwaps.Remove(swap);
-            result.Failures.Remove(swap.Failure);
-            result.Converted += swap.Converted;
-            result.Images += swap.Images;
-            result.InputBytes += swap.InputBytes;
-            result.OutputBytes += swap.OutputBytes;
-            return true;
-        }
-
-        // 長い変換のあとで入れ替えに失敗しないように、始める前にフォルダの名前を変えられるか試す
-        private static bool CanRename(string folder, List<string> failures)
-        {
-            string probe = folder + ".chk-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            try
-            {
-                Retry(() => Directory.Move(folder, probe));
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                failures.Add(folder + ": フォルダの名前を変えられないので、変換を始めませんでした。このフォルダを開いているエクスプローラーやアプリを閉じて、もう一度実行してください(" + ex.Message + ")");
-                return false;
-            }
-            try
-            {
-                Retry(() => Directory.Move(probe, folder));
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                failures.Add(folder + ": 確認のために変えた名前を戻せませんでした。" + probe + " を元の名前に直してください(" + ex.Message + ")");
-                return false;
-            }
-            return true;
         }
 
         /// <summary>変換する画像エントリと、その出力名を決める。同じ名前になってしまうものは変換せず元のまま入れる</summary>
@@ -777,7 +667,7 @@ namespace ImageWebpConverter
                 return RunInPlace(options, progress, token);
             }
 
-            // バックアップありのときは、フォルダはフォルダごと「名前_org」に残す。ファイルはその場で変換する
+            // 元を残すときは、フォルダは丸ごと「名前_webp」に作る。ファイルは隣に「名前_webp.〜」を作る
             var folders = new List<string>();
             var files = new List<string>();
             foreach (string source in options.Sources)
@@ -797,7 +687,7 @@ namespace ImageWebpConverter
             }
 
             var result = new ConvertResult();
-            // 別に指定したフォルダの中にあるものは、そのフォルダの変換に任せる(「名前_org」の中身を変えないため)
+            // 別に指定したフォルダの中にあるものは、そのフォルダの変換に任せる(二重に作らないため)
             List<string> roots = folders.Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(f => !folders.Any(other => IsUnder(f, other))).ToList();
             foreach (string covered in folders.Concat(files).Where(p => roots.Any(root => IsUnder(Path.GetFullPath(p), root))))
@@ -817,15 +707,15 @@ namespace ImageWebpConverter
                     result.Cancelled = true;
                     break;
                 }
-                Merge(result, ConvertFolderWithBackup(root, options, progress, token));
+                Merge(result, ConvertFolderToNewFolder(root, options, progress, token));
             }
             return result;
         }
 
-        /// <summary>フォルダの変換後に、元のフォルダが改名されて残る場所(名前_org)</summary>
-        public static string GetFolderBackupPath(string folder)
+        /// <summary>元を残すときに、変換後のフォルダを作る場所(名前_webp)</summary>
+        public static string GetOutputFolderPath(string folder, ConvertMode mode = ConvertMode.ToWebp)
         {
-            return folder.TrimEnd('\\') + BackupSuffix;
+            return folder.TrimEnd('\\') + OutputSuffix(mode);
         }
 
         private static bool IsUnder(string path, string folder)
@@ -860,32 +750,29 @@ namespace ImageWebpConverter
             total.OutputBytes += part.OutputBytes;
             total.Failures.AddRange(part.Failures);
             total.Notes.AddRange(part.Notes);
-            total.PendingSwaps.AddRange(part.PendingSwaps);
             total.Cancelled |= part.Cancelled;
         }
 
-        // 作業用フォルダに丸ごとコピーして、そのコピーの中を「元を残さない」変換にかけ、最後に名前を入れ替える。
-        // 入れ替えるまで元のフォルダには一切触らないので、途中で中止・失敗しても元はそのまま
-        private static ConvertResult ConvertFolderWithBackup(string folder, ConvertOptions options, IProgress<ConvertProgress> progress, CancellationToken token)
+        // 「名前_webp」に丸ごとコピーして、そのコピーの中を「元を残さない」変換にかける。
+        // 元のフォルダは読むだけで、名前も中身も変えない(改名しないので、開かれていても失敗しない)
+        private static ConvertResult ConvertFolderToNewFolder(string folder, ConvertOptions options, IProgress<ConvertProgress> progress, CancellationToken token)
         {
             var result = new ConvertResult();
             if (Path.GetDirectoryName(folder) == null || folder.EndsWith(":"))
             {
-                result.Failures.Add(folder + ": ドライブ全体は名前を変えられないので変換できません(中のフォルダを指定するか、「バックアップを作成する」を外してください)");
+                result.Failures.Add(folder + ": ドライブ全体は隣にフォルダを作れないので変換できません(中のフォルダを指定してください)");
                 return result;
             }
-            string backup = GetFolderBackupPath(folder);
-            if (Directory.Exists(backup) || File.Exists(backup))
+            string output = GetOutputFolderPath(folder, options.Mode);
+            if (Directory.Exists(output) || File.Exists(output))
             {
-                result.Notes.Add(folder + ": " + Path.GetFileName(backup) + " がすでにあるので変換しませんでした(前回の元のフォルダを残すため。要らなければ名前を変えるか消してからもう一度)");
+                result.Notes.Add(folder + ": " + Path.GetFileName(output) + " がすでにあるので変換しませんでした(作り直すなら消すか名前を変えてからもう一度)");
                 return result;
             }
 
-            string work = folder + ".tmp-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            // 作業用フォルダを消すのは、中止したときと、何も変換していない(ただのコピーの)ときだけ
-            bool discardWork = false;
-            bool swapped = false;
-            PendingSwap swap = null;
+            // 今回作ったフォルダを消すのは、中止したときと、何も変換していない(ただのコピーの)ときだけ
+            bool discard = false;
+            bool finished = false;
             var copyNotes = new List<string>();
             try
             {
@@ -896,75 +783,45 @@ namespace ImageWebpConverter
                     result.Failures.AddRange(planFailures);
                     return result;
                 }
-                if (!CanRename(folder, result.Failures))
-                {
-                    return result;
-                }
 
-                CopyFolder(folder, work, options.KeepTimestamps, copyNotes, progress, token);
-                var relay = new RelayProgress(progress, work, folder);
-                result = RunInPlace(CopyOptions(options, new List<string> { work }, false), relay, token);
+                CopyFolder(folder, output, options.KeepTimestamps, copyNotes, progress, token);
+                var relay = new RelayProgress(progress, output, folder);
+                result = RunInPlace(CopyOptions(options, new List<string> { output }, false), relay, token);
+                // 失敗は元のパスで出す(理由の中の「残してある場所」は作った側のまま)
                 for (int i = 0; i < result.Failures.Count; i++)
                 {
-                    result.Failures[i] = result.Failures[i].Replace(work, folder);
+                    if (result.Failures[i].StartsWith(output, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Failures[i] = folder + result.Failures[i].Substring(output.Length);
+                    }
                 }
-                // コピーの中の入れ替え失敗は、作業用フォルダごと移るので、やり直しの対象にしない
-                bool innerPending = result.PendingSwaps.Count > 0;
-                result.PendingSwaps.Clear();
-                if (result.Cancelled || (result.Converted == 0 && !innerPending))
-                {
-                    discardWork = true;
-                    return result;
-                }
-
-                swap = new PendingSwap
-                {
-                    Target = folder,
-                    Work = work,
-                    Backup = backup,
-                    IsFolder = true,
-                    Converted = result.Converted,
-                    Images = result.Images,
-                    InputBytes = result.InputBytes,
-                    OutputBytes = result.OutputBytes,
-                };
-                Swap(swap);
-                swapped = true;
+                discard = result.Cancelled || (result.Converted == 0 && !Directory.EnumerateFiles(output, "*.zip.tmp", SearchOption.AllDirectories).Any());
+                finished = true;
             }
             catch (OperationCanceledException)
             {
-                discardWork = true;
+                discard = true;
                 result.Cancelled = true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                if (swap != null)
-                {
-                    swap.Failure = folder + ": " + new SwapFailedException(swap, ex).Message;
-                    result.Failures.Add(swap.Failure);
-                    result.PendingSwaps.Add(swap);
-                }
-                else
-                {
-                    string left = Directory.Exists(work) ? "作りかけは " + work + " に残してあります。" : "";
-                    result.Failures.Add(folder + ": フォルダを変換できませんでした。元のフォルダはそのままです。" + left + "(" + ex.Message + ")");
-                }
+                string left = Directory.Exists(output) ? "作りかけが " + output + " に残っています(もう一度実行する前に消してください)。" : "";
+                result.Failures.Add(folder + ": フォルダを変換できませんでした。" + left + "(" + ex.Message + ")");
             }
             finally
             {
                 // result は途中で差し替わるので、コピー中の注意は最後に足す
                 result.Notes.AddRange(copyNotes);
-                if (!swapped)
+                if (discard || !finished)
                 {
-                    // 入れ替えなかったので、変換したことにはならない
                     result.Converted = 0;
                     result.Images = 0;
                     result.InputBytes = 0;
                     result.OutputBytes = 0;
-                    if (discardWork)
-                    {
-                        DeleteWorkFolder(work, result.Notes);
-                    }
+                }
+                if (discard)
+                {
+                    DeleteWorkFolder(output, result.Notes);
                 }
             }
             return result;
@@ -1011,7 +868,7 @@ namespace ImageWebpConverter
             }
         }
 
-        // このクラスが作った作業用フォルダ(名前.tmp-xxxxxxxx)の後始末
+        // このクラスが今回作ったフォルダの後始末
         private static void DeleteWorkFolder(string work, List<string> notes)
         {
             try
@@ -1023,11 +880,11 @@ namespace ImageWebpConverter
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                notes.Add(work + ": 作業用フォルダが残りました。要らないので消して大丈夫です(" + ex.Message + ")");
+                notes.Add(work + ": 作りかけのフォルダが残りました。要らないので消して大丈夫です(" + ex.Message + ")");
             }
         }
 
-        // 作業用フォルダのパスを、元のフォルダのパスに読み替えて通知する
+        // コピー先のパスを、元のフォルダのパスに読み替えて通知する
         private sealed class RelayProgress : IProgress<ConvertProgress>
         {
             private readonly IProgress<ConvertProgress> _inner;
@@ -1062,7 +919,7 @@ namespace ImageWebpConverter
                         lastReport = Environment.TickCount;
                         progress?.Report(new ConvertProgress { Enumerating = true, Total = count, CurrentPath = path });
                     }
-                }, token, options.Mode);
+                }, token, options.Mode, options.KeepBackup);
             }
             catch (OperationCanceledException)
             {
@@ -1169,7 +1026,7 @@ namespace ImageWebpConverter
                                 (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes, notes);
                             if (outcome == JobOutcome.SkippedExists)
                             {
-                                notes.Add(Path.GetFileName(job.SourcePath) + ": " + Path.GetFileName(GetBackupPath(job.SourcePath)) + " がすでにあるので変換しませんでした(前回の元のzipを消さないため。要らなければ名前を変えるか消してからもう一度)");
+                                notes.Add(Path.GetFileName(job.SourcePath) + ": " + Path.GetFileName(job.OutputPath) + " がすでにあるので変換しませんでした(作り直すなら消してからもう一度)");
                             }
                             if (outcome == JobOutcome.Converted)
                             {
@@ -1182,12 +1039,6 @@ namespace ImageWebpConverter
                             {
                                 skipped++;
                             }
-                        }
-                        catch (SwapFailedException ex)
-                        {
-                            failure = ex.Message;
-                            ex.Swap.Failure = job.SourcePath + ": " + failure;
-                            result.PendingSwaps.Add(ex.Swap);
                         }
                         catch (Exception ex) when (IsExpectedFailure(ex) || ex is InvalidDataException || ex is NotSupportedException)
                         {
