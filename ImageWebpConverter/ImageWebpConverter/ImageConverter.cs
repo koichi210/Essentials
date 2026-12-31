@@ -355,10 +355,29 @@ namespace ImageWebpConverter
             }
         }
 
-        // 元のまま残すか(同じサイズも、変換する意味がないので残す)
-        private static bool ShouldKeepOriginal(ConvertOptions options, byte[] source, byte[] converted)
+        private static bool CanKeepOriginal(ConvertOptions options)
         {
-            return options.KeepOriginalIfNotSmaller && options.Mode == ConvertMode.ToWebp && converted.Length >= source.Length;
+            return options.KeepOriginalIfNotSmaller && options.Mode == ConvertMode.ToWebp;
+        }
+
+        // 元のまま残すか(同じサイズも、変換する意味がないので残す)。sourceSize は、元のまま残したときに占めるサイズ
+        private static bool ShouldKeepOriginal(ConvertOptions options, long sourceSize, byte[] converted)
+        {
+            return CanKeepOriginal(options) && converted.Length >= sourceSize;
+        }
+
+        // zipに圧縮して入れたときのサイズ。JPEGはzipでさらに縮むことがあり、WebPはほとんど縮まないので、
+        // zipの中では圧縮後のサイズで比べないと、WebPにしたほうが大きくなることがある
+        private static long DeflatedLength(byte[] data)
+        {
+            using (var memory = new MemoryStream())
+            {
+                using (var deflate = new DeflateStream(memory, CompressionLevel.Optimal, true))
+                {
+                    deflate.Write(data, 0, data.Length);
+                }
+                return Math.Min(memory.Length, data.Length);
+            }
         }
 
         /// <summary>
@@ -377,7 +396,7 @@ namespace ImageWebpConverter
 
             byte[] source = File.ReadAllBytes(sourcePath);
             byte[] webp = ConvertImageBytes(source, options.Quality, options.Lossless, options.Mode, options.JpegAlwaysLossy);
-            if (ShouldKeepOriginal(options, source, webp))
+            if (ShouldKeepOriginal(options, source.Length, webp))
             {
                 inputBytes = source.Length;
                 outputBytes = source.Length;
@@ -454,6 +473,8 @@ namespace ImageWebpConverter
             public string OutputName { get; set; }
             public byte[] Source { get; set; }
             public byte[] Webp { get; set; }
+            // 元のままzipに入れたときのサイズ(比べないときは使わない)
+            public long SourceZippedSize { get; set; }
             public Exception Error { get; set; }
         }
 
@@ -646,6 +667,10 @@ namespace ImageWebpConverter
                 try
                 {
                     item.Webp = ConvertImageBytes(item.Source, options.Quality, options.Lossless, options.Mode, options.JpegAlwaysLossy);
+                    if (CanKeepOriginal(options))
+                    {
+                        item.SourceZippedSize = DeflatedLength(item.Source);
+                    }
                 }
                 catch (Exception ex) when (ex is MagickException || ex is ConvertFailedException)
                 {
@@ -662,9 +687,10 @@ namespace ImageWebpConverter
                     WriteEntry(output, item.Entry.FullName, item.Entry.LastWriteTime, item.Source, CompressionLevel.Fastest);
                     continue;
                 }
-                if (ShouldKeepOriginal(options, item.Source, item.Webp))
+                if (ShouldKeepOriginal(options, item.SourceZippedSize, item.Webp))
                 {
-                    WriteEntry(output, item.Entry.FullName, item.Entry.LastWriteTime, item.Source, CompressionLevel.Fastest);
+                    // 比べたときと同じ圧縮で入れる
+                    WriteEntry(output, item.Entry.FullName, item.Entry.LastWriteTime, item.Source, CompressionLevel.Optimal);
                     counts.Kept++;
                     counts.InputBytes += item.Source.Length;
                     counts.OutputBytes += item.Source.Length;

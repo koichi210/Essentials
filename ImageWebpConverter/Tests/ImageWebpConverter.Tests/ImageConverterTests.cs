@@ -325,6 +325,25 @@ namespace ImageWebpConverter.Tests
             Assert.IsTrue(result.Notes.Any(n => n.Contains("作りませんでした")));
         }
 
+        [TestMethod]
+        public void KeepSmaller_Zip_ComparesCompressedSize()
+        {
+            // 後ろに 0 を足したJPEGは、そのままのサイズは大きいが、zipに圧縮するとほとんど元に戻る
+            byte[] jpeg = MakeRoughJpeg();
+            Array.Resize(ref jpeg, jpeg.Length + 1024 * 1024);
+            string zip = WriteZip("book.zip", Entry("1.jpg", jpeg));
+            ConvertOptions options = KeepSmallerOptions(zip);
+
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.AreEqual(1, result.KeptOriginals);
+            using (ZipArchive output = ZipFile.OpenRead(Path.Combine(_root, "book_webp.zip")))
+            {
+                Assert.AreEqual("1.jpg", output.Entries[0].FullName);
+                Assert.IsTrue(output.Entries[0].CompressedLength < 100 * 1024, "圧縮して入れるはず");
+            }
+        }
+
         private static int IndexOf(byte[] data, byte[] pattern)
         {
             for (int i = 0; i <= data.Length - pattern.Length; i++)
