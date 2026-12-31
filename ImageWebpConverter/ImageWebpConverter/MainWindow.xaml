@@ -95,6 +95,47 @@
         <GroupBox Header="ログ" Margin="8,0,8,8">
             <stc:ListBoxEx x:Name="LogList" BorderThickness="0" VirtualizingPanel.IsVirtualizing="True"
                      SelectionMode="Extended" KeyDown="LogList_KeyDown">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Text}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <!-- 警告はオレンジ、失敗は赤。暗い背景では明るめの色にする -->
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Level}" Value="Warning" />
+                                                <Condition Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Foreground" Value="#B85000" />
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Level}" Value="Warning" />
+                                                <Condition Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Foreground" Value="#FFA940" />
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Level}" Value="Error" />
+                                                <Condition Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Foreground" Value="#C50F1F" />
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Level}" Value="Error" />
+                                                <Condition Binding="{Binding IsDark, Source={x:Static stc:WpfDarkTheme.State}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Foreground" Value="#FF6B6B" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
                 <ListBox.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="選んだ行をコピー" InputGestureText="Ctrl+C" Click="CopyLogMenu_Click" />

@@ -12,6 +12,31 @@ using StandardTemplate.Wpf;
 
 namespace ImageWebpConverter
 {
+    public enum LogLevel
+    {
+        Normal,
+        Warning,
+        Error,
+    }
+
+    // ログの1行。同じ文章の行があっても別々に選べるように、文字列のままにしない
+    public sealed class LogLine
+    {
+        public LogLine(string text, LogLevel level)
+        {
+            Text = text;
+            Level = level;
+        }
+
+        public string Text { get; }
+        public LogLevel Level { get; }
+
+        public override string ToString()
+        {
+            return Text;
+        }
+    }
+
     public partial class MainWindow : Window
     {
         private static readonly int[] _parallelChoices = { 1, 2, 4, 8, 16 };
@@ -309,11 +334,11 @@ namespace ImageWebpConverter
 
             foreach (string note in result.Notes)
             {
-                AddLog("  注意: " + note);
+                AddLog("  注意: " + note, LogLevel.Warning);
             }
             foreach (string failure in result.Failures)
             {
-                AddLog("  失敗: " + failure);
+                AddLog("  失敗: " + failure, LogLevel.Error);
             }
             string summary = string.Format("{0}: 対象 {1:N0} 件 / 変換 {2:N0} 件(画像 {3:N0} 枚) / スキップ(変換済み・画像なし) {4:N0} 件 / 失敗・注意 {5:N0} 件",
                 result.Cancelled ? "中止" : "完了", result.Total, result.Converted, result.Images, result.Skipped, result.Failures.Count);
@@ -322,7 +347,7 @@ namespace ImageWebpConverter
                 summary += string.Format(" / 画像サイズ {0} → {1}({2:P0})", FormatSize(result.InputBytes), FormatSize(result.OutputBytes),
                     (double)result.OutputBytes / result.InputBytes);
             }
-            AddLog(string.Format("{0:HH:mm:ss} {1}", DateTime.Now, summary));
+            AddLog(string.Format("{0:HH:mm:ss} {1}", DateTime.Now, summary), result.Failures.Count > 0 ? LogLevel.Error : LogLevel.Normal);
             StatusText.Text = summary;
 
             // 閉じる途中なので、結果のダイアログは出さない
@@ -365,7 +390,8 @@ namespace ImageWebpConverter
                 {
                     string error = null;
                     bool done = await Task.Run(() => ImageConverter.RetrySwap(result, swap, out error));
-                    AddLog(done ? "  再試行できた: " + swap.Target : "  再試行も失敗: " + swap.Target + ": " + error);
+                    AddLog(done ? "  再試行できた: " + swap.Target : "  再試行も失敗: " + swap.Target + ": " + error,
+                        done ? LogLevel.Normal : LogLevel.Error);
                 }
                 _isConverting = false;
                 UpdateControlState();
@@ -560,8 +586,9 @@ namespace ImageWebpConverter
         // *******************************************************************************
         // ログ
 
-        private void AddLog(string line)
+        private void AddLog(string text, LogLevel level = LogLevel.Normal)
         {
+            var line = new LogLine(text, level);
             LogList.Items.Add(line);
             LogList.ScrollIntoView(line);
         }
@@ -583,7 +610,8 @@ namespace ImageWebpConverter
         private void CopySelectedLog()
         {
             // 選んだ順ではなく画面の並び順でコピーする
-            List<string> lines = LogList.Items.Cast<string>().Where(item => LogList.SelectedItems.Contains(item)).ToList();
+            List<string> lines = LogList.Items.Cast<LogLine>().Where(item => LogList.SelectedItems.Contains(item))
+                .Select(item => item.Text).ToList();
             if (lines.Count > 0)
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, lines));

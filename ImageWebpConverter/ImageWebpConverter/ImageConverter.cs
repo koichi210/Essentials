@@ -466,7 +466,8 @@ namespace ImageWebpConverter
         /// 変換できなかった画像と、名前が重なって変換しなかった画像は、元のままの形で新しい zip に入れて warnings に理由を積む
         /// </summary>
         public static JobOutcome ConvertZipFile(string sourcePath, ConvertOptions options, List<string> warnings,
-            Action<int, int> onEntryDone, CancellationToken token, out int images, out long inputBytes, out long outputBytes)
+            Action<int, int> onEntryDone, CancellationToken token, out int images, out long inputBytes, out long outputBytes,
+            List<string> notes = null)
         {
             images = 0;
             inputBytes = 0;
@@ -534,7 +535,7 @@ namespace ImageWebpConverter
                     writeNewZip(tempZip);
                     if (options.KeepTimestamps)
                     {
-                        CopyTimestamps(sourcePath, tempZip, warnings);
+                        CopyTimestamps(sourcePath, tempZip, notes);
                     }
                 }
                 catch
@@ -1165,7 +1166,7 @@ namespace ImageWebpConverter
                             long outBytes;
                             ConvertJob current = job;
                             JobOutcome outcome = ConvertZipFile(job.SourcePath, options, warnings,
-                                (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes);
+                                (subDone, subTotal) => report(current, subDone, subTotal, false), token, out zipImages, out inBytes, out outBytes, notes);
                             if (outcome == JobOutcome.SkippedExists)
                             {
                                 notes.Add(Path.GetFileName(job.SourcePath) + ": " + Path.GetFileName(GetBackupPath(job.SourcePath)) + " がすでにあるので変換しませんでした(前回の元のzipを消さないため。要らなければ名前を変えるか消してからもう一度)");
