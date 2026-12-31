@@ -74,6 +74,10 @@ namespace FFEdit
                 }));
             StandardTemplate.Wpf.WpfDarkTheme.AttachSystemMenu(this);
 
+            // 対象フォルダへのドロップは、そのままリストアップする。
+            // PathDroppedは入力欄にパスが入る前に呼ばれるので、後回しにして実行する(ドロップ元を待たせないためでもある)
+            comboBox_TargetDir.PathDropped += (sender, e) => Dispatcher.BeginInvoke(new Action(UpdateListBox));
+
             _isUiReady = true;
         }
 

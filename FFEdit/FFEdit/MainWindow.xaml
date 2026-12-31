@@ -25,7 +25,7 @@
             </Grid.ColumnDefinitions>
             <Label Grid.Column="0" Content="対象フォルダ" Padding="0" VerticalAlignment="Center" Margin="0,0,6,0" />
             <stc:ComboBoxEx Grid.Column="1" x:Name="comboBox_TargetDir" VerticalAlignment="Center"
-                            ToolTip="処理対象のフォルダ。Enterキーで一覧を更新(リストアップ)、Ctrl+Enterでこのフォルダをエクスプローラーで開く"
+                            ToolTip="処理対象のフォルダ。フォルダをドロップするかEnterキーで一覧を更新(リストアップ)、Ctrl+Enterでこのフォルダをエクスプローラーで開く"
                             PreviewKeyDown="comboBox_TargetDir_PreviewKeyDown" />
             <Button Grid.Column="2" x:Name="button_Listup" Content="リストアップ" Width="75" Height="23" Margin="8,0,0,0"
                     Click="button_Listup_Click" />
