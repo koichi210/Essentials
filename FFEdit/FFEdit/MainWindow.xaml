@@ -78,11 +78,11 @@
                         <RadioButton x:Name="radioButton_ChangeAddDirName" GroupName="ChangeName" Content="フォルダ名をファイル名に追加"
                                      ToolTip="対象フォルダからの相対パスの「\」を「_」に置き換えた名前にする(例: sub\a.txt → sub_a.txt)。置き場所は変わらない"
                                      Margin="0,9,0,0" Checked="UpdateNameChangeControl" />
-                        <RadioButton x:Name="radioButton_ChangeDelNum" GroupName="ChangeName" Content="指定文字数だけ削除"
-                                     ToolTip="名前の先頭から、または拡張子の手前から、指定した文字数を削除する"
-                                     Margin="0,4,0,0" Checked="UpdateNameChangeControl" />
                         <RadioButton x:Name="radioButton_ChangeExt" GroupName="ChangeName" Content="拡張子変更"
                                      ToolTip="拡張子を指定した文字に変える。「.」は付けずに入力する"
+                                     Margin="0,4,0,0" Checked="UpdateNameChangeControl" />
+                        <RadioButton x:Name="radioButton_ChangeDelNum" GroupName="ChangeName" Content="指定文字数だけ削除"
+                                     ToolTip="名前の先頭から、または拡張子の手前から、指定した文字数を削除する"
                                      Margin="0,4,0,0" Checked="UpdateNameChangeControl" />
                         <RadioButton x:Name="radioButton_ChangeDelete" GroupName="ChangeName" Content="指定文字の削除"
                                      ToolTip="指定した文字列を名前から全て取り除く。拡張子部分も対象になる"
