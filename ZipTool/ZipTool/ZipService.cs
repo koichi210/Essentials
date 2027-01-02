@@ -91,7 +91,7 @@ namespace ZipTool
                 {
                     TryDelete(job.Key);
                     result.Failed++;
-                    Log("失敗: " + job.Key + " … " + ex.Message);
+                    Log("失敗: " + job.Key + " … " + FailureText.Describe(ex));
                 }
                 JobProgress(result.Succeeded, jobs.Count);
             }
@@ -131,7 +131,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Log("読めないフォルダを飛ばしました: " + dir + " … " + ex.Message);
+                Log("読めないフォルダを飛ばしました: " + dir + " … " + FailureText.Describe(ex));
                 return;
             }
 
@@ -186,7 +186,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Log("入れられなかったファイルを飛ばしました: " + path + " … " + ex.Message);
+                Log("入れられなかったファイルを飛ばしました: " + path + " … " + FailureText.Describe(ex));
             }
 
             _done++;
@@ -266,7 +266,7 @@ namespace ZipTool
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is SharpCompress.Common.SharpCompressException)
                 {
                     result.Failed++;
-                    Log("失敗: " + zip + " … " + ex.Message);
+                    Log("失敗: " + zip + " … " + FailureText.Describe(ex));
                 }
                 JobProgress(result.Succeeded, zips.Count);
             }

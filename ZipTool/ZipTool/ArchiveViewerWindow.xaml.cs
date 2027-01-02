@@ -97,7 +97,7 @@ namespace ZipTool
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException
                 || ex is NotSupportedException || ex is SharpCompress.Common.SharpCompressException)
             {
-                MessageBox.Show(this, "開けませんでした。\n" + ex.Message, "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "開けませんでした。\n" + FailureText.Describe(ex), "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
                 Close();
                 return;
             }
@@ -443,7 +443,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (IsExpected(ex))
             {
-                MessageBox.Show(this, "開けませんでした。\n" + ex.Message, "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "開けませんでした。\n" + FailureText.Describe(ex), "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -481,7 +481,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (IsExpected(ex))
             {
-                MessageBox.Show(this, "取り出せませんでした。\n" + ex.Message, "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "取り出せませんでした。\n" + FailureText.Describe(ex), "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -591,7 +591,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (IsExpected(ex))
             {
-                MessageBox.Show(this, "取り出せませんでした。\n" + ex.Message, "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "取り出せませんでした。\n" + FailureText.Describe(ex), "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -683,7 +683,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (IsExpected(ex) || ex is InvalidOperationException)
             {
-                MessageBox.Show(this, "変更できませんでした(zipは元のままです)。\n" + ex.Message, "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "変更できませんでした(zipは元のままです)。\n" + FailureText.Describe(ex), "ZipTool", MessageBoxButton.OK, MessageBoxImage.Warning);
                 LoadArchive(showDir);
             }
         }
@@ -728,7 +728,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                StatusText.Text = "サムネ表示の設定を保存できませんでした: " + ex.Message;
+                StatusText.Text = "サムネ表示の設定を保存できませんでした: " + FailureText.Describe(ex);
             }
             UpdatePreview();
         }

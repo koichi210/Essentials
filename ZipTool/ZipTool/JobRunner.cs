@@ -52,7 +52,15 @@ namespace ZipTool
             ZipResult result;
             try
             {
-                result = await Task.Run(() => work(service, token));
+                try
+                {
+                    result = await Task.Run(() => work(service, token));
+                }
+                finally
+                {
+                    // 後回しにした途中の表示を全部済ませてから結果を書く(残っていると「(失敗 1)」が途中の表示で上書きされる)
+                    await dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -61,7 +69,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
             {
-                appendLog("失敗: " + ex.Message);
+                appendLog("失敗: " + FailureText.Describe(ex));
                 result = new ZipResult { Failed = 1 };
             }
 

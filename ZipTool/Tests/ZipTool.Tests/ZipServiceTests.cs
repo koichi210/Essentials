@@ -236,6 +236,27 @@ namespace ZipTool.Tests
         }
 
         [TestMethod]
+        public void 失敗の理由は日本語で出す()
+        {
+            string broken = Path.Combine(_root, "broken.zip");
+            File.WriteAllText(broken, "zipではない");
+            string locked = Path.Combine(_root, "locked.zip");
+            File.WriteAllText(locked, "x");
+            var logs = new System.Collections.Generic.List<string>();
+            _service.Log = logs.Add;
+
+            using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                _service.Extract(new[] { broken, locked, Path.Combine(_root, "none.zip") }, true, Path.Combine(_root, "dest"), CancellationToken.None);
+            }
+
+            Assert.AreEqual(3, logs.Count);
+            StringAssert.EndsWith(logs[0], "壊れているか、zip・rar ではないため読めません");
+            StringAssert.EndsWith(logs[1], "ほかのアプリが使っているため、読み書きできません");
+            StringAssert.EndsWith(logs[2], "ファイルかフォルダが見つかりません");
+        }
+
+        [TestMethod]
         public void 中止すると途中のzipを残さない()
         {
             string folder = MakeFolder("C");

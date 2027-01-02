@@ -61,7 +61,7 @@ namespace ZipTool
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
             {
                 ContextMenuCheck.IsChecked = false;
-                ShowStatus("右クリックメニューの状態を確認できませんでした: " + ex.Message);
+                ShowStatus("右クリックメニューの状態を確認できませんでした: " + FailureText.Describe(ex));
             }
 
             CompressButton.IsDefault = _verb == "compress";
@@ -116,7 +116,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                ShowStatus("設定を保存できませんでした: " + ex.Message);
+                ShowStatus("設定を保存できませんでした: " + FailureText.Describe(ex));
             }
         }
 
@@ -279,7 +279,7 @@ namespace ZipTool
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is IOException)
             {
-                ShowStatus("右クリックメニューを変更できませんでした: " + ex.Message);
+                ShowStatus("右クリックメニューを変更できませんでした: " + FailureText.Describe(ex));
             }
         }
 
