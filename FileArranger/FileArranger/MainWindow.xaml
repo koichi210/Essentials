@@ -9,6 +9,12 @@
         <Style TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
             <Setter Property="Padding" Value="2,0,2,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <!-- ダークモードの標準のLabelは、使えない時も文字色が変わらないので、ここで薄くする -->
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="HeaderText" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="Bold" />
@@ -385,88 +391,100 @@
             <!-- ===================== PartitionFile ===================== -->
             <TabItem Header="PartitionFile" x:Name="tab_PartitionFile">
                 <Grid Margin="12,8,12,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="98" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="46" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Grid.ColumnSpan="5" Text="ファイル振り分け" Style="{StaticResource HeaderText}" />
 
-                    <Label Grid.Row="1" Grid.Column="0" Content="ファイル格納元：" />
-                    <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="pf_textBox_TargetFile" stc:Placeholder.Text="例: C:\Work"
-                                   KeyDown="PathInput_KeyDown" />
-                    <Label Grid.Row="1" Grid.Column="2" Content="区切り文字：" Margin="8,0,0,0" HorizontalAlignment="Right" />
-                    <stc:TextBoxEx Grid.Row="1" Grid.Column="3" x:Name="pf_textBox_TargetSeparator" stc:Placeholder.Text="例: _" />
-                    <Button Grid.Row="1" Grid.Column="4" x:Name="pf_button_Listup_Target" Content="リストアップ" Margin="6,0,0,0"
-                            Click="pf_button_Listup_Target_Click" />
+                    <!-- 左にフォルダの入力欄、右に「オプション」の枠を並べる。どちらも1行26の高さで、横のラインを揃える -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                    <Label Grid.Row="2" Grid.Column="0" x:Name="pf_label_ReferenceFile" Content="ファイル格納先："
-                           MouseDoubleClick="pf_label_ReferenceFile_DoubleClick"
-                           ToolTip="ダブルクリックで右の欄の直接編集を切り替える" />
-                    <stc:TextBoxEx Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" x:Name="pf_textBox_ReferenceFile" IsReadOnly="True"
-                                   KeyDown="PathInput_KeyDown"
-                                   ToolTip="振り分け先のフォルダが並んでいる親フォルダ(Commonのリファレンスフォルダと連動)。左のラベルをダブルクリックすると直接編集できる。Enterでフォルダを開く" />
-                    <Button Grid.Row="2" Grid.Column="4" x:Name="pf_button_Listup_Reference" Content="リストアップ" Margin="6,0,0,0"
-                            Click="cmn_button_Listup_Click"
-                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの振り分け先の候補を更新する" />
+                        <Grid Grid.Column="0" VerticalAlignment="Top">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="98" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="22" />
+                                <RowDefinition Height="26" />
+                                <RowDefinition Height="26" />
+                                <RowDefinition Height="26" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="ファイル振り分け" Style="{StaticResource HeaderText}" />
 
-                    <Label Grid.Row="3" Grid.Column="0" Content="フォルダ格納先：" />
-                    <stc:TextBoxEx Grid.Row="3" Grid.Column="1" x:Name="pf_textBox_MoveDestDirName"
-                                   KeyUp="pf_textBox_MoveDestDirName_KeyUp"
-                                   ToolTip="キー入力すると、選択中の全行の移動後名称をこの値にする。Ctrl+Enterでファイル移動" />
-                    <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <CheckBox x:Name="pf_checkBox_ManualSearchNumber" Content="番号を手動検索"
-                                  IsChecked="False" Margin="8,0,0,0" VerticalAlignment="Center"
-                                  Checked="pf_checkBox_ManualSearchNumber_Changed" Unchecked="pf_checkBox_ManualSearchNumber_Changed"
-                                  ToolTip="オフの時は、振り分け先のフォルダ名の後方にある数字の塊を自動で番号にする。オンの時は「後方」「検索長」で指定する" />
-                        <Label Content="後方：" Margin="8,0,0,0" />
-                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLine" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" IsEnabled="False" stc:Placeholder.Text="例: 3" Width="46"
-                                       KeyDown="pf_PartitionInput_KeyDown"
-                                       ToolTip="振り分け先のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
-                        <Label Content="検索長：" Margin="8,0,0,0" />
-                        <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLength" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" IsEnabled="False" stc:Placeholder.Text="例: 2" Width="46"
-                                       KeyDown="pf_PartitionInput_KeyDown"
-                                       ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
-                    </StackPanel>
+                            <Label Grid.Row="1" Grid.Column="0" Content="ファイル格納元：" />
+                            <stc:TextBoxEx Grid.Row="1" Grid.Column="1" x:Name="pf_textBox_TargetFile" stc:Placeholder.Text="例: C:\Work"
+                                           KeyDown="PathInput_KeyDown" />
+                            <Button Grid.Row="1" Grid.Column="2" Margin="6,0,0,0" x:Name="pf_button_Listup_Target" Content="リストアップ"
+                                    Click="pf_button_Listup_Target_Click" />
 
-                    <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="4" Orientation="Horizontal" VerticalAlignment="Center">
-                        <CheckBox x:Name="pf_checkBox_CreateNewDir" Content="フォルダを新規作成"
-                                  VerticalAlignment="Center"
-                                  Checked="pf_checkBox_CreateNewDir_CheckedChanged" Unchecked="pf_checkBox_CreateNewDir_CheckedChanged"
-                                  ToolTip="オンの時、候補に一致するフォルダが無いファイルには、ファイル名(区切り文字より前)+新規追加Suffixを元にした新しいフォルダ名を移動後名称に入れる。切り替えると一覧を読み直す" />
-                        <CheckBox x:Name="pf_checkBox_KeepFolderName" Content="既存フォルダの番号を自動で増やさない" Margin="16,0,0,0"
-                                  VerticalAlignment="Center"
-                                  Checked="pf_checkBox_KeepFolderName_CheckedChanged" Unchecked="pf_checkBox_KeepFolderName_CheckedChanged"
-                                  ToolTip="オンの時、移動前名称(候補に一致した既存フォルダ)がある行は、番号を付け替えずにそのフォルダ名のまま移動後名称にする(フォルダをリネームしない)。移動前名称が無い行(新規作成)は番号付きの名前にする。「フォルダ格納先」に手で入力した名前は、オンでもそのまま使う(フォルダもその名前にリネームする)" />
-                    </StackPanel>
+                            <Label Grid.Row="2" Grid.Column="0" x:Name="pf_label_ReferenceFile" Content="ファイル格納先："
+                                   MouseDoubleClick="pf_label_ReferenceFile_DoubleClick"
+                                   ToolTip="ダブルクリックで右の欄の直接編集を切り替える" />
+                            <stc:TextBoxEx Grid.Row="2" Grid.Column="1" x:Name="pf_textBox_ReferenceFile" IsReadOnly="True"
+                                           KeyDown="PathInput_KeyDown"
+                                           ToolTip="振り分け先のフォルダが並んでいる親フォルダ(Commonのリファレンスフォルダと連動)。左のラベルをダブルクリックすると直接編集できる。Enterでフォルダを開く" />
+                            <Button Grid.Row="2" Grid.Column="2" Margin="6,0,0,0" x:Name="pf_button_Listup_Reference" Content="リストアップ"
+                                    Click="cmn_button_Listup_Click"
+                                    ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの振り分け先の候補を更新する" />
 
-                    <!-- 入力欄の右端は、上の「フォルダ格納先」の右端に揃える -->
-                    <DockPanel Grid.Row="5" Grid.Column="1">
-                        <CheckBox DockPanel.Dock="Left" x:Name="pf_checkBox_TrimDestName" Content="指定文字以降を削除" VerticalAlignment="Center"
-                                  Checked="pf_checkBox_TrimDestName_CheckedChanged" Unchecked="pf_checkBox_TrimDestName_CheckedChanged"
-                                  ToolTip="オンの時、自動で入る移動後名称を後ろから見て、最初に見つかった「指定文字」から後ろを全部消す(例: 指定文字が「げ」なら「ほげのほげぞうです」→「ほげのほ」)。指定文字が無い名前や、消すと空になる名前はそのまま。「フォルダ格納先」に手で入力した名前は削らない" />
-                        <Label DockPanel.Dock="Left" Content="指定文字：" Margin="16,0,0,0"
-                               IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_TrimDestName}" />
-                        <stc:TextBoxEx x:Name="pf_textBox_TrimDestWord" stc:Placeholder.Text="例: 第"
-                                       IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_TrimDestName}"
-                                       TextChanged="pf_textBox_TrimDestWord_TextChanged"
-                                       KeyDown="pf_PartitionInput_KeyDown"
-                                       ToolTip="この文字(2文字以上でもよい)と、その後ろを全部消す。Ctrl+Enterでファイル移動" />
-                    </DockPanel>
+                            <Label Grid.Row="3" Grid.Column="0" Content="フォルダ名：" />
+                            <stc:TextBoxEx Grid.Row="3" Grid.Column="1" x:Name="pf_textBox_MoveDestDirName"
+                                           KeyUp="pf_textBox_MoveDestDirName_KeyUp"
+                                           ToolTip="ファイルを入れるフォルダの名前。ファイルを選ぶと自動で入る。キー入力すると、選択中の全行の移動後名称をこの値にする。Ctrl+Enterでファイル移動" />
+                        </Grid>
 
-                    <stc:ListViewEx Grid.Row="6" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"
+                        <!-- 上の余白は、枠の中の1行目を左の1行目と揃えるため -->
+                        <GroupBox Grid.Column="2" Header="オプション" Padding="6,0,6,0" Margin="0,5,0,0" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel Height="26">
+                                    <Label DockPanel.Dock="Left" Content="区切り文字：" />
+                                    <stc:TextBoxEx DockPanel.Dock="Left" x:Name="pf_textBox_TargetSeparator" stc:Placeholder.Text="例: _" Width="46"
+                                                   ToolTip="ファイル名の、最後の区切り文字より前を作品名として扱う。作品名が合うフォルダを探したり、新しいフォルダの名前にしたりする" />
+                                    <CheckBox DockPanel.Dock="Left" x:Name="pf_checkBox_TrimDestName" Content="指定文字以降を削除" Margin="16,0,6,0" VerticalAlignment="Center"
+                                              Checked="pf_PartitionOption_Changed" Unchecked="pf_PartitionOption_Changed"
+                                              ToolTip="オンの時、自動で入るフォルダ名を後ろから見て、最初に見つかった指定文字(右の欄)より後ろを全部消す。指定文字は残る(例: 指定文字が「げ」なら「ほげのほげぞうです」→「ほげのほげ」)。指定文字が無い名前はそのまま。「フォルダ名」に手で入力した名前は削らない" />
+                                    <stc:TextBoxEx x:Name="pf_textBox_TrimDestWord" stc:Placeholder.Text="例: 第"
+                                                   IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_TrimDestName}"
+                                                   TextChanged="pf_textBox_TrimDestWord_TextChanged"
+                                                   KeyDown="pf_PartitionInput_KeyDown"
+                                                   ToolTip="この文字(2文字以上でもよい)を残して、その後ろを全部消す。Ctrl+Enterでファイル移動" />
+                                </DockPanel>
+                                <DockPanel Height="26">
+                                    <CheckBox x:Name="pf_checkBox_IncrementNumber" Content="既存フォルダの番号を自動で増やす" Margin="2,0,0,0" VerticalAlignment="Center"
+                                              IsChecked="True"
+                                              Checked="pf_PartitionOption_Changed" Unchecked="pf_PartitionOption_Changed"
+                                              ToolTip="オンの時、候補に一致した既存フォルダの番号を、入れるファイルの数だけ増やした名前にリネームする。オフの時は、既存フォルダの名前をそのまま使う(リネームしない)。新しく作るフォルダは、どちらでも番号付きの名前にする。「フォルダ名」に手で入力した名前は、そのまま使う(フォルダもその名前にリネームする)" />
+                                </DockPanel>
+                                <!-- 番号の探し方は、番号を増やす時だけ使える -->
+                                <StackPanel Orientation="Horizontal" Height="26" Margin="20,0,0,0"
+                                            IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_IncrementNumber}">
+                                    <CheckBox x:Name="pf_checkBox_ManualSearchNumber" Content="番号を手動検索" VerticalAlignment="Center"
+                                              Checked="pf_PartitionOption_Changed" Unchecked="pf_PartitionOption_Changed"
+                                              ToolTip="オフの時は、振り分け先のフォルダ名の後方にある数字の塊を自動で番号にする。オンの時は「後方」「検索長」で指定する" />
+                                    <Label Content="後方：" Margin="16,0,0,0" IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_ManualSearchNumber}" />
+                                    <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLine" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 3" Width="46"
+                                                   IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_ManualSearchNumber}"
+                                                   KeyDown="pf_PartitionInput_KeyDown"
+                                                   ToolTip="振り分け先のフォルダ名から番号を探し始める位置を、名前の末尾から数えた文字数で指定する。空欄なら先頭から。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
+                                    <Label Content="検索長：" Margin="8,0,0,0" IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_ManualSearchNumber}" />
+                                    <stc:TextBoxEx x:Name="pf_textBox_SearchTitleLength" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 2" Width="46"
+                                                   IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_ManualSearchNumber}"
+                                                   KeyDown="pf_PartitionInput_KeyDown"
+                                                   ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                    </Grid>
+
+                    <stc:ListViewEx Grid.Row="1" x:Name="pf_listView_Target" Margin="0,4,0,4"
                               SelectionMode="Extended"
                               SelectionChanged="pf_listView_Target_SelectedIndexChanged"
                               KeyDown="pf_listView_Target_KeyDown"
@@ -486,7 +504,7 @@
                         </ListView.View>
                     </stc:ListViewEx>
 
-                    <Grid Grid.Row="7" Grid.ColumnSpan="5">
+                    <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

@@ -129,24 +129,24 @@ namespace FileArranger
         }
 
         /// <summary>
-        /// 名前を後ろから探し、最初に見つかったwordから後ろを(wordも含めて)取り除く。
+        /// 名前を後ろから探し、最初に見つかったwordより後ろを取り除く(wordは残す)。
         /// wordが空・見つからない・取り除くと空になる場合は、名前をそのまま返す。
         /// Windowsのフォルダ名は末尾に半角スペースと「.」を付けられないので、取り除いた後の末尾に残ったものも消す
         /// </summary>
-        public static String RemoveFromLastWord(String name, String word)
+        public static String RemoveAfterLastWord(String name, String word)
         {
             int idx = String.IsNullOrEmpty(word) ? -1 : name.LastIndexOf(word, StringComparison.Ordinal);
             if (idx < 0)
             {
                 return name;
             }
-            String trimmed = name.Substring(0, idx).TrimEnd(' ', '.');
+            String trimmed = name.Substring(0, idx + word.Length).TrimEnd(' ', '.');
             return trimmed.Length == 0 ? name : trimmed;
         }
 
         /// <summary>
         /// フォルダ振り分け(PartitionFile)の[移動後名称]を決める。
-        /// 「既存フォルダの番号を自動で増やさない」(keepFolderName)がオンで[移動前名称](既存の振り分け先フォルダ名)があれば、その名前のまま使う。
+        /// 「既存フォルダの番号を自動で増やす」がオフ(keepFolderName=true)で[移動前名称](既存の振り分け先フォルダ名)があれば、その名前のまま使う。
         /// オフの場合や、[移動前名称]が無い(新しく作るフォルダの)場合は、番号を付け替えた名前(numberedName)を使う。
         /// </summary>
         public static String GetPartitionDestName(String srcFolderName, String numberedName, Boolean keepFolderName)

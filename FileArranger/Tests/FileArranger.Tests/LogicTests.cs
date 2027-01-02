@@ -83,29 +83,30 @@ namespace FileArranger.Tests
         }
 
         // ------------------------------------------------------------------
-        // RemoveFromLastWord
+        // RemoveAfterLastWord
         // ------------------------------------------------------------------
 
         [TestMethod]
-        public void RemoveFromLastWord_後ろから探して最初に見つかった文字から後ろを消す()
+        public void RemoveAfterLastWord_後ろから探して最初に見つかった文字を残して後ろを消す()
         {
-            Assert.AreEqual("ほげのほ", Logic.RemoveFromLastWord("ほげのほげぞうです", "げ"));
-            Assert.AreEqual("ほげの", Logic.RemoveFromLastWord("ほげのほげぞうです", "ほげ"));
+            Assert.AreEqual("ほげのほげ", Logic.RemoveAfterLastWord("ほげのほげぞうです", "げ"));
+            Assert.AreEqual("ほげのほげ", Logic.RemoveAfterLastWord("ほげのほげぞうです", "ほげ"));
         }
 
         [TestMethod]
-        public void RemoveFromLastWord_指定文字が空か見つからないか消すと空になるならそのまま()
+        public void RemoveAfterLastWord_指定文字が空か見つからないか後ろに何も無いならそのまま()
         {
-            Assert.AreEqual("ほげ", Logic.RemoveFromLastWord("ほげ", ""));
-            Assert.AreEqual("ほげ", Logic.RemoveFromLastWord("ほげ", "ぞ"));
-            Assert.AreEqual("ほげ", Logic.RemoveFromLastWord("ほげ", "ほ"));
+            Assert.AreEqual("ほげ", Logic.RemoveAfterLastWord("ほげ", ""));
+            Assert.AreEqual("ほげ", Logic.RemoveAfterLastWord("ほげ", "ぞ"));
+            Assert.AreEqual("ほげ", Logic.RemoveAfterLastWord("ほげ", "げ"));
         }
 
         [TestMethod]
-        public void RemoveFromLastWord_フォルダ名の末尾に付けられない空白とピリオドは残さない()
+        public void RemoveAfterLastWord_フォルダ名の末尾に付けられない空白とピリオドは残さない()
         {
-            Assert.AreEqual("作品A", Logic.RemoveFromLastWord("作品A 第05巻", "第"));
-            Assert.AreEqual("作品A", Logic.RemoveFromLastWord("作品A. 第05巻", "第"));
+            Assert.AreEqual("作品A", Logic.RemoveAfterLastWord("作品A 第05巻", " "));
+            Assert.AreEqual("作品A", Logic.RemoveAfterLastWord("作品A.第05巻", "."));
+            Assert.AreEqual(".05", Logic.RemoveAfterLastWord(".05", "."));
         }
 
         // ------------------------------------------------------------------
@@ -138,7 +139,7 @@ namespace FileArranger.Tests
         // ------------------------------------------------------------------
 
         [TestMethod]
-        public void GetPartitionDestName_既存フォルダの番号を自動で増やさないがオンなら移動前名称のまま()
+        public void GetPartitionDestName_番号を自動で増やすがオフなら移動前名称のまま()
         {
             Assert.AreEqual("Folder05", Logic.GetPartitionDestName("Folder05", "Folder06", true));
         }

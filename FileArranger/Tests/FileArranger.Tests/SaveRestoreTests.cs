@@ -137,8 +137,7 @@ namespace FileArranger.Tests
                 writer.pf_textBox_TargetSeparator.Text = "-";
                 writer.pf_textBox_SearchTitleLine.Text = "1";
                 writer.pf_textBox_SearchTitleLength.Text = "2";
-                writer.pf_checkBox_CreateNewDir.IsChecked = true;
-                writer.pf_checkBox_KeepFolderName.IsChecked = true;
+                writer.pf_checkBox_IncrementNumber.IsChecked = false;
                 writer.pf_checkBox_TrimDestName.IsChecked = true;
                 writer.pf_textBox_TrimDestWord.Text = "第";
 
@@ -153,8 +152,7 @@ namespace FileArranger.Tests
                 Assert.AreEqual("-", reader.pf_textBox_TargetSeparator.Text);
                 Assert.AreEqual("1", reader.pf_textBox_SearchTitleLine.Text);
                 Assert.AreEqual("2", reader.pf_textBox_SearchTitleLength.Text);
-                Assert.AreEqual(true, reader.pf_checkBox_CreateNewDir.IsChecked);
-                Assert.AreEqual(true, reader.pf_checkBox_KeepFolderName.IsChecked);
+                Assert.AreEqual(false, reader.pf_checkBox_IncrementNumber.IsChecked);
                 Assert.AreEqual(true, reader.pf_checkBox_TrimDestName.IsChecked);
                 Assert.AreEqual("第", reader.pf_textBox_TrimDestWord.Text);
             });
@@ -270,6 +268,22 @@ namespace FileArranger.Tests
                 MainWindow reader = NewWindow();
                 Assert.IsTrue(reader.LoadProfile(path));
                 CollectionAssert.AreEqual(new[] { @"D:\ref\a", @"D:\ref\b" }, reader.ReferenceCandidateFolders);
+            });
+        }
+
+        [TestMethod]
+        public void 以前の番号を増やさないは反転して番号を増やすとして読む()
+        {
+            StaRunner.Run(() =>
+            {
+                foreach (bool keep in new[] { true, false })
+                {
+                    string path = PathFor("keep_" + keep);
+                    File.WriteAllText(path, "{ \"Values\": { \"PartitionFile|pf_checkBox_KeepFolderName\": \"" + keep + "\" }, \"Lists\": {}, \"CheckedStates\": {}, \"Grids\": {} }", new UTF8Encoding(false));
+                    MainWindow window = NewWindow();
+                    Assert.IsTrue(window.LoadProfile(path));
+                    Assert.AreEqual(!keep, window.pf_checkBox_IncrementNumber.IsChecked);
+                }
             });
         }
 
@@ -433,7 +447,7 @@ namespace FileArranger.Tests
                 Assert.AreEqual("_01", window.cmn_textBox_AddListSuffix.Text);
                 Assert.AreEqual(@"D:\src", window.md_textBox_SourceDir.Text);
                 Assert.AreEqual(true, window.rd_checkBox_FileOpen.IsChecked);
-                Assert.AreEqual(true, window.pf_checkBox_CreateNewDir.IsChecked);
+                Assert.AreEqual(true, window.pf_checkBox_IncrementNumber.IsChecked);
 
                 // コンボは履歴(Lists)と入力値(Values)の両方
                 CollectionAssert.AreEqual(new object[] { @"D:\dst1", @"D:\dst2" }, window.md_comboBox_TargetDir.Items.Cast<object>().ToList());

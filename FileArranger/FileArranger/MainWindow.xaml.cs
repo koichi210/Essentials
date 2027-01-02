@@ -96,7 +96,7 @@ namespace FileArranger
         private void LoadUserDataFolderContents()
         {
             // 既定の設定ファイル(FileArranger.json)を読む。旧XMLからの移行はWinForms版で済んでいる前提
-            ApplyProfile(LoadGenericProfile(Path.Combine(_userDataFolder, _settingFileName)));
+            SaveRestore.ApplyGenericProfile(LoadGenericProfile(Path.Combine(_userDataFolder, _settingFileName)));
             RefreshAfterLoad();
 
             // 一覧の先頭が選ばれ、SelectionChangedでそのプロファイルが読み込まれる(WinForms版と同じ)
@@ -107,7 +107,7 @@ namespace FileArranger
         private void ReloadUserDataFolder(String newFolder)
         {
             _userDataFolder = newFolder;
-            // 設定ファイルに保存されない入力欄(フォルダ格納先)に、前の保存先で入れた文字列が残らないようにする
+            // 設定ファイルに保存されない入力欄(PartitionFileのフォルダ名)に、前の保存先で入れた文字列が残らないようにする
             pf_textBox_MoveDestDirName.Text = String.Empty;
             LoadUserDataFolderContents();
         }
@@ -174,8 +174,7 @@ namespace FileArranger
             SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_ManualSearchNumber", pf_checkBox_ManualSearchNumber);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_SearchTitleLine", pf_textBox_SearchTitleLine);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_SearchTitleLength", pf_textBox_SearchTitleLength);
-            SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_CreateNewDir", pf_checkBox_CreateNewDir);
-            SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_KeepFolderName", pf_checkBox_KeepFolderName);
+            SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_IncrementNumber", pf_checkBox_IncrementNumber, Boolean.TrueString);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_TrimDestName", pf_checkBox_TrimDestName);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_TrimDestWord", pf_textBox_TrimDestWord);
 
@@ -203,28 +202,9 @@ namespace FileArranger
             {
                 return false;
             }
-            ApplyProfile(profile);
+            SaveRestore.ApplyGenericProfile(profile);
             RefreshAfterLoad();
             return true;
-        }
-
-        // 設定ファイルの値を画面へ戻している最中はtrue
-        private Boolean _isApplyingProfile;
-
-        // 設定ファイルの値を画面へ戻す。戻している間は、チェックボックスの切り替え等で走る一覧の読み直しを止める
-        // (読み込み後のRefreshAfterLoadで一覧はすべて空にするため、途中で読み直しても捨てるだけになる。
-        //  振り分け対象のフォルダがNAS等の遅い場所だと、その分だけ起動・読み込みが遅くなっていた)
-        private void ApplyProfile(GenericProfile profile)
-        {
-            _isApplyingProfile = true;
-            try
-            {
-                SaveRestore.ApplyGenericProfile(profile);
-            }
-            finally
-            {
-                _isApplyingProfile = false;
-            }
         }
 
         // 設定ファイルを読む(無い・壊れている場合はnull)。WpfSaveRestore.Load/LoadOrDefaultと同じ読み方だが、
@@ -243,6 +223,15 @@ namespace FileArranger
             if (!profile.Lists.ContainsKey(key) && profile.Lists.TryGetValue(legacyKey, out legacyItems))
             {
                 profile.Lists[key] = legacyItems;
+            }
+
+            // 「番号を増やさない」(旧)は、意味が逆の「番号を増やす」(新)に変えたので、反転して読み替える
+            String incrementKey = GenericProfile.MakeKey("PartitionFile", "pf_checkBox_IncrementNumber");
+            String legacyKeepValue;
+            if (!profile.Values.ContainsKey(incrementKey)
+                && profile.Values.TryGetValue(GenericProfile.MakeKey("PartitionFile", "pf_checkBox_KeepFolderName"), out legacyKeepValue))
+            {
+                profile.Values[incrementKey] = (legacyKeepValue != Boolean.TrueString).ToString();
             }
             return profile;
         }

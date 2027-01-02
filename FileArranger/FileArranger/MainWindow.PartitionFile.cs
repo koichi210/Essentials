@@ -58,7 +58,7 @@ namespace FileArranger
             List<ListViewRow> selectedRows = UpdatePartitionFileList();
             UpdateSelectedCountLabel(pf_label_TotalNum, selectedRows.Count);
 
-            // 先頭の選択行の移動後名称を「フォルダ格納先」に表示する
+            // 先頭の選択行の移動後名称を「フォルダ名」に表示する
             if (selectedRows.Count != 0)
             {
                 pf_textBox_MoveDestDirName.Text = selectedRows[0][_partitionMoveDestIdx];
@@ -79,10 +79,9 @@ namespace FileArranger
                 String targetFolderName;
 
                 // ①選択中の別の行で既に決まっていれば流用 ②無ければ振り分け先の候補から検索
-                // ③それも無く新規作成ONなら新しいフォルダ名を作る
+                // ③それも無ければ新しいフォルダ名を作る
                 if (!TryGetPartitionNameFromListView(selectedRows, srcFileName, out srcFolderName, out targetFolderName)
-                    && !TryGetPartitionNameFromCandidates(selectedNames, srcFileName, out srcFolderName, out targetFolderName)
-                    && pf_checkBox_CreateNewDir.IsChecked == true)
+                    && !TryGetPartitionNameFromCandidates(selectedNames, srcFileName, out srcFolderName, out targetFolderName))
                 {
                     CreatePartitionName(selectedNames, srcFileName, out srcFolderName, out targetFolderName);
                 }
@@ -114,11 +113,11 @@ namespace FileArranger
             }
 
             // 期待するフォルダ名が見つかった。移動後は番号をインクリした名前にする
-            // (「既存フォルダの番号を自動で増やさない」がオンなら、見つかったフォルダ名のまま)
+            // (「既存フォルダの番号を自動で増やす」がオフなら、見つかったフォルダ名のまま)
             srcFolderName = foundFolderName;
             targetFolderName = TrimPartitionDestName(Logic.GetPartitionDestName(foundFolderName,
                 GetPartitionTargetNameWithNumber(selectedNames, foundFolderName, srcFileName),
-                pf_checkBox_KeepFolderName.IsChecked == true));
+                pf_checkBox_IncrementNumber.IsChecked != true));
             return targetFolderName != String.Empty;
         }
 
@@ -138,14 +137,16 @@ namespace FileArranger
         private String TrimPartitionDestName(String destName)
         {
             return pf_checkBox_TrimDestName.IsChecked == true
-                ? Logic.RemoveFromLastWord(destName, pf_textBox_TrimDestWord.Text)
+                ? Logic.RemoveAfterLastWord(destName, pf_textBox_TrimDestWord.Text)
                 : destName;
         }
 
         private String GetPartitionTargetNameWithNumber(List<String> selectedNames, String srcFolderName, String srcFileName)
         {
             // 自動なら後方の数字の塊、手動なら後方・検索長の指定どおりに番号を取る(どちらも数字が無ければ0)
-            long srcNumber = pf_checkBox_ManualSearchNumber.IsChecked == true
+            // 手動の指定は「既存フォルダの番号を自動で増やす」がオンの時だけ使える(オフの間は画面でも触れない)
+            bool manual = pf_checkBox_IncrementNumber.IsChecked == true && pf_checkBox_ManualSearchNumber.IsChecked == true;
+            long srcNumber = manual
                 ? _util.GetNumberFromRear(srcFolderName, pf_textBox_SearchTitleLine.Text, pf_textBox_SearchTitleLength.Text, "0")
                 : Logic.ExtractRearNumber(srcFolderName, 0);
             int addCount = Logic.GetAddCount(selectedNames, srcFileName, pf_textBox_TargetSeparator.Text, true);
@@ -352,42 +353,17 @@ namespace FileArranger
             }
         }
 
-        private void pf_checkBox_CreateNewDir_CheckedChanged(object sender, RoutedEventArgs e)
-        {
-            // 設定ファイルの読み込み中は、この後で一覧を空にするので読み直さない
-            if (_isApplyingProfile)
-            {
-                return;
-            }
-            ListupPartitionTargetFiles(false);
-        }
-
-        // 「番号を手動検索」の切り替え。手動のときだけ後方・検索長を使えるようにし、選択中の行の[移動後名称]を作り直す
-        private void pf_checkBox_ManualSearchNumber_Changed(object sender, RoutedEventArgs e)
+        // オプションのチェックを切り替えたら、選択中の行の[移動後名称]を作り直す(一覧の選択はそのまま)
+        private void pf_PartitionOption_Changed(object sender, RoutedEventArgs e)
         {
             // XAMLの読み込み中は他の部品がまだ無いので何もしない
-            if (!IsInitialized)
+            if (IsInitialized)
             {
-                return;
+                pf_listView_Target_SelectedIndexChanged(sender, null);
             }
-            bool manual = pf_checkBox_ManualSearchNumber.IsChecked == true;
-            pf_textBox_SearchTitleLine.IsEnabled = manual;
-            pf_textBox_SearchTitleLength.IsEnabled = manual;
-            pf_listView_Target_SelectedIndexChanged(sender, null);
         }
 
-        // 「既存フォルダの番号を自動で増やさない」を切り替えたら、選択中の行の[移動後名称]を作り直す(一覧の選択はそのまま)
-        private void pf_checkBox_KeepFolderName_CheckedChanged(object sender, RoutedEventArgs e)
-        {
-            pf_listView_Target_SelectedIndexChanged(sender, null);
-        }
-
-        // 「指定文字以降を削除」の切り替え・指定文字の変更でも、選択中の行の[移動後名称]を作り直す
-        private void pf_checkBox_TrimDestName_CheckedChanged(object sender, RoutedEventArgs e)
-        {
-            pf_listView_Target_SelectedIndexChanged(sender, null);
-        }
-
+        // 指定文字の変更でも作り直す
         private void pf_textBox_TrimDestWord_TextChanged(object sender, TextChangedEventArgs e)
         {
             // オフの間(設定の読み込み中など)は名前に影響しないので作り直さない
