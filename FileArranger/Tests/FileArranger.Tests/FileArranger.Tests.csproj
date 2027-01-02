@@ -65,6 +65,7 @@
     <Compile Include="ListBoxDragSelectTests.cs" />
     <Compile Include="MoveDirectoryTabTests.cs" />
     <Compile Include="RenameDirectoryTabTests.cs" />
+    <Compile Include="PartitionFileTabTests.cs" />
     <Compile Include="..\..\..\_Common\Wpf\Tests\StaRunner.cs">
       <Link>StaRunner.cs</Link>
     </Compile>
