@@ -398,6 +398,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -451,7 +452,21 @@
                                   ToolTip="オンの時、移動前名称(候補に一致した既存フォルダ)がある行は、番号を付け替えずにそのフォルダ名のまま移動後名称にする(フォルダをリネームしない)。移動前名称が無い行(新規作成)は番号付きの名前にする。「フォルダ格納先」に手で入力した名前は、オンでもそのまま使う(フォルダもその名前にリネームする)" />
                     </StackPanel>
 
-                    <stc:ListViewEx Grid.Row="5" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"
+                    <!-- 入力欄の右端は、上の「フォルダ格納先」の右端に揃える -->
+                    <DockPanel Grid.Row="5" Grid.Column="1">
+                        <CheckBox DockPanel.Dock="Left" x:Name="pf_checkBox_TrimDestName" Content="指定文字以降を削除" VerticalAlignment="Center"
+                                  Checked="pf_checkBox_TrimDestName_CheckedChanged" Unchecked="pf_checkBox_TrimDestName_CheckedChanged"
+                                  ToolTip="オンの時、自動で入る移動後名称を後ろから見て、最初に見つかった「指定文字」から後ろを全部消す(例: 指定文字が「げ」なら「ほげのほげぞうです」→「ほげのほ」)。指定文字が無い名前や、消すと空になる名前はそのまま。「フォルダ格納先」に手で入力した名前は削らない" />
+                        <Label DockPanel.Dock="Left" Content="指定文字：" Margin="16,0,0,0"
+                               IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_TrimDestName}" />
+                        <stc:TextBoxEx x:Name="pf_textBox_TrimDestWord" stc:Placeholder.Text="例: 第"
+                                       IsEnabled="{Binding IsChecked, ElementName=pf_checkBox_TrimDestName}"
+                                       TextChanged="pf_textBox_TrimDestWord_TextChanged"
+                                       KeyDown="pf_PartitionInput_KeyDown"
+                                       ToolTip="この文字(2文字以上でもよい)と、その後ろを全部消す。Ctrl+Enterでファイル移動" />
+                    </DockPanel>
+
+                    <stc:ListViewEx Grid.Row="6" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"
                               SelectionMode="Extended"
                               SelectionChanged="pf_listView_Target_SelectedIndexChanged"
                               KeyDown="pf_listView_Target_KeyDown"
@@ -471,7 +486,7 @@
                         </ListView.View>
                     </stc:ListViewEx>
 
-                    <Grid Grid.Row="6" Grid.ColumnSpan="5">
+                    <Grid Grid.Row="7" Grid.ColumnSpan="5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

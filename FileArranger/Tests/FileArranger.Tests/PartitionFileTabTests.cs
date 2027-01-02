@@ -35,5 +35,35 @@ namespace FileArranger.Tests
             Assert.AreEqual("banana_06", row[2]);
             Assert.AreEqual("banana_06", text);
         }
+
+        [TestMethod]
+        public void 指定文字以降を削除は全部の選択行に1回だけ効きオフに戻すと元の名前になる()
+        {
+            string dataDirectory = Path.Combine(Path.GetTempPath(), "FileArrangerPartitionFileTabTests_" + Guid.NewGuid().ToString("N"));
+            var rows = new[] { new ListViewRow("ほげ_01.zip", "", ""), new ListViewRow("ほげ_02.zip", "", "") };
+            StaRunner.Run(() =>
+            {
+                var window = new MainWindow(dataDirectory);
+                window.pf_textBox_ReferenceFile.Text = @"D:\ref";
+                window.pf_textBox_TargetSeparator.Text = "_";
+                window.pf_checkBox_KeepFolderName.IsChecked = true;
+                window.ReferenceCandidateFolders = new[] { @"D:\ref\ほげのほげぞうです" };
+                window.UpdateMoveDestDirCandidates();
+                window.pf_listView_Target.Items.Add(rows[0]);
+                window.pf_listView_Target.Items.Add(rows[1]);
+                window.pf_listView_Target.SelectAll();
+                Assert.AreEqual("ほげのほげぞうです", window.pf_textBox_MoveDestDirName.Text);
+
+                window.pf_checkBox_TrimDestName.IsChecked = true;
+                window.pf_textBox_TrimDestWord.Text = "げ";
+                Assert.AreEqual("ほげのほ", window.pf_textBox_MoveDestDirName.Text);
+                Assert.AreEqual("ほげのほ", rows[0][2]);
+                Assert.AreEqual("ほげのほ", rows[1][2]);
+                Assert.AreEqual("ほげのほげぞうです", rows[1][1]);
+
+                window.pf_checkBox_TrimDestName.IsChecked = false;
+                Assert.AreEqual("ほげのほげぞうです", window.pf_textBox_MoveDestDirName.Text);
+            });
+        }
     }
 }

@@ -176,6 +176,8 @@ namespace FileArranger
             SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_SearchTitleLength", pf_textBox_SearchTitleLength);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_CreateNewDir", pf_checkBox_CreateNewDir);
             SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_KeepFolderName", pf_checkBox_KeepFolderName);
+            SaveRestore.RegisterCtrl("PartitionFile", "pf_checkBox_TrimDestName", pf_checkBox_TrimDestName);
+            SaveRestore.RegisterCtrl("PartitionFile", "pf_textBox_TrimDestWord", pf_textBox_TrimDestWord);
 
             // WinForms版SaveJsonFile/LoadJsonFileが"ReferenceCandidate|Value_"というキーでprofileに相乗りさせていた配列
             SaveRestore.RegisterList(_referenceCandidateAttrName, _referenceCandidateAttrValue,

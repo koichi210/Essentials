@@ -83,6 +83,32 @@ namespace FileArranger.Tests
         }
 
         // ------------------------------------------------------------------
+        // RemoveFromLastWord
+        // ------------------------------------------------------------------
+
+        [TestMethod]
+        public void RemoveFromLastWord_後ろから探して最初に見つかった文字から後ろを消す()
+        {
+            Assert.AreEqual("ほげのほ", Logic.RemoveFromLastWord("ほげのほげぞうです", "げ"));
+            Assert.AreEqual("ほげの", Logic.RemoveFromLastWord("ほげのほげぞうです", "ほげ"));
+        }
+
+        [TestMethod]
+        public void RemoveFromLastWord_指定文字が空か見つからないか消すと空になるならそのまま()
+        {
+            Assert.AreEqual("ほげ", Logic.RemoveFromLastWord("ほげ", ""));
+            Assert.AreEqual("ほげ", Logic.RemoveFromLastWord("ほげ", "ぞ"));
+            Assert.AreEqual("ほげ", Logic.RemoveFromLastWord("ほげ", "ほ"));
+        }
+
+        [TestMethod]
+        public void RemoveFromLastWord_フォルダ名の末尾に付けられない空白とピリオドは残さない()
+        {
+            Assert.AreEqual("作品A", Logic.RemoveFromLastWord("作品A 第05巻", "第"));
+            Assert.AreEqual("作品A", Logic.RemoveFromLastWord("作品A. 第05巻", "第"));
+        }
+
+        // ------------------------------------------------------------------
         // GetFolderNamesUnder / FindFolderName
         // ------------------------------------------------------------------
 

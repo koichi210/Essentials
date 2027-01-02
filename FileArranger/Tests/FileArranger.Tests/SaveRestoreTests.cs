@@ -139,6 +139,8 @@ namespace FileArranger.Tests
                 writer.pf_textBox_SearchTitleLength.Text = "2";
                 writer.pf_checkBox_CreateNewDir.IsChecked = true;
                 writer.pf_checkBox_KeepFolderName.IsChecked = true;
+                writer.pf_checkBox_TrimDestName.IsChecked = true;
+                writer.pf_textBox_TrimDestWord.Text = "第";
 
                 string path = PathFor("partition");
                 writer.SaveRestore.Save(path);
@@ -153,6 +155,8 @@ namespace FileArranger.Tests
                 Assert.AreEqual("2", reader.pf_textBox_SearchTitleLength.Text);
                 Assert.AreEqual(true, reader.pf_checkBox_CreateNewDir.IsChecked);
                 Assert.AreEqual(true, reader.pf_checkBox_KeepFolderName.IsChecked);
+                Assert.AreEqual(true, reader.pf_checkBox_TrimDestName.IsChecked);
+                Assert.AreEqual("第", reader.pf_textBox_TrimDestWord.Text);
             });
         }
 

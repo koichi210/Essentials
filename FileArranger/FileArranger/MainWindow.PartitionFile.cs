@@ -116,9 +116,9 @@ namespace FileArranger
             // 期待するフォルダ名が見つかった。移動後は番号をインクリした名前にする
             // (「既存フォルダの番号を自動で増やさない」がオンなら、見つかったフォルダ名のまま)
             srcFolderName = foundFolderName;
-            targetFolderName = Logic.GetPartitionDestName(foundFolderName,
+            targetFolderName = TrimPartitionDestName(Logic.GetPartitionDestName(foundFolderName,
                 GetPartitionTargetNameWithNumber(selectedNames, foundFolderName, srcFileName),
-                pf_checkBox_KeepFolderName.IsChecked == true);
+                pf_checkBox_KeepFolderName.IsChecked == true));
             return targetFolderName != String.Empty;
         }
 
@@ -130,7 +130,16 @@ namespace FileArranger
                 + cmn_textBox_AddListSuffix.Text;
 
             // 数値を考慮した文字列(複数ファイル選択時にインクリしてくれる)
-            targetFolderName = GetPartitionTargetNameWithNumber(selectedNames, sampleSrcFolderName, srcFileName);
+            targetFolderName = TrimPartitionDestName(GetPartitionTargetNameWithNumber(selectedNames, sampleSrcFolderName, srcFileName));
+        }
+
+        // 「指定文字以降を削除」がオンなら、自動で決めた[移動後名称]の後ろを削る。
+        // 別の行から流用した名前(TryGetPartitionNameFromListView)は削り済みなので、二重に削らないよう通さない
+        private String TrimPartitionDestName(String destName)
+        {
+            return pf_checkBox_TrimDestName.IsChecked == true
+                ? Logic.RemoveFromLastWord(destName, pf_textBox_TrimDestWord.Text)
+                : destName;
         }
 
         private String GetPartitionTargetNameWithNumber(List<String> selectedNames, String srcFolderName, String srcFileName)
@@ -371,6 +380,21 @@ namespace FileArranger
         private void pf_checkBox_KeepFolderName_CheckedChanged(object sender, RoutedEventArgs e)
         {
             pf_listView_Target_SelectedIndexChanged(sender, null);
+        }
+
+        // 「指定文字以降を削除」の切り替え・指定文字の変更でも、選択中の行の[移動後名称]を作り直す
+        private void pf_checkBox_TrimDestName_CheckedChanged(object sender, RoutedEventArgs e)
+        {
+            pf_listView_Target_SelectedIndexChanged(sender, null);
+        }
+
+        private void pf_textBox_TrimDestWord_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            // オフの間(設定の読み込み中など)は名前に影響しないので作り直さない
+            if (pf_checkBox_TrimDestName.IsChecked == true)
+            {
+                pf_listView_Target_SelectedIndexChanged(sender, null);
+            }
         }
     }
 }
