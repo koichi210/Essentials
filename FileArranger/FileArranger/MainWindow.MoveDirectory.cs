@@ -193,6 +193,8 @@ namespace FileArranger
             return null;
         }
 
+        // 振り分け先の候補を全件プルダウンに入れる。件数が多いと重いので、候補が変わった時(リストアップ・設定の読み込み)だけ呼び、
+        // プルダウンを開いた時や文字を入力した時には呼ばない
         public void UpdateMoveDestDirComboBox()
         {
             WpfControlUtils.SetComboBoxFromArray(pf_comboBox_MoveDestDirName, ReferenceCandidateFolders, pf_textBox_ReferenceFile.Text);

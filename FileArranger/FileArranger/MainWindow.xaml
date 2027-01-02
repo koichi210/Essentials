@@ -423,11 +423,8 @@
 
                     <Label Grid.Row="3" Grid.Column="0" Content="フォルダ格納先：" />
                     <stc:ComboBoxEx Grid.Row="3" Grid.Column="1" x:Name="pf_comboBox_MoveDestDirName"
-                                    DropDownOpened="pf_comboBox_MoveDestDirName_DropDown"
-                                    DropDownClosed="pf_comboBox_MoveDestDirName_DropDownClosed"
-                                    IsTextSearchEnabled="False"
                                     KeyUp="pf_comboBox_MoveDestDirName_KeyUp"
-                                    ToolTip="キー入力すると、選択中の全行の移動後名称をこの値にする。プルダウンは入力した文字で絞り込む(スペース区切りはOR)。Ctrl+Enterでファイル移動" />
+                                    ToolTip="キー入力すると、選択中の全行の移動後名称をこの値にする。Ctrl+Enterでファイル移動" />
                     <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right">
                         <CheckBox x:Name="pf_checkBox_ManualSearchNumber" Content="番号を手動検索"
                                   IsChecked="False" Margin="8,0,0,0" VerticalAlignment="Center"

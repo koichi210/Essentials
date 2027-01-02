@@ -13,9 +13,6 @@ namespace FileArranger
     // フォルダ振り分けタブ(pf)の処理(WinForms版Form1.PartitionFile.csから移植)
     public partial class MainWindow
     {
-        // 行の選択で移動後名称の欄へ自動で入れた文字(手入力ではないので、プルダウンの絞り込みには使わない)
-        private String _pfAutoFilledText = String.Empty;
-
         private void pf_button_Listup_Target_Click(object sender, RoutedEventArgs e)
         {
             ListupPartitionTargetFiles();
@@ -64,8 +61,7 @@ namespace FileArranger
             // 単独ファイル選択時はコンボボックスに表示する
             if (selectedRows.Count != 0)
             {
-                _pfAutoFilledText = selectedRows[0][_partitionMoveDestIdx];
-                pf_comboBox_MoveDestDirName.Text = _pfAutoFilledText;
+                pf_comboBox_MoveDestDirName.Text = selectedRows[0][_partitionMoveDestIdx];
             }
         }
 
@@ -336,31 +332,6 @@ namespace FileArranger
         private void pf_label_ReferenceFile_DoubleClick(object sender, MouseButtonEventArgs e)
         {
             pf_textBox_ReferenceFile.IsReadOnly = !pf_textBox_ReferenceFile.IsReadOnly;
-        }
-
-        private void pf_comboBox_MoveDestDirName_DropDown(object sender, EventArgs e)
-        {
-            FilterMoveDestDirComboBox();
-        }
-
-        // 候補を入れ直してから、手入力した文字をスペースで区切ってOR検索で絞り込む(RenameDirの結合文字と同じ)
-        public void FilterMoveDestDirComboBox()
-        {
-            UpdateMoveDestDirComboBox();
-
-            String query = pf_comboBox_MoveDestDirName.Text;
-            if (query == _pfAutoFilledText)
-            {
-                return;
-            }
-            WpfControlUtils.SetItemsKeepText(pf_comboBox_MoveDestDirName,
-                WpfControlUtils.GetItems(pf_comboBox_MoveDestDirName).Where(item => Logic.MatchesAnyWord(item, query)));
-        }
-
-        // 振り分け先の自動検索はプルダウンの項目を見るので、閉じたら全件に戻す
-        private void pf_comboBox_MoveDestDirName_DropDownClosed(object sender, EventArgs e)
-        {
-            UpdateMoveDestDirComboBox();
         }
 
         // pfタブの番号入力欄で共通: Ctrl+Enterでファイル移動
