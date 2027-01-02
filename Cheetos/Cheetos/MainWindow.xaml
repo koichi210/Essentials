@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:stc="clr-namespace:StandardTemplate.Wpf"
         Title="Cheetos" Icon="Cheetos.ico"
-        Width="483" Height="500" MinWidth="400" MinHeight="475"
+        Width="483" Height="500" MinWidth="455" MinHeight="475"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style x:Key="NumberBox" TargetType="{x:Type stc:TextBoxEx}">
@@ -375,7 +375,7 @@
             <TabItem Header="PictMerge" x:Name="PictMerge">
                 <Grid Margin="5,6,8,5">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="215" />
+                        <ColumnDefinition Width="257" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -395,8 +395,8 @@
                     <Grid Grid.Row="1" Grid.RowSpan="2" Grid.Column="0" Margin="0,0,6,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="100" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="0" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -425,19 +425,29 @@
                                          ToolTip="開始位置から「間隔」ずつずらしながら、「高さ」の帯を「回数」個写す(例: 開始530・間隔290・高さ45)" />
                         </StackPanel>
                         <Label Grid.Row="3" Content="開始・間隔：" Style="{StaticResource RowLabel}" />
-                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
-                            <stc:TextBoxEx x:Name="pm_PitchStart" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 530" Style="{StaticResource NumberBox}" Width="48"
+                        <Grid Grid.Row="3" Grid.Column="1" Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <stc:TextBoxEx x:Name="pm_PitchStart" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="0" stc:Placeholder.Text="例: 530" Style="{StaticResource NumberBox}"
                                            ToolTip="等間隔: 最初の帯の開始位置(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
-                            <stc:TextBoxEx x:Name="pm_PitchInterval" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 290" Style="{StaticResource NumberBox}" Width="48" Margin="4,0,0,0"
+                            <stc:TextBoxEx x:Name="pm_PitchInterval" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 290" Style="{StaticResource NumberBox}" Grid.Column="2"
                                            ToolTip="等間隔: 次の帯までずらす幅(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
-                        </StackPanel>
+                        </Grid>
                         <Label Grid.Row="4" Content="高さ・回数：" Style="{StaticResource RowLabel}" />
-                        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
-                            <stc:TextBoxEx x:Name="pm_PitchHeight" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 45" Style="{StaticResource NumberBox}" Width="48"
+                        <Grid Grid.Row="4" Grid.Column="1" Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <stc:TextBoxEx x:Name="pm_PitchHeight" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="例: 45" Style="{StaticResource NumberBox}"
                                            ToolTip="開始位置・等間隔: 1つの帯の高さ(px)。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
-                            <stc:TextBoxEx x:Name="pm_PitchCount" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="空=下端" Style="{StaticResource NumberBox}" Width="48" Margin="4,0,0,0"
+                            <stc:TextBoxEx x:Name="pm_PitchCount" stc:NumberStep.Enabled="True" stc:NumberStep.Minimum="1" stc:Placeholder.Text="空=下端" Style="{StaticResource NumberBox}" Grid.Column="2"
                                            ToolTip="等間隔: 帯の数。空欄なら、選んだ画像のうちいちばん低い画像の下端に収まるところまで並べる。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
-                        </StackPanel>
+                        </Grid>
                         <Label Grid.Row="5" x:Name="pm_Label_TrimmingHeight" Content="切取る高さの範囲：" Style="{StaticResource RowLabel}" VerticalAlignment="Top" Margin="0,4,0,0" />
                         <stc:TextBoxEx Grid.Row="5" Grid.Column="1" x:Name="pm_TrimmingHeight" TextAlignment="Right" Margin="0,2,0,0"
                                        AcceptsReturn="True" TextWrapping="NoWrap"
