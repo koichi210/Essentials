@@ -1,52 +1,39 @@
 using System;
 using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Windows.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using StandardTemplate.Wpf.Tests;
 
 namespace FileArranger.Tests
 {
     /// <summary>
-    /// フォルダ振り分けタブ(pf)のフォルダ格納先プルダウンのテスト。
+    /// フォルダ振り分けタブ(pf)のテスト。
     /// </summary>
     [TestClass]
     public class PartitionFileTabTests
     {
         [TestMethod]
-        public void 文字を入力してプルダウンを開閉しても項目は全件のまま入れ直さない()
+        public void ファイルを選ぶと候補から探した移動後名称が入りフォルダ格納先にも表示される()
         {
             // 設定の読み書き先。何も保存しないのでフォルダは作られない
             string dataDirectory = Path.Combine(Path.GetTempPath(), "FileArrangerPartitionFileTabTests_" + Guid.NewGuid().ToString("N"));
-            string[] items = null;
             string text = null;
+            ListViewRow row = new ListViewRow("banana_new.zip", "", "");
             StaRunner.Run(() =>
             {
                 var window = new MainWindow(dataDirectory);
-                ComboBox combo = window.pf_comboBox_MoveDestDirName;
                 window.pf_textBox_ReferenceFile.Text = @"D:\ref";
-                window.ReferenceCandidateFolders = new[] { @"D:\ref\apple 01", @"D:\ref\banana 01" };
-                window.UpdateMoveDestDirComboBox();
+                window.pf_textBox_TargetSeparator.Text = "_";
+                window.pf_checkBox_KeepFolderName.IsChecked = false;
+                window.ReferenceCandidateFolders = new[] { @"D:\ref\apple_01", @"D:\ref\banana_05" };
+                window.UpdateMoveDestDirCandidates();
 
-                // 候補だけ差し替えておく。開閉で入れ直していれば、項目がこちらに変わる
-                window.ReferenceCandidateFolders = new[] { @"D:\ref\cherry 01" };
-                combo.Text = "ap";
-                RaiseDropDownEvent(combo, "OnDropDownOpened");
-                RaiseDropDownEvent(combo, "OnDropDownClosed");
-
-                items = combo.Items.Cast<object>().Select(item => item.ToString()).ToArray();
-                text = combo.Text;
+                window.pf_listView_Target.Items.Add(row);
+                window.pf_listView_Target.SelectedIndex = 0;
+                text = window.pf_textBox_MoveDestDirName.Text;
             });
-            CollectionAssert.AreEqual(new[] { "apple 01", "banana 01" }, items);
-            Assert.AreEqual("ap", text);
-        }
-
-        // 画面を出さずに、プルダウンを開いた・閉じた時のイベントを起こす
-        private static void RaiseDropDownEvent(ComboBox combo, string methodName)
-        {
-            typeof(ComboBox).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic)
-                .Invoke(combo, new object[] { EventArgs.Empty });
+            Assert.AreEqual("banana_05", row[1]);
+            Assert.AreEqual("banana_06", row[2]);
+            Assert.AreEqual("banana_06", text);
         }
     }
 }

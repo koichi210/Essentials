@@ -61,20 +61,6 @@ namespace FileArranger.Tests
         }
 
         [TestMethod]
-        public void FindStringFromComboBox_区切り文字より前が部分一致する最初の項目を返す()
-        {
-            StaRunner.Run(() =>
-            {
-                var combo = new ComboBoxEx();
-                combo.Items.Add("apple_01");
-                combo.Items.Add("banana_05");
-
-                Assert.AreEqual("banana_05", WpfControlHelper.FindStringFromComboBox(combo, "banana_new.jpg", "_", true));
-                Assert.AreEqual("", WpfControlHelper.FindStringFromComboBox(combo, "cherry_1.jpg", "_", true));
-            });
-        }
-
-        [TestMethod]
         public void AddComboBoxTextToItems_入力値を履歴に追加し重複は除く()
         {
             StaRunner.Run(() =>

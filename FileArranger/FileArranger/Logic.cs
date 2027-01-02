@@ -100,8 +100,37 @@ namespace FileArranger
         }
 
         /// <summary>
+        /// フォルダのパス一覧から親フォルダの部分を取り除き、重複を除いて昇順(カルチャ依存の文字列比較)に並べた名前の一覧を返す。
+        /// foldersがnull(設定の読み込み前・リストアップ前)なら空の一覧を返す
+        /// </summary>
+        public static List<String> GetFolderNamesUnder(IEnumerable<String> folders, String parentFolder)
+        {
+            int startIdx = parentFolder.Length == 0 ? 0 : parentFolder.Length + 1;
+            List<String> names = (folders ?? new String[0])
+                .Where(folder => folder != null && folder.Length > startIdx)
+                .Select(folder => folder.Substring(startIdx))
+                .Distinct()
+                .ToList();
+            names.Sort(StringComparer.CurrentCulture);
+            return names;
+        }
+
+        /// <summary>
+        /// 候補のフォルダ名の中から、ファイル名(区切り文字より前)を含む最初のものを探す。無ければ空文字を返す
+        /// </summary>
+        public static String FindFolderName(IEnumerable<String> folderNames, String srcName, String separator, Boolean isReverse)
+        {
+            String searchName = TrimAtSeparator(srcName, separator, isReverse);
+            if (searchName.Length == 0)
+            {
+                return "";
+            }
+            return folderNames.FirstOrDefault(name => name.IndexOf(searchName) != -1) ?? "";
+        }
+
+        /// <summary>
         /// フォルダ振り分け(PartitionFile)の[移動後名称]を決める。
-        /// 「フォルダ名を変更しない」(keepFolderName)がオンで[移動前名称](既存の振り分け先フォルダ名)があれば、その名前のまま使う。
+        /// 「既存フォルダの番号を自動で増やさない」(keepFolderName)がオンで[移動前名称](既存の振り分け先フォルダ名)があれば、その名前のまま使う。
         /// オフの場合や、[移動前名称]が無い(新しく作るフォルダの)場合は、番号を付け替えた名前(numberedName)を使う。
         /// </summary>
         public static String GetPartitionDestName(String srcFolderName, String numberedName, Boolean keepFolderName)

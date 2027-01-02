@@ -70,7 +70,7 @@
                                    ToolTip="振り分け・リネームの候補になるフォルダが並んでいる親フォルダ。入力するとRenameDir/PartitionFileタブのフォルダ格納先にも同じパスが入る" />
                     <Button Grid.Row="1" Grid.Column="2" x:Name="cmn_button_Listup" Content="リストアップ" Margin="6,0,0,0"
                             Click="cmn_button_Listup_Click"
-                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの移動後名称のプルダウンを更新する" />
+                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの振り分け先の候補を更新する" />
 
                     <Label Grid.Row="2" Grid.Column="0" Content="新規追加リスト：" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0" />
                     <stc:TextBoxEx Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="cmn_textBox_AddList"
@@ -188,7 +188,7 @@
                                    ToolTip="Commonのリファレンスフォルダと連動する欄。結合文字の候補は、候補フォルダのパスからこの部分を除いた名前になる。左のラベルをダブルクリックすると直接編集できる。Enterでフォルダを開く" />
                     <Button Grid.Row="2" Grid.Column="2" x:Name="rd_button_Listup_Item" Content="リストアップ" Margin="6,0,0,0"
                             Click="cmn_button_Listup_Click"
-                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの移動後名称のプルダウンを更新する" />
+                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの振り分け先の候補を更新する" />
 
                     <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,4,0,0">
                         <Grid.ColumnDefinitions>
@@ -419,12 +419,12 @@
                                    ToolTip="振り分け先のフォルダが並んでいる親フォルダ(Commonのリファレンスフォルダと連動)。左のラベルをダブルクリックすると直接編集できる。Enterでフォルダを開く" />
                     <Button Grid.Row="2" Grid.Column="4" x:Name="pf_button_Listup_Reference" Content="リストアップ" Margin="6,0,0,0"
                             Click="cmn_button_Listup_Click"
-                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの移動後名称のプルダウンを更新する" />
+                            ToolTip="リファレンスフォルダ直下のフォルダと新規追加リストを候補として読み込み、RenameDirの結合文字・PartitionFileの振り分け先の候補を更新する" />
 
                     <Label Grid.Row="3" Grid.Column="0" Content="フォルダ格納先：" />
-                    <stc:ComboBoxEx Grid.Row="3" Grid.Column="1" x:Name="pf_comboBox_MoveDestDirName"
-                                    KeyUp="pf_comboBox_MoveDestDirName_KeyUp"
-                                    ToolTip="キー入力すると、選択中の全行の移動後名称をこの値にする。Ctrl+Enterでファイル移動" />
+                    <stc:TextBoxEx Grid.Row="3" Grid.Column="1" x:Name="pf_textBox_MoveDestDirName"
+                                   KeyUp="pf_textBox_MoveDestDirName_KeyUp"
+                                   ToolTip="キー入力すると、選択中の全行の移動後名称をこの値にする。Ctrl+Enterでファイル移動" />
                     <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right">
                         <CheckBox x:Name="pf_checkBox_ManualSearchNumber" Content="番号を手動検索"
                                   IsChecked="False" Margin="8,0,0,0" VerticalAlignment="Center"
@@ -440,15 +440,15 @@
                                        ToolTip="探し始めた位置から何文字を番号として読むか(中の数字だけを使う)。空欄なら末尾まで。Ctrl+Enterでファイル移動。↑↓キーか、カーソルを乗せてマウスホイールで増減できる" />
                     </StackPanel>
 
-                    <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="4" Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox x:Name="pf_checkBox_CreateNewDir" Content="フォルダを新規作成"
                                   VerticalAlignment="Center"
                                   Checked="pf_checkBox_CreateNewDir_CheckedChanged" Unchecked="pf_checkBox_CreateNewDir_CheckedChanged"
                                   ToolTip="オンの時、候補に一致するフォルダが無いファイルには、ファイル名(区切り文字より前)+新規追加Suffixを元にした新しいフォルダ名を移動後名称に入れる。切り替えると一覧を読み直す" />
-                        <CheckBox x:Name="pf_checkBox_KeepFolderName" Content="フォルダ名を変更しない" Margin="16,0,0,0"
+                        <CheckBox x:Name="pf_checkBox_KeepFolderName" Content="既存フォルダの番号を自動で増やさない" Margin="16,0,0,0"
                                   VerticalAlignment="Center"
                                   Checked="pf_checkBox_KeepFolderName_CheckedChanged" Unchecked="pf_checkBox_KeepFolderName_CheckedChanged"
-                                  ToolTip="オンの時、移動前名称(候補に一致した既存フォルダ)がある行は、番号を付け替えずにそのフォルダ名のまま移動後名称にする(フォルダをリネームしない)。移動前名称が無い行(新規作成)は今までどおり番号付きの名前にする" />
+                                  ToolTip="オンの時、移動前名称(候補に一致した既存フォルダ)がある行は、番号を付け替えずにそのフォルダ名のまま移動後名称にする(フォルダをリネームしない)。移動前名称が無い行(新規作成)は番号付きの名前にする。「フォルダ格納先」に手で入力した名前は、オンでもそのまま使う(フォルダもその名前にリネームする)" />
                     </StackPanel>
 
                     <stc:ListViewEx Grid.Row="5" Grid.ColumnSpan="5" x:Name="pf_listView_Target" Margin="0,4,0,4"

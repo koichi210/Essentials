@@ -193,11 +193,11 @@ namespace FileArranger
             return null;
         }
 
-        // 振り分け先の候補を全件プルダウンに入れる。件数が多いと重いので、候補が変わった時(リストアップ・設定の読み込み)だけ呼び、
-        // プルダウンを開いた時や文字を入力した時には呼ばない
-        public void UpdateMoveDestDirComboBox()
+        // 振り分け先の候補(フォルダ名の一覧)を作り直す。候補が変わった時(リストアップ・設定の読み込み)に呼ぶ。
+        // 候補は数百件以上になり、プルダウンに入れると一度開いた後の文字入力が重くなるため、画面には出さずに検索だけに使う
+        public void UpdateMoveDestDirCandidates()
         {
-            WpfControlUtils.SetComboBoxFromArray(pf_comboBox_MoveDestDirName, ReferenceCandidateFolders, pf_textBox_ReferenceFile.Text);
+            MoveDestDirCandidates = Logic.GetFolderNamesUnder(ReferenceCandidateFolders, pf_textBox_ReferenceFile.Text);
         }
     }
 }

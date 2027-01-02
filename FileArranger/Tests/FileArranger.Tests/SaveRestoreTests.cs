@@ -272,7 +272,7 @@ namespace FileArranger.Tests
         [TestMethod]
         public void LoadProfileは参照候補フォルダからコンボボックスの候補を作り直す()
         {
-            // WinForms版LoadJsonFileの後処理(UpdateRenameComboBox/UpdateMoveDestDirComboBox)
+            // WinForms版LoadJsonFileの後処理(UpdateRenameComboBox/UpdateMoveDestDirCandidates)
             StaRunner.Run(() =>
             {
                 MainWindow writer = NewWindow();
@@ -288,7 +288,7 @@ namespace FileArranger.Tests
 
                 // フォルダ格納先を取り除いた名前が、昇順(Sorted)で並ぶ
                 CollectionAssert.AreEqual(new object[] { "alpha_02", "beta_01" },
-                    reader.pf_comboBox_MoveDestDirName.Items.Cast<object>().ToList());
+                    reader.MoveDestDirCandidates);
                 // 結合文字は末尾の区切り文字より前だけ
                 CollectionAssert.AreEqual(new object[] { "alpha", "beta" },
                     reader.rd_comboBox_MergeWord.Items.Cast<object>().ToList());

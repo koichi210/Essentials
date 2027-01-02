@@ -28,17 +28,5 @@ namespace FileArranger
                 }
             }
         }
-
-        // コンボボックスの中から目的の文字列を探す(StcUtils.FindStringFromComboBox相当)
-        public static String FindStringFromComboBox(ComboBox comboCtrl, String srcName, String trimName = "", Boolean isReverse = false)
-        {
-            // trimNameが設定されていたら、特定の文字列で区切る
-            String searchName = Logic.TrimAtSeparator(srcName, trimName, isReverse);
-            if (searchName.Length == 0)
-            {
-                return "";
-            }
-            return WpfControlUtils.GetItems(comboCtrl).FirstOrDefault(item => item.IndexOf(searchName) != -1) ?? "";
-        }
     }
 }

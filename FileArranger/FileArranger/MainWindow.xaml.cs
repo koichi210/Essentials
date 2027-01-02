@@ -36,6 +36,7 @@ namespace FileArranger
         private const int _partitionMoveDestIdx = 2;
 
         public String[] ReferenceCandidateFolders { get; set; }     // リファレンス名の候補
+        public List<String> MoveDestDirCandidates { get; private set; } = new List<String>();   // PartitionFileの振り分け先の候補(フォルダ名だけ)
 
         private String _userDataFolder;
         private readonly StcFileInputOutput _fio = new StcFileInputOutput();
@@ -107,7 +108,7 @@ namespace FileArranger
         {
             _userDataFolder = newFolder;
             // 設定ファイルに保存されない入力欄(フォルダ格納先)に、前の保存先で入れた文字列が残らないようにする
-            pf_comboBox_MoveDestDirName.Text = String.Empty;
+            pf_textBox_MoveDestDirName.Text = String.Empty;
             LoadUserDataFolderContents();
         }
 
@@ -117,7 +118,6 @@ namespace FileArranger
             // (ListBox/ListViewはリストアップ時に並べ替えてから追加している)
             WpfControlUtils.SetSorted(rd_comboBox_MergeWord, true);
             WpfControlUtils.SetSorted(rd_comboBox_AddTitlePostWord, true);
-            WpfControlUtils.SetSorted(pf_comboBox_MoveDestDirName, true);
 
             // WPFのComboBoxにはTextChangedが無いので、Textプロパティの変更を監視する
             // (WinForms版はrd_comboBox_MergeWord/rd_comboBox_AddTitlePostWordのTextChangedにつないでいた)
@@ -248,9 +248,9 @@ namespace FileArranger
         // WinForms版LoadJsonFile/LoadProcの後処理
         private void RefreshAfterLoad()
         {
-            // コンボボックス更新
+            // コンボボックスと振り分け先の候補を更新
             UpdateRenameComboBox();
-            UpdateMoveDestDirComboBox();
+            UpdateMoveDestDirCandidates();
 
             // リストをリセット
             // (フォルダ移動/ファイル移動タブの一覧も、読み込んだ格納元とは別のフォルダの中身になってしまうので消す。
@@ -488,9 +488,9 @@ namespace FileArranger
                 ReferenceCandidateFolders = ReferenceCandidateFolders.Concat(addReferenceList).ToArray();
             }
 
-            // コンボボックス更新
+            // コンボボックスと振り分け先の候補を更新
             UpdateRenameComboBox();
-            UpdateMoveDestDirComboBox();
+            UpdateMoveDestDirCandidates();
         }
     }
 }

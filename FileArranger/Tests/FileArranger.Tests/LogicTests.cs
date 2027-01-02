@@ -83,11 +83,36 @@ namespace FileArranger.Tests
         }
 
         // ------------------------------------------------------------------
+        // GetFolderNamesUnder / FindFolderName
+        // ------------------------------------------------------------------
+
+        [TestMethod]
+        public void GetFolderNamesUnder_親フォルダを取り除いて重複なく昇順に並べる()
+        {
+            CollectionAssert.AreEqual(new[] { "apple 01", "banana 01" },
+                Logic.GetFolderNamesUnder(new[] { @"D:\ref\banana 01", @"D:\ref\apple 01", @"D:\ref\banana 01", "" }, @"D:\ref"));
+        }
+
+        [TestMethod]
+        public void GetFolderNamesUnder_一覧がnullなら空()
+        {
+            Assert.AreEqual(0, Logic.GetFolderNamesUnder(null, @"D:\ref").Count);
+        }
+
+        [TestMethod]
+        public void FindFolderName_区切り文字より前が部分一致する最初の候補を返す()
+        {
+            var names = new[] { "apple_01", "banana_05" };
+            Assert.AreEqual("banana_05", Logic.FindFolderName(names, "banana_new.jpg", "_", true));
+            Assert.AreEqual("", Logic.FindFolderName(names, "cherry_1.jpg", "_", true));
+        }
+
+        // ------------------------------------------------------------------
         // GetPartitionDestName
         // ------------------------------------------------------------------
 
         [TestMethod]
-        public void GetPartitionDestName_フォルダ名を変更しないがオンなら移動前名称のまま()
+        public void GetPartitionDestName_既存フォルダの番号を自動で増やさないがオンなら移動前名称のまま()
         {
             Assert.AreEqual("Folder05", Logic.GetPartitionDestName("Folder05", "Folder06", true));
         }

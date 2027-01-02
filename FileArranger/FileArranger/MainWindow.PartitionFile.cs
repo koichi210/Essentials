@@ -58,10 +58,10 @@ namespace FileArranger
             List<ListViewRow> selectedRows = UpdatePartitionFileList();
             UpdateSelectedCountLabel(pf_label_TotalNum, selectedRows.Count);
 
-            // 単独ファイル選択時はコンボボックスに表示する
+            // 先頭の選択行の移動後名称を「フォルダ格納先」に表示する
             if (selectedRows.Count != 0)
             {
-                pf_comboBox_MoveDestDirName.Text = selectedRows[0][_partitionMoveDestIdx];
+                pf_textBox_MoveDestDirName.Text = selectedRows[0][_partitionMoveDestIdx];
             }
         }
 
@@ -81,7 +81,7 @@ namespace FileArranger
                 // ①選択中の別の行で既に決まっていれば流用 ②無ければ振り分け先の候補から検索
                 // ③それも無く新規作成ONなら新しいフォルダ名を作る
                 if (!TryGetPartitionNameFromListView(selectedRows, srcFileName, out srcFolderName, out targetFolderName)
-                    && !TryGetPartitionNameFromComboBox(selectedNames, srcFileName, out srcFolderName, out targetFolderName)
+                    && !TryGetPartitionNameFromCandidates(selectedNames, srcFileName, out srcFolderName, out targetFolderName)
                     && pf_checkBox_CreateNewDir.IsChecked == true)
                 {
                     CreatePartitionName(selectedNames, srcFileName, out srcFolderName, out targetFolderName);
@@ -103,9 +103,9 @@ namespace FileArranger
             return targetFolderName != String.Empty;
         }
 
-        private Boolean TryGetPartitionNameFromComboBox(List<String> selectedNames, String srcFileName, out String srcFolderName, out String targetFolderName)
+        private Boolean TryGetPartitionNameFromCandidates(List<String> selectedNames, String srcFileName, out String srcFolderName, out String targetFolderName)
         {
-            String foundFolderName = WpfControlHelper.FindStringFromComboBox(pf_comboBox_MoveDestDirName, srcFileName, pf_textBox_TargetSeparator.Text, true);
+            String foundFolderName = Logic.FindFolderName(MoveDestDirCandidates, srcFileName, pf_textBox_TargetSeparator.Text, true);
             if (foundFolderName == String.Empty)
             {
                 srcFolderName = "";
@@ -114,7 +114,7 @@ namespace FileArranger
             }
 
             // 期待するフォルダ名が見つかった。移動後は番号をインクリした名前にする
-            // (「フォルダ名を変更しない」がオンなら、見つかったフォルダ名のまま)
+            // (「既存フォルダの番号を自動で増やさない」がオンなら、見つかったフォルダ名のまま)
             srcFolderName = foundFolderName;
             targetFolderName = Logic.GetPartitionDestName(foundFolderName,
                 GetPartitionTargetNameWithNumber(selectedNames, foundFolderName, srcFileName),
@@ -231,7 +231,7 @@ namespace FileArranger
             }
         }
 
-        private void pf_comboBox_MoveDestDirName_KeyUp(object sender, KeyEventArgs e)
+        private void pf_textBox_MoveDestDirName_KeyUp(object sender, KeyEventArgs e)
         {
             if (IsCtrlEnter(e))
             {
@@ -239,7 +239,7 @@ namespace FileArranger
             }
             else
             {
-                SetSelectedMoveDestName(pf_comboBox_MoveDestDirName.Text);
+                SetSelectedMoveDestName(pf_textBox_MoveDestDirName.Text);
             }
         }
 
@@ -367,7 +367,7 @@ namespace FileArranger
             pf_listView_Target_SelectedIndexChanged(sender, null);
         }
 
-        // 「フォルダ名を変更しない」を切り替えたら、選択中の行の[移動後名称]を作り直す(一覧の選択はそのまま)
+        // 「既存フォルダの番号を自動で増やさない」を切り替えたら、選択中の行の[移動後名称]を作り直す(一覧の選択はそのまま)
         private void pf_checkBox_KeepFolderName_CheckedChanged(object sender, RoutedEventArgs e)
         {
             pf_listView_Target_SelectedIndexChanged(sender, null);
