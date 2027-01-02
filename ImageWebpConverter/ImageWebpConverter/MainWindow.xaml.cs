@@ -157,6 +157,8 @@ namespace ImageWebpConverter
             SubfolderCheck.IsChecked = settings.IncludeSubfolders;
             OverwriteCheck.IsChecked = settings.Overwrite;
             BackupCheck.IsChecked = settings.KeepBackup;
+            OutputFolderCheck.IsChecked = settings.UseOutputFolder;
+            OutputFolderBox.Text = settings.OutputFolder ?? "";
             TimestampCheck.IsChecked = settings.KeepTimestamps;
             ParallelCombo.SelectedItem = _parallelChoices.Contains(settings.MaxParallelism) ? settings.MaxParallelism : 4;
             QualityCombo.SelectedItem = _qualityChoices.Contains(settings.Quality) ? settings.Quality : 85;
@@ -175,6 +177,8 @@ namespace ImageWebpConverter
                 IncludeSubfolders = SubfolderCheck.IsChecked == true,
                 Overwrite = OverwriteCheck.IsChecked == true,
                 KeepBackup = BackupCheck.IsChecked == true,
+                UseOutputFolder = OutputFolderCheck.IsChecked == true,
+                OutputFolder = OutputFolderBox.Text.Trim(),
                 KeepTimestamps = TimestampCheck.IsChecked == true,
                 MaxParallelism = ParallelCombo.SelectedItem is int parallelism ? parallelism : 4,
                 Mode = ToPngRadio.IsChecked == true ? ConvertMode.ToPng : ConvertMode.ToWebp,
@@ -251,12 +255,25 @@ namespace ImageWebpConverter
             }
 
             AppSettings settings = CollectSettings();
+            string outputFolder = null;
+            if (settings.KeepBackup && settings.UseOutputFolder)
+            {
+                string error;
+                outputFolder = ImageConverter.NormalizeOutputFolder(settings.OutputFolder, out error);
+                if (outputFolder == null)
+                {
+                    MessageBox.Show(this, error, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    OutputFolderBox.Focus();
+                    return;
+                }
+            }
             var options = new ConvertOptions
             {
                 Sources = settings.Sources,
                 IncludeSubfolders = settings.IncludeSubfolders,
                 Overwrite = settings.Overwrite,
                 KeepBackup = settings.KeepBackup,
+                OutputFolder = outputFolder,
                 KeepTimestamps = settings.KeepTimestamps,
                 MaxParallelism = settings.MaxParallelism,
                 Mode = settings.Mode,
@@ -275,7 +292,8 @@ namespace ImageWebpConverter
             WorkProgressBar.Value = 0;
             WorkProgressBar.IsIndeterminate = true;
             StatusText.Text = "画像とzipを探しています…";
-            AddLog(string.Format("{0:HH:mm:ss} 変換開始(変換元 {1} 件)", DateTime.Now, options.Sources.Count));
+            AddLog(string.Format("{0:HH:mm:ss} 変換開始(変換元 {1} 件)", DateTime.Now, options.Sources.Count)
+                + (outputFolder != null ? " 出力先: " + outputFolder : ""));
             var progress = new Progress<ConvertProgress>(ShowProgress);
             try
             {
@@ -401,16 +419,47 @@ namespace ImageWebpConverter
         private void BackupCheck_Changed(object sender, RoutedEventArgs e)
         {
             UpdateNote();
+            UpdateControlState();
         }
 
-        // 画面の下の説明は、変換の向きと、元を残すかで変わる
+        private void OutputFolder_Changed(object sender, RoutedEventArgs e)
+        {
+            UpdateNote();
+            UpdateControlState();
+        }
+
+        private void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
+        {
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dialog.Description = "変換結果を作るフォルダを選んでください";
+                string error;
+                string current = ImageConverter.NormalizeOutputFolder(OutputFolderBox.Text, out error);
+                if (current != null && Directory.Exists(current))
+                {
+                    dialog.SelectedPath = current;
+                }
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    OutputFolderBox.Text = dialog.SelectedPath;
+                }
+            }
+        }
+
+        // 設定の下の説明は、変換の向き・元を残すか・出力先を指定するかで変わる
         private void UpdateNote()
         {
+            // 起動中(画面が全部できる前)に呼ばれても何もしない
+            if (NoteText == null)
+            {
+                return;
+            }
+            string place = OutputFolderCheck.IsChecked == true ? "出力先のフォルダ" : "元と同じ場所";
             string extension = CurrentMode == ConvertMode.ToPng ? ".png" : ".webp";
             string targets = CurrentMode == ConvertMode.ToPng ? "中のWebPだけPNG" : "中のPNG/JPEGだけWebP";
             string suffix = ImageConverter.OutputSuffix(CurrentMode);
             NoteText.Text = BackupCheck.IsChecked == true
-                ? string.Format("元は変えずに、名前に {0} を付けて新しく作ります(フォルダは「名前{0}」、zipは{1}に差し替えた「名前{0}.zip」、画像は「名前{0}{2}」)。", suffix, targets, extension)
+                ? string.Format("元は変えずに、{3}に、名前に {0} を付けて新しく作ります(フォルダは「名前{0}」、zipは{1}に差し替えた「名前{0}.zip」、画像は「名前{0}{2}」)。", suffix, targets, extension, place)
                 : string.Format("画像は元と同じ名前の {0} を作り、zipは{1}に差し替えて上書きします。変換できた元の画像は削除します(元には戻せません)。", extension, targets);
         }
 
@@ -429,6 +478,11 @@ namespace ImageWebpConverter
 
         private void UpdateControlState()
         {
+            // 起動中(画面が全部できる前)に呼ばれても何もしない
+            if (CancelButton == null)
+            {
+                return;
+            }
             bool busy = _isConverting;
             SourceList.IsEnabled = !busy;
             AddFolderButton.IsEnabled = !busy;
@@ -438,6 +492,11 @@ namespace ImageWebpConverter
             SubfolderCheck.IsEnabled = !busy;
             OverwriteCheck.IsEnabled = !busy;
             BackupCheck.IsEnabled = !busy;
+            // 出力先は「名前_webp」を作る場所なので、元をその場で置き換えるときは使わない
+            bool canChooseOutput = !busy && BackupCheck.IsChecked == true;
+            OutputFolderCheck.IsEnabled = canChooseOutput;
+            OutputFolderBox.IsEnabled = canChooseOutput && OutputFolderCheck.IsChecked == true;
+            BrowseOutputButton.IsEnabled = OutputFolderBox.IsEnabled;
             TimestampCheck.IsEnabled = !busy;
             ParallelCombo.IsEnabled = !busy;
             ToWebpRadio.IsEnabled = !busy;

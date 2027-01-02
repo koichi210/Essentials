@@ -873,6 +873,97 @@ namespace ImageWebpConverter.Tests
             Assert.IsTrue(File.Exists(Path.Combine(_root, @"in\a.png")));
         }
 
+        // *******************************************************************************
+        // 出力先の指定
+
+        [TestMethod]
+        public void OutputFolder_FolderZipImage_GoThere_SourcesUntouched()
+        {
+            byte[] png = MakeImage(MagickFormat.Png);
+            string folder = Path.GetDirectoryName(Write(@"in\pics\a.png", png));
+            Write(@"in\pics\sub\memo.txt", new byte[] { 1 });
+            string image = Write(@"in\b.png", png);
+            string zip = Path.Combine(_root, @"in\c.zip");
+            using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            using (Stream stream = archive.CreateEntry("x.png").Open())
+            {
+                stream.Write(png, 0, png.Length);
+            }
+            string[] before = Directory.GetFileSystemEntries(Path.Combine(_root, "in"), "*", SearchOption.AllDirectories);
+            // まだないフォルダを指定する
+            string output = Path.Combine(_root, @"out\new");
+            ConvertOptions options = Options(folder, image, zip);
+            options.OutputFolder = output;
+
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+
+            Assert.AreEqual(0, result.Failures.Count, string.Join("\n", result.Failures));
+            Assert.AreEqual(3, result.Converted);
+            Assert.IsTrue(IsWebp(File.ReadAllBytes(Path.Combine(output, @"pics_webp\a.webp"))));
+            Assert.IsTrue(File.Exists(Path.Combine(output, @"pics_webp\sub\memo.txt")));
+            Assert.IsTrue(IsWebp(File.ReadAllBytes(Path.Combine(output, "b_webp.webp"))));
+            using (ZipArchive archive = ZipFile.OpenRead(Path.Combine(output, "c_webp.zip")))
+            {
+                Assert.AreEqual("x.webp", archive.Entries.Single().FullName);
+            }
+            CollectionAssert.AreEquivalent(before, Directory.GetFileSystemEntries(Path.Combine(_root, "in"), "*", SearchOption.AllDirectories));
+        }
+
+        [TestMethod]
+        public void OutputFolder_InsideSource_IsFailure_AndCopiesNothing()
+        {
+            string folder = Path.GetDirectoryName(Write(@"in\a.png", MakeImage(MagickFormat.Png)));
+            foreach (string output in new[] { folder, Path.Combine(folder, "out") })
+            {
+                ConvertOptions options = Options(folder);
+                options.OutputFolder = output;
+                ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+                Assert.AreEqual(1, result.Failures.Count);
+                StringAssert.Contains(result.Failures[0], "出力先が変換元のフォルダの中");
+                Assert.AreEqual(1, Directory.GetFileSystemEntries(folder).Length);
+            }
+        }
+
+        [TestMethod]
+        public void OutputFolder_SameNameFromTwoFolders_SecondIsNotLostSilently()
+        {
+            byte[] png = MakeImage(MagickFormat.Png);
+            string first = Write(@"x\a.png", png);
+            ConvertOptions options = Options(first, Write(@"y\a.png", png));
+            options.OutputFolder = Path.Combine(_root, "out");
+            options.Overwrite = true;
+            ConvertResult result = ImageConverter.Run(options, null, CancellationToken.None);
+            Assert.AreEqual(1, result.Converted);
+            Assert.AreEqual(1, result.Failures.Count);
+            StringAssert.Contains(result.Failures[0], first);
+        }
+
+        [TestMethod]
+        public void OutputFolder_IgnoredWithoutBackup()
+        {
+            string png = Write(@"in\a.png", MakeImage(MagickFormat.Png));
+            ConvertOptions options = Options(png);
+            options.KeepBackup = false;
+            options.OutputFolder = Path.Combine(_root, "out");
+            ImageConverter.Run(options, null, CancellationToken.None);
+            Assert.IsTrue(File.Exists(Path.ChangeExtension(png, ".webp")));
+            Assert.IsFalse(Directory.Exists(options.OutputFolder));
+        }
+
+        [TestMethod]
+        public void NormalizeOutputFolder_AcceptsFullPathsOnly()
+        {
+            string error;
+            Assert.AreEqual(Path.Combine(_root, "new"), ImageConverter.NormalizeOutputFolder(" \"" + Path.Combine(_root, "new") + "\" ", out error));
+            Assert.IsNull(error);
+            string file = Write("file.txt", new byte[] { 1 });
+            foreach (string bad in new[] { null, "", "  ", "abc", @"\abc", "C:abc", "C:\\a|b", file })
+            {
+                Assert.IsNull(ImageConverter.NormalizeOutputFolder(bad, out error), bad);
+                Assert.IsNotNull(error, bad);
+            }
+        }
+
         [TestMethod]
         public void Run_CancelledBeforeStart_ReturnsCancelled()
         {

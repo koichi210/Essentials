@@ -29,6 +29,8 @@ namespace ImageWebpConverter
         // 元を残すか。true のとき元には一切触らず、フォルダは「名前_webp」、zipは「名前_webp.zip」、画像は「名前_webp.webp」を作る
         // (PNGへの変換は _png)。false のときは、変換できた画像の元ファイルを消し、zipは変換後のzipで上書きする
         public bool KeepBackup { get; set; } = true;
+        // 「名前_webp」を作る場所。null なら元と同じ場所。KeepBackup が false のときは使わない
+        public string OutputFolder { get; set; }
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 1;
         // WebPの画質(1〜100)。PNGへの変換のときと、Lossless で変換する画像には使わない
@@ -172,8 +174,11 @@ namespace ImageWebpConverter
             return mode == ConvertMode.ToPng ? "_png" : "_webp";
         }
 
-        /// <summary>画像ファイル・zip の変換結果の場所。keepSource なら「名前_webp」、そうでなければ元の名前(画像は拡張子だけ変える)</summary>
-        public static string GetOutputPath(string sourcePath, ConvertMode mode = ConvertMode.ToWebp, bool keepSource = false)
+        /// <summary>
+        /// 画像ファイル・zip の変換結果の場所。keepSource なら「名前_webp」、そうでなければ元の名前(画像は拡張子だけ変える)。
+        /// outputFolder は「名前_webp」を作る場所で、null なら元と同じ場所(keepSource のときだけ使う)
+        /// </summary>
+        public static string GetOutputPath(string sourcePath, ConvertMode mode = ConvertMode.ToWebp, bool keepSource = false, string outputFolder = null)
         {
             if (IsZip(sourcePath) && !keepSource)
             {
@@ -181,7 +186,51 @@ namespace ImageWebpConverter
             }
             string extension = IsZip(sourcePath) ? ZipExtension : OutputExtension(mode);
             string name = Path.GetFileNameWithoutExtension(sourcePath) + (keepSource ? OutputSuffix(mode) : "");
-            return Path.Combine(Path.GetDirectoryName(sourcePath), name + extension);
+            string folder = keepSource && outputFolder != null ? outputFolder : Path.GetDirectoryName(sourcePath);
+            return Path.Combine(folder, name + extension);
+        }
+
+        /// <summary>
+        /// 画面に入力された出力先をフルパスにする。使えないときは null を返して error に理由を入れる。
+        /// まだないフォルダは、変換結果を書くときに作るので、ここではエラーにしない
+        /// </summary>
+        public static string NormalizeOutputFolder(string text, out string error)
+        {
+            error = null;
+            // エクスプローラーの「パスのコピー」は " で囲まれている
+            string path = (text ?? "").Trim().Trim('"').Trim();
+            if (path.Length == 0)
+            {
+                error = "出力先のフォルダを入力してください。";
+                return null;
+            }
+            try
+            {
+                string root = Path.GetPathRoot(path);
+                // 「abc」「\\abc」「D:abc」は、どこを指すかが作業フォルダで変わってしまう
+                if (!(root.StartsWith(@"\\") || root.EndsWith(@":\") || root.EndsWith(":/")))
+                {
+                    error = "出力先は、D:\\〜 のようにドライブから書いてください。";
+                    return null;
+                }
+                path = Path.GetFullPath(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                error = "出力先のフォルダの書き方が正しくありません。";
+                return null;
+            }
+            if (File.Exists(path))
+            {
+                error = "出力先にはファイルではなくフォルダを指定してください。";
+                return null;
+            }
+            if (!Directory.Exists(Path.GetPathRoot(path)))
+            {
+                error = "出力先のドライブが見つかりません。";
+                return null;
+            }
+            return path;
         }
 
         // 前回作った zip(名前_webp.zip)や、残してある元の zip は、まとめて変換するときに拾わない
@@ -209,7 +258,8 @@ namespace ImageWebpConverter
         /// 同じファイルを2回指定しても1回だけにし、a.png と a.jpg のように出力先が重なるものは先の1つだけを変換する
         /// </summary>
         public static List<ConvertJob> PlanJobs(IEnumerable<string> sources, bool includeSubfolders, List<string> failures,
-            Action<int, string> onFound, CancellationToken token, ConvertMode mode = ConvertMode.ToWebp, bool keepSource = false)
+            Action<int, string> onFound, CancellationToken token, ConvertMode mode = ConvertMode.ToWebp, bool keepSource = false,
+            string outputFolder = null)
         {
             var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var outputOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -242,13 +292,15 @@ namespace ImageWebpConverter
                     var job = new ConvertJob
                     {
                         SourcePath = fullPath,
-                        OutputPath = GetOutputPath(fullPath, mode, keepSource),
+                        OutputPath = GetOutputPath(fullPath, mode, keepSource, outputFolder),
                         Kind = IsZip(fullPath) ? JobKind.Zip : JobKind.Image,
                     };
                     string owner;
                     if (outputOwners.TryGetValue(job.OutputPath, out owner))
                     {
-                        job.Conflict = "出力先 " + Path.GetFileName(job.OutputPath) + " が " + Path.GetFileName(owner) + " の変換結果と重なるため変換しません";
+                        // 出力先を指定すると、別のフォルダの同じ名前のファイルとも重なる
+                        string ownerName = outputFolder == null ? Path.GetFileName(owner) : owner;
+                        job.Conflict = "出力先 " + Path.GetFileName(job.OutputPath) + " が " + ownerName + " の変換結果と重なるため変換しません";
                     }
                     else
                     {
@@ -402,6 +454,8 @@ namespace ImageWebpConverter
                 outputBytes = source.Length;
                 return JobOutcome.KeptOriginal;
             }
+            // 指定された出力先は、まだないことがある
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
             // 途中で中止・失敗しても書きかけの画像を残さない
             AtomicFile.Write(outputPath, tempPath => File.WriteAllBytes(tempPath, webp));
             if (options.KeepTimestamps)
@@ -500,7 +554,7 @@ namespace ImageWebpConverter
             images = 0;
             inputBytes = 0;
             outputBytes = 0;
-            string outputPath = GetOutputPath(sourcePath, options.Mode, options.KeepBackup);
+            string outputPath = GetOutputPath(sourcePath, options.Mode, options.KeepBackup, options.OutputFolder);
             if (options.KeepBackup && !options.Overwrite && File.Exists(outputPath))
             {
                 return JobOutcome.SkippedExists;
@@ -520,6 +574,7 @@ namespace ImageWebpConverter
                     return JobOutcome.SkippedNoImages;
                 }
 
+                Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
                 int doneEntries = 0;
                 Action<string> writeNewZip = tempPath =>
                 {
@@ -741,7 +796,7 @@ namespace ImageWebpConverter
                 return RunInPlace(options, progress, token);
             }
 
-            // 元を残すときは、フォルダは丸ごと「名前_webp」に作る。ファイルは隣に「名前_webp.〜」を作る
+            // 元を残すときは、フォルダは丸ごと「名前_webp」に作る。ファイルは「名前_webp.〜」を作る(場所は元の隣か、指定された出力先)
             var folders = new List<string>();
             var files = new List<string>();
             foreach (string source in options.Sources)
@@ -786,10 +841,11 @@ namespace ImageWebpConverter
             return result;
         }
 
-        /// <summary>元を残すときに、変換後のフォルダを作る場所(名前_webp)</summary>
-        public static string GetOutputFolderPath(string folder, ConvertMode mode = ConvertMode.ToWebp)
+        /// <summary>元を残すときに、変換後のフォルダを作る場所(名前_webp)。outputFolder が null なら元の隣</summary>
+        public static string GetOutputFolderPath(string folder, ConvertMode mode = ConvertMode.ToWebp, string outputFolder = null)
         {
-            return folder.TrimEnd('\\') + OutputSuffix(mode);
+            string path = folder.TrimEnd('\\') + OutputSuffix(mode);
+            return outputFolder == null ? path : Path.Combine(outputFolder, Path.GetFileName(path));
         }
 
         private static bool IsUnder(string path, string folder)
@@ -806,6 +862,7 @@ namespace ImageWebpConverter
                 IncludeSubfolders = options.IncludeSubfolders,
                 Overwrite = options.Overwrite,
                 KeepBackup = keepBackup,
+                OutputFolder = keepBackup ? options.OutputFolder : null,
                 KeepTimestamps = options.KeepTimestamps,
                 MaxParallelism = options.MaxParallelism,
                 Quality = options.Quality,
@@ -839,10 +896,16 @@ namespace ImageWebpConverter
                 result.Failures.Add(folder + ": ドライブ全体は隣にフォルダを作れないので変換できません(中のフォルダを指定してください)");
                 return result;
             }
-            string output = GetOutputFolderPath(folder, options.Mode);
+            string output = GetOutputFolderPath(folder, options.Mode, options.OutputFolder);
+            if (IsUnder(output, folder))
+            {
+                result.Failures.Add(folder + ": 出力先が変換元のフォルダの中にあるので変換できません(変換元の外のフォルダを指定してください)");
+                return result;
+            }
+            string outputName = options.OutputFolder == null ? Path.GetFileName(output) : output;
             if (Directory.Exists(output) || File.Exists(output))
             {
-                result.Notes.Add(folder + ": " + Path.GetFileName(output) + " がすでにあるので変換しませんでした(作り直すなら消すか名前を変えてからもう一度)");
+                result.Notes.Add(folder + ": " + outputName + " がすでにあるので変換しませんでした(作り直すなら消すか名前を変えてからもう一度)");
                 return result;
             }
 
@@ -860,7 +923,9 @@ namespace ImageWebpConverter
                     return result;
                 }
 
-                CopyFolder(folder, output, options.KeepTimestamps, copyNotes, progress, token);
+                // 作る前に中身を調べ終えておく。出力先が別の書き方(ネットワークドライブとUNCなど)で変換元の中を指していても、
+                // 作ったばかりのフォルダを自分の中へ際限なくコピーしないように
+                CopyFolder(ReadFolder(new DirectoryInfo(folder), token), output, options.KeepTimestamps, copyNotes, progress, token);
                 var relay = new RelayProgress(progress, output, folder);
                 result = RunInPlace(CopyOptions(options, new List<string> { output }, false), relay, token);
                 // 失敗は元のパスで出す(理由の中の「残してある場所」は作った側のまま)
@@ -874,7 +939,7 @@ namespace ImageWebpConverter
                 discard = result.Cancelled || (result.Converted == 0 && !Directory.EnumerateFiles(output, "*.zip.tmp", SearchOption.AllDirectories).Any());
                 if (discard && !result.Cancelled && result.KeptOriginals > 0)
                 {
-                    result.Notes.Add(folder + ": どの画像もWebPにすると小さくならないので、" + Path.GetFileName(output) + " は作りませんでした");
+                    result.Notes.Add(folder + ": どの画像もWebPにすると小さくならないので、" + outputName + " は作りませんでした");
                 }
                 finished = true;
             }
@@ -911,13 +976,37 @@ namespace ImageWebpConverter
             return result;
         }
 
-        private static void CopyFolder(string source, string destination, bool keepTimestamps, List<string> notes,
+        // コピーするフォルダの中身
+        private sealed class FolderContents
+        {
+            public DirectoryInfo Info { get; set; }
+            public FileInfo[] Files { get; set; }
+            public List<FolderContents> Children { get; } = new List<FolderContents>();
+        }
+
+        private static FolderContents ReadFolder(DirectoryInfo info, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var contents = new FolderContents { Info = info, Files = info.GetFiles() };
+            foreach (DirectoryInfo child in info.GetDirectories())
+            {
+                // リンクをたどると、フォルダの外の中身まで複製・変換してしまう
+                if ((child.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException("リンク(ジャンクション等)が入っています: " + child.FullName);
+                }
+                contents.Children.Add(ReadFolder(child, token));
+            }
+            return contents;
+        }
+
+        private static void CopyFolder(FolderContents source, string destination, bool keepTimestamps, List<string> notes,
             IProgress<ConvertProgress> progress, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            var info = new DirectoryInfo(source);
+            DirectoryInfo info = source.Info;
             Directory.CreateDirectory(destination);
-            foreach (FileInfo file in info.GetFiles())
+            foreach (FileInfo file in source.Files)
             {
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new ConvertProgress { Copying = true, CurrentPath = file.FullName });
@@ -933,18 +1022,13 @@ namespace ImageWebpConverter
                     CopyTimestamps(file.FullName, target, notes);
                 }
             }
-            foreach (DirectoryInfo child in info.GetDirectories())
+            foreach (FolderContents child in source.Children)
             {
-                // リンクをたどると、フォルダの外の中身まで複製・変換してしまう
-                if ((child.Attributes & FileAttributes.ReparsePoint) != 0)
-                {
-                    throw new IOException("リンク(ジャンクション等)が入っています: " + child.FullName);
-                }
-                CopyFolder(child.FullName, Path.Combine(destination, child.Name), keepTimestamps, notes, progress, token);
+                CopyFolder(child, Path.Combine(destination, child.Info.Name), keepTimestamps, notes, progress, token);
             }
             if (keepTimestamps)
             {
-                TrySetTimes(source, notes, () =>
+                TrySetTimes(info.FullName, notes, () =>
                 {
                     Directory.SetCreationTimeUtc(destination, info.CreationTimeUtc);
                     Directory.SetLastWriteTimeUtc(destination, info.LastWriteTimeUtc);
@@ -1003,7 +1087,7 @@ namespace ImageWebpConverter
                         lastReport = Environment.TickCount;
                         progress?.Report(new ConvertProgress { Enumerating = true, Total = count, CurrentPath = path });
                     }
-                }, token, options.Mode, options.KeepBackup);
+                }, token, options.Mode, options.KeepBackup, options.OutputFolder);
             }
             catch (OperationCanceledException)
             {

@@ -15,6 +15,9 @@ namespace ImageWebpConverter
         public bool IncludeSubfolders { get; set; } = true;
         public bool Overwrite { get; set; }
         public bool KeepBackup { get; set; } = true;
+        // 「名前_webp」を作る場所を指定するか(KeepBackup のときだけ使う)
+        public bool UseOutputFolder { get; set; }
+        public string OutputFolder { get; set; } = "";
         public bool KeepTimestamps { get; set; } = true;
         public int MaxParallelism { get; set; } = 4;
         public ConvertMode Mode { get; set; } = ConvertMode.ToWebp;
