@@ -56,7 +56,7 @@
             <TextBlock Grid.Row="3" Grid.Column="0" Text="画質" VerticalAlignment="Center" Margin="0,0,12,0" />
             <TextBlock Grid.Row="4" Grid.Column="0" Text="保存" VerticalAlignment="Center" Margin="0,0,12,0" />
 
-            <!-- 行をまたいで項目の左端をそろえる -->
+            <!-- 行をまたいで項目の左端をそろえる。チェックは Left にしないと、列の余白を押しても切り替わってしまう -->
             <Grid Grid.Row="1" Grid.RowSpan="4" Grid.Column="1" Grid.ColumnSpan="2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -71,14 +71,14 @@
                     <RowDefinition Height="32" />
                 </Grid.RowDefinitions>
 
-                <RadioButton x:Name="ToWebpRadio" Grid.Row="0" Grid.Column="0" Content="PNG/JPEG → WebP" GroupName="Mode" VerticalAlignment="Center" Margin="0,0,24,0"
+                <RadioButton x:Name="ToWebpRadio" Grid.Row="0" Grid.Column="0" Content="PNG/JPEG → WebP" GroupName="Mode" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0"
                              Checked="ModeRadio_Changed"
                              ToolTip="PNGとJPEGの画像を、WebPに変換します" />
-                <RadioButton x:Name="ToPngRadio" Grid.Row="0" Grid.Column="1" Content="WebP → PNG" GroupName="Mode" VerticalAlignment="Center" Margin="0,0,24,0"
+                <RadioButton x:Name="ToPngRadio" Grid.Row="0" Grid.Column="1" Content="WebP → PNG" GroupName="Mode" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0"
                              Checked="ModeRadio_Changed"
                              ToolTip="WebPの画像を、PNGに変換します(JPEGには戻しません)" />
 
-                <CheckBox x:Name="SubfolderCheck" Grid.Row="1" Grid.Column="0" Content="サブフォルダも含める" VerticalAlignment="Center" Margin="0,0,24,0" />
+                <CheckBox x:Name="SubfolderCheck" Grid.Row="1" Grid.Column="0" Content="サブフォルダも含める" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0" />
                 <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,24,0">
                     <TextBlock Text="並列数" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <ComboBox x:Name="ParallelCombo" stc:NumberStep.Enabled="True" Width="56" VerticalAlignment="Center"
@@ -87,21 +87,21 @@
 
                 <ComboBox x:Name="QualityCombo" Grid.Row="2" Grid.Column="0" stc:NumberStep.Enabled="True" Width="56" HorizontalAlignment="Left" VerticalAlignment="Center"
                           ToolTip="WebPの画質(1〜100)。大きいほどきれいですが、サイズも大きくなります。普通の用途なら85で十分です。カーソルを乗せてマウスホイールでも変えられる" />
-                <CheckBox x:Name="LosslessCheck" Grid.Row="2" Grid.Column="1" Content="ロスレス(劣化なし)" VerticalAlignment="Center" Margin="0,0,24,0"
+                <CheckBox x:Name="LosslessCheck" Grid.Row="2" Grid.Column="1" Content="ロスレス(劣化なし)" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0"
                           Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
                           ToolTip="画質を落とさずに変換します(画質の指定は使いません)。PNGにはよく効きますが、JPEGだと元よりかなり大きくなることがあります" />
-                <CheckBox x:Name="JpegLossyCheck" Grid.Row="2" Grid.Column="2" Content="JPEGは常に画質指定で変換" VerticalAlignment="Center" Margin="0,0,24,0"
+                <CheckBox x:Name="JpegLossyCheck" Grid.Row="2" Grid.Column="2" Content="JPEGは常に画質指定で変換" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0"
                           Checked="LosslessCheck_Changed" Unchecked="LosslessCheck_Changed"
                           ToolTip="「ロスレス」がオンでも、JPEGだけはロスレスにせず、画質の指定で変換します(PNGはロスレスのまま)。JPEGをロスレスにすると、元より大きくなりがちです" />
-                <CheckBox x:Name="KeepSmallerCheck" Grid.Row="2" Grid.Column="3" Content="小さくならない画像は元のまま" VerticalAlignment="Center"
+                <CheckBox x:Name="KeepSmallerCheck" Grid.Row="2" Grid.Column="3" Content="小さくならない画像は元のまま" HorizontalAlignment="Left" VerticalAlignment="Center"
                           ToolTip="WebPにしても元より小さくならない画像は、変換せずPNG/JPEGのまま残します(zipの中では元の画像がそのまま入ります)。元のまま残した画像は、撮影位置などの情報(EXIF)も消えません" />
 
-                <CheckBox x:Name="BackupCheck" Grid.Row="3" Grid.Column="0" Content="バックアップを作成する" VerticalAlignment="Center" Margin="0,0,24,0"
+                <CheckBox x:Name="BackupCheck" Grid.Row="3" Grid.Column="0" Content="バックアップを作成する" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0"
                           Checked="BackupCheck_Changed" Unchecked="BackupCheck_Changed"
                           ToolTip="オンのときは元を一切変えず、名前に _webp(PNGへの変換は _png)を付けたフォルダ・zip・画像を新しく作ります。オフのときは変換できた元の画像を削除し、zipは上書きします(元には戻せません)" />
-                <CheckBox x:Name="TimestampCheck" Grid.Row="3" Grid.Column="1" Content="日時を元ファイルに合わせる" VerticalAlignment="Center" Margin="0,0,24,0"
+                <CheckBox x:Name="TimestampCheck" Grid.Row="3" Grid.Column="1" Content="日時を元ファイルに合わせる" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,24,0"
                           ToolTip="変換結果の作成日時・更新日時を元のファイルと同じにします(zipの中の画像は、いつでも元の日時のままです)" />
-                <CheckBox x:Name="OverwriteCheck" Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" Content="同じ名前の画像があれば上書きする" VerticalAlignment="Center"
+                <CheckBox x:Name="OverwriteCheck" Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" Content="同じ名前の画像があれば上書きする" HorizontalAlignment="Left" VerticalAlignment="Center"
                           ToolTip="オフのときは、変換後と同じ名前の画像(.webp / .png)がすでにあるものを飛ばします(途中で中止してからの再開にも使えます)。元を残すかは「バックアップを作成する」で決まります" />
             </Grid>
 
